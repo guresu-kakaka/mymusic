@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0D0F12" />
+
+  <!-- 微信 / QQ 分享卡片信息 -->
+  <title>PRTS Audio Terminal · 功能体验与需求调研问卷</title>
+  <meta name="description" content="完全匿名 · 约 1~2 分钟，聚焦多源找歌、QQ/酷狗歌单导入、歌单推荐与播放器功能反馈。" />
+  <meta property="og:title" content="PRTS Audio Terminal · 功能体验与需求调研问卷" />
+  <meta property="og:description" content="完全匿名，帮我们打磨免费音源搜索、歌单导入与推荐功能！" />
+  <meta property="og:type" content="website" />
+  <meta itemprop="name" content="PRTS Audio Terminal · 功能体验与需求调研问卷" />
+  <meta itemprop="description" content="完全匿名，聚焦核心功能体验与新功能优先级调研。" />
+
+  <style>
+    :root {
+      --bg-deep: #0D0F12;
+      --bg-panel: #15181E;
+      --bg-surface: #1E232B;
+      --bg-elevated: #262C36;
+      --text-primary: #F2F4F8;
+      --text-secondary: #9AA4B2;
+      --text-muted: #5B6573;
+      --cyan: #00B8F0;
+      --cyan-bright: #22BBFF;
+      --cyan-dim: rgba(0, 184, 240, 0.14);
+      --yellow: #F5C400;
+      --yellow-dim: rgba(245, 196, 0, 0.14);
+      --danger: #E53935;
+      --success: #2ECC71;
+      --border: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.24);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 36px 36px;
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 16px 14px 48px;
+    }
+
+    /* 顶部工业终端头 */
+    .header-card {
+      position: relative;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--yellow);
+      padding: 16px 16px 14px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+      margin-bottom: 14px;
+    }
+
+    .header-code {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--cyan-bright);
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .anon-pill {
+      display: inline-block;
+      padding: 2px 6px;
+      border: 1px solid var(--cyan);
+      background: var(--cyan-dim);
+      color: var(--cyan-bright);
+      font-size: 9px;
+      font-family: var(--mono);
+    }
+
+    h1 {
+      margin: 6px 0 6px;
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .hazard-bar {
+      height: 5px;
+      margin-top: 12px;
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--yellow),
+        var(--yellow) 6px,
+        var(--bg-deep) 6px,
+        var(--bg-deep) 12px
+      );
+      opacity: 0.85;
+    }
+
+    /* 进度条 */
+    .progress-wrap {
+      position: sticky;
+      top: 6px;
+      z-index: 20;
+      margin-bottom: 14px;
+      background: rgba(21, 24, 30, 0.95);
+      border: 1px solid var(--border-strong);
+      padding: 8px 12px;
+      backdrop-filter: blur(6px);
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .progress-track {
+      height: 4px;
+      background: var(--bg-elevated);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--cyan);
+      transition: width 0.25s ease;
+    }
+
+    /* 模块分隔小标 */
+    .module-divider {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 16px 0 10px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--cyan-bright);
+      letter-spacing: 1.2px;
+    }
+
+    .module-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* 问题卡片 */
+    .q-card {
+      position: relative;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 14px;
+      margin-bottom: 12px;
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+
+    .q-card::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      bottom: 0;
+      width: 3px;
+      background: var(--cyan);
+    }
+
+    .q-header {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .q-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--yellow);
+      flex-shrink: 0;
+    }
+
+    .q-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .q-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-left: 4px;
+      font-weight: 400;
+    }
+
+    /* 选项样式 */
+    .options-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .opt-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      font-size: 13px;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    .opt-label:active {
+      transform: scale(0.99);
+    }
+
+    .opt-label.selected {
+      border-color: var(--cyan);
+      background: var(--cyan-dim);
+      color: #FFFFFF;
+    }
+
+    .opt-label input {
+      display: none;
+    }
+
+    .opt-indicator {
+      width: 14px;
+      height: 14px;
+      border: 1px solid var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-family: var(--mono);
+      font-size: 10px;
+    }
+
+    .opt-label.selected .opt-indicator {
+      border-color: var(--yellow);
+      background: var(--yellow);
+      color: var(--bg-deep);
+      font-weight: 900;
+    }
+
+    /* 1-5 星级战术刻度评分 */
+    .rating-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .rate-btn {
+      padding: 11px 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .rate-btn span {
+      display: block;
+      font-size: 9px;
+      font-weight: 400;
+      margin-top: 2px;
+      opacity: 0.75;
+    }
+
+    .rate-btn.selected {
+      background: var(--yellow);
+      border-color: var(--yellow);
+      color: var(--bg-deep);
+    }
+
+    /* 品牌网格快选 */
+    .brand-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .brand-chip {
+      padding: 9px 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
+      font-size: 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .brand-chip.selected {
+      border-color: var(--cyan);
+      background: var(--cyan-dim);
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+
+    input[type="text"].text-input {
+      width: 100%;
+      padding: 10px;
+      background: var(--bg-deep);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input[type="text"].text-input:focus {
+      border-color: var(--cyan);
+    }
+
+    .device-auto-tag {
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 82px;
+      padding: 10px;
+      background: var(--bg-deep);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 13px;
+      resize: vertical;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: var(--cyan);
+    }
+
+    /* 提交区 */
+    .submit-btn {
+      width: 100%;
+      padding: 14px;
+      background: var(--yellow);
+      color: var(--bg-deep);
+      border: none;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+      margin-top: 6px;
+    }
+
+    .submit-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .error-msg {
+      margin-bottom: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--danger);
+      background: rgba(229, 57, 53, 0.15);
+      color: #FF8A80;
+      font-size: 12px;
+      display: none;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 完成态 */
+    .done-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--cyan);
+      padding: 24px 18px;
+      text-align: center;
+      display: none;
+    }
+
+    .done-code {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--success);
+      letter-spacing: 1.5px;
+    }
+
+    .done-title {
+      font-size: 19px;
+      font-weight: 900;
+      margin: 8px 0;
+    }
+
+    .done-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .secondary-btn {
+      padding: 9px 14px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--cyan-bright);
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .footer-note {
+      margin-top: 20px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 顶部标题 -->
+    <div class="header-card">
+      <div class="header-code">
+        <span>PRTS // FEATURE & UX SURVEY</span>
+        <span class="anon-pill">100% ANONYMOUS</span>
+      </div>
+      <h1>自由音源音乐 App · 功能深度调研问卷</h1>
+      <p class="subtitle">约 1~2 分钟 · 完全匿名不收集任何联系方式 · 重点评估音源、歌单导入、推荐与播控功能</p>
+      <div class="hazard-bar"></div>
+    </div>
+
+    <!-- 进度指示 -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-meta">
+        <span id="branchLabel">PHASE // 请先选择使用状态</span>
+        <span id="progressText">0 / 1</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <div class="error-msg" id="errorBox"></div>
+
+    <!-- 主表单 -->
+    <form id="surveyForm" novalidate>
+      <!-- Q1：分流总题 -->
+      <div class="q-card">
+        <div class="q-header">
+          <span class="q-num">Q01</span>
+          <span class="q-title">你目前是否已经安装并试用过本款音乐 App？<span class="q-tag">[单选 · 必答]</span></span>
+        </div>
+        <div class="options-grid" data-radio="installed">
+          <label class="opt-label">
+            <input type="radio" name="installed" value="已安装试用" />
+            <span class="opt-indicator"></span>
+            <span>已安装并试用过（进入功能实测反馈，共 10 题）</span>
+          </label>
+          <label class="opt-label">
+            <input type="radio" name="installed" value="尚未安装" />
+            <span class="opt-indicator"></span>
+            <span>尚未安装（进入功能需求摸底，共 9 题）</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- ================= 分支 A：已安装试用用户 ================= -->
+      <div id="branchInstalled" class="hidden">
+        <div class="module-divider">MODULE 01 // 核心功能实测</div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q02</span>
+            <span class="q-title">「多源免费搜索 & 自动切源」功能表现如何？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="search_experience">
+            <label class="opt-label"><input type="radio" name="search_experience" value="很顺畅，大部分想听的都能搜到并播放" /><span class="opt-indicator"></span><span>很顺畅，大部分想听的都能搜到并播放</span></label>
+            <label class="opt-label"><input type="radio" name="search_experience" value="偶尔单源失效，但自动切源能成功播出来" /><span class="opt-indicator"></span><span>偶尔单源失效，但自动切源能成功播出来</span></label>
+            <label class="opt-label"><input type="radio" name="search_experience" value="经常搜不到想听的歌，或播放报错" /><span class="opt-indicator"></span><span>经常搜不到想听的歌，或切源后仍失败</span></label>
+            <label class="opt-label"><input type="radio" name="search_experience" value="仅测试内置开源音源，尚未导入自定义JS插件" /><span class="opt-indicator"></span><span>只用了内置音源，还没导入过自定义 JS 插件</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q03</span>
+            <span class="q-title">「QQ 音乐 / 酷狗歌单导入与跨源匹配」功能体验如何？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="import_experience">
+            <label class="opt-label"><input type="radio" name="import_experience" value="链接直连解析成功，曲目匹配率高" /><span class="opt-indicator"></span><span>链接直连解析成功，且跨源匹配率高</span></label>
+            <label class="opt-label"><input type="radio" name="import_experience" value="链接受限，但文本/文件批量导入很好用" /><span class="opt-indicator"></span><span>链接受限，但「文本/文件批量导入」兜底好用</span></label>
+            <label class="opt-label"><input type="radio" name="import_experience" value="导入后未匹配或匹配错版本较多，需频繁手动换源" /><span class="opt-indicator"></span><span>未匹配或匹配错版本较多，需频繁手动换源</span></label>
+            <label class="opt-label"><input type="radio" name="import_experience" value="暂未体验过歌单导入功能" /><span class="opt-indicator"></span><span>暂未体验过歌单导入功能</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q04</span>
+            <span class="q-title">「根据歌单推荐音乐 / 相似漫游」功能准确度如何？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="recommend_experience">
+            <label class="opt-label"><input type="radio" name="recommend_experience" value="很懂我，能推到符合口味的新歌且理由清晰" /><span class="opt-indicator"></span><span>很懂我，推荐理由清晰且能推到喜欢的歌</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_experience" value="偶有惊喜，但冷门或华语歌单推荐一般" /><span class="opt-indicator"></span><span>偶有惊喜，但部分歌单的相似匹配度一般</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_experience" value="推荐结果偏少或不够贴合当前歌单风格" /><span class="opt-indicator"></span><span>推荐曲目偏少，或不太贴合当前歌单风格</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_experience" value="暂未体验过推荐或按歌单生成功能" /><span class="opt-indicator"></span><span>暂未体验过推荐 / 相似漫游功能</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q05</span>
+            <span class="q-title">播放器核心功能中，哪些你实测下来觉得好用？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="player_features_ok">
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="后台播放与锁屏通知栏控制" /><span class="opt-indicator"></span><span>后台播放与锁屏 / 通知栏切歌控制</span></label>
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="LRC同步滚动歌词与点击跳转" /><span class="opt-indicator"></span><span>LRC 同步滚动歌词（支持点歌词跳转进度）</span></label>
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="离线音频缓存与断网播放" /><span class="opt-indicator"></span><span>离线音频缓存与断网播放</span></label>
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="播放队列排序与多种循环模式" /><span class="opt-indicator"></span><span>播放队列排序 / 移除与多种循环模式</span></label>
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="专辑封面氛围光与陪听视图" /><span class="opt-indicator"></span><span>专辑封面动态氛围光与陪听视图切换</span></label>
+            <label class="opt-label"><input type="checkbox" name="player_features_ok" value="以上功能暂未深度体验" /><span class="opt-indicator"></span><span>以上功能暂未深度体验</span></label>
+          </div>
+        </div>
+
+        <div class="module-divider">MODULE 02 // 交互与功能迭代</div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q06</span>
+            <span class="q-title">对「明日方舟 UI 风格 + 看板娘交互」的功能体验评价？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="ui_mascot_experience">
+            <label class="opt-label"><input type="radio" name="ui_mascot_experience" value="非常喜欢，状态联动与贴边悬浮很有趣" /><span class="opt-indicator"></span><span>非常喜欢，状态联动与贴边悬浮很有趣</span></label>
+            <label class="opt-label"><input type="radio" name="ui_mascot_experience" value="风格很酷，但部分文字偏小或信息密度偏高" /><span class="opt-indicator"></span><span>风格很酷，但部分文字偏小或信息较密</span></label>
+            <label class="opt-label"><input type="radio" name="ui_mascot_experience" value="功能很好，希望提供更极简的纯播放器视图" /><span class="opt-indicator"></span><span>平时会关掉看板娘，更偏好纯极简视图</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q07</span>
+            <span class="q-title">综合功能完善度与稳定性，你给当前版本打几分？<span class="q-tag">[评分 · 必答]</span></span>
+          </div>
+          <input type="hidden" name="overall_rating" id="overallRatingInput" />
+          <div class="rating-row" id="ratingRow">
+            <button type="button" class="rate-btn" data-val="1">1<span>很差</span></button>
+            <button type="button" class="rate-btn" data-val="2">2<span>较差</span></button>
+            <button type="button" class="rate-btn" data-val="3">3<span>一般</span></button>
+            <button type="button" class="rate-btn" data-val="4">4<span>不错</span></button>
+            <button type="button" class="rate-btn" data-val="5">5<span>超赞</span></button>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q08</span>
+            <span class="q-title">目前最阻碍你把它当「日常主力听歌 App」的功能短板是？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="blockers">
+            <label class="opt-label"><input type="checkbox" name="blockers" value="可用免费音源或插件生态还不够丰富" /><span class="opt-indicator"></span><span>可用免费音源或现成插件包还不够多</span></label>
+            <label class="opt-label"><input type="checkbox" name="blockers" value="歌单导入匹配率与批量换源效率待提高" /><span class="opt-indicator"></span><span>歌单导入匹配率或批量换源效率还不够高</span></label>
+            <label class="opt-label"><input type="checkbox" name="blockers" value="缺少桌面悬浮歌词功能" /><span class="opt-indicator"></span><span>缺少 Android 桌面悬浮歌词</span></label>
+            <label class="opt-label"><input type="checkbox" name="blockers" value="缺少均衡器EQ与音效调节" /><span class="opt-indicator"></span><span>缺少多段均衡器（EQ）与音效调节</span></label>
+            <label class="opt-label"><input type="checkbox" name="blockers" value="缺少本地音频文件扫描导入" /><span class="opt-indicator"></span><span>缺少扫描手机本地音乐文件（MP3/FLAC）</span></label>
+            <label class="opt-label"><input type="checkbox" name="blockers" value="偶发闪退或后台播放被系统杀掉" /><span class="opt-indicator"></span><span>偶发卡顿闪退，或后台播控被系统杀掉</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q09</span>
+            <span class="q-title">下一版本你最希望优先开发/强化的功能是？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="next_priority_installed">
+            <label class="opt-label"><input type="radio" name="next_priority_installed" value="内置更多免费音源+一键导入社区插件仓库" /><span class="opt-indicator"></span><span>扩充免费音源 + 一键导入社区插件仓库</span></label>
+            <label class="opt-label"><input type="radio" name="next_priority_installed" value="歌单导入一键批量重匹配与智能补全" /><span class="opt-indicator"></span><span>歌单导入一键批量重匹配 & 智能换源</span></label>
+            <label class="opt-label"><input type="radio" name="next_priority_installed" value="桌面悬浮歌词 + 定时关闭" /><span class="opt-indicator"></span><span>桌面悬浮歌词 + 睡眠定时关闭</span></label>
+            <label class="opt-label"><input type="radio" name="next_priority_installed" value="多段均衡器EQ + 本地音乐扫描" /><span class="opt-indicator"></span><span>多段均衡器 EQ + 本地音乐文件扫描</span></label>
+            <label class="opt-label"><input type="radio" name="next_priority_installed" value="本地歌单导出备份(JSON/M3U)" /><span class="opt-indicator"></span><span>本地歌单与收藏一键导出备份（换机用）</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q10</span>
+            <span class="q-title">具体功能吐槽、Bug 现象或新功能点子<span class="q-tag">[选填]</span></span>
+          </div>
+          <textarea name="open_feedback_installed" placeholder="例如：哪首歌搜不到、导入哪家歌单报错、希望新增什么具体功能..."></textarea>
+        </div>
+      </div>
+
+      <!-- ================= 分支 B：尚未安装用户 ================= -->
+      <div id="branchNotInstalled" class="hidden">
+        <div class="module-divider">MODULE 01 // 听歌习惯与痛点</div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q02</span>
+            <span class="q-title">你平时主要用什么软件听歌？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="current_apps">
+            <label class="opt-label"><input type="checkbox" name="current_apps" value="QQ音乐" /><span class="opt-indicator"></span><span>QQ 音乐</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_apps" value="酷狗音乐" /><span class="opt-indicator"></span><span>酷狗音乐</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_apps" value="网易云音乐" /><span class="opt-indicator"></span><span>网易云音乐</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_apps" value="B站/YouTube" /><span class="opt-indicator"></span><span>B 站 / YouTube 等视频平台</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_apps" value="其他免费播放器或本地曲库" /><span class="opt-indicator"></span><span>其他免费播放器 / 本地曲库</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q03</span>
+            <span class="q-title">现有听歌软件中，最让你想换掉它的痛点是什么？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="current_pain_points">
+            <label class="opt-label"><input type="checkbox" name="current_pain_points" value="VIP付费与版权灰歌太多" /><span class="opt-indicator"></span><span>VIP 限制太多，想听的歌经常变灰</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_pain_points" value="多平台曲库分散，歌单不互通" /><span class="opt-indicator"></span><span>曲库分散在不同 App，歌单没法互通</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_pain_points" value="广告多、社交直播冗余臃肿" /><span class="opt-indicator"></span><span>开屏广告多，塞满直播/社交等无关功能</span></label>
+            <label class="opt-label"><input type="checkbox" name="current_pain_points" value="推荐机制差，总是重复推老歌" /><span class="opt-indicator"></span><span>推荐总是重复推那几首歌，缺少新意</span></label>
+          </div>
+        </div>
+
+        <div class="module-divider">MODULE 02 // 核心功能偏好调研</div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q04</span>
+            <span class="q-title">对于「搜索免费音源 + 支持自定义 JS 插件」，你最看重什么？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="source_expectation">
+            <label class="opt-label"><input type="radio" name="source_expectation" value="开箱即用，不用折腾配置就能搜到歌" /><span class="opt-indicator"></span><span>开箱即用，装好不用折腾就能搜到主流歌</span></label>
+            <label class="opt-label"><input type="radio" name="source_expectation" value="支持一键导入社区现成音源插件（类似MusicFree）" /><span class="opt-indicator"></span><span>支持一键导入现成插件（兼容 MusicFree 生态）</span></label>
+            <label class="opt-label"><input type="radio" name="source_expectation" value="多源聚合且单源失效时自动无感切换" /><span class="opt-indicator"></span><span>多源聚合搜索，单源失效自动无感切换</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q05</span>
+            <span class="q-title">你最需要支持从哪些方式迁移/导入歌单？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="import_needs">
+            <label class="opt-label"><input type="checkbox" name="import_needs" value="QQ音乐链接/ID导入" /><span class="opt-indicator"></span><span>QQ 音乐歌单链接 / ID 导入</span></label>
+            <label class="opt-label"><input type="checkbox" name="import_needs" value="酷狗音乐链接/ID导入" /><span class="opt-indicator"></span><span>酷狗音乐歌单链接 / ID 导入</span></label>
+            <label class="opt-label"><input type="checkbox" name="import_needs" value="网易云音乐歌单导入" /><span class="opt-indicator"></span><span>网易云音乐歌单导入（后续扩展）</span></label>
+            <label class="opt-label"><input type="checkbox" name="import_needs" value="文本/CSV/M3U文件批量导入" /><span class="opt-indicator"></span><span>「歌名 - 歌手」文本或 M3U/JSON 批量导入</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q06</span>
+            <span class="q-title">对于「根据你的歌单推荐音乐」，你最偏好哪种推荐形态？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="recommend_preference">
+            <label class="opt-label"><input type="radio" name="recommend_preference" value="每日推荐歌单（自动匹配可直接播放的20~30首）" /><span class="opt-indicator"></span><span>每日推荐（自动匹配可直接播放的 20~30 首）</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_preference" value="相似风格漫游（私人FM流式连续播放）" /><span class="opt-indicator"></span><span>相似风格漫游（私人 FM 无限流式播放）</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_preference" value="指定某一张歌单单独生成相似歌单" /><span class="opt-indicator"></span><span>按指定某一张歌单，精准扩列同风格歌曲</span></label>
+            <label class="opt-label"><input type="radio" name="recommend_preference" value="更看重每首歌附带清晰的推荐理由" /><span class="opt-indicator"></span><span>看重透明推荐理由（例如“因为你常听某歌手”）</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q07</span>
+            <span class="q-title">以下播放器功能中，哪些对你来说是“必须要有”的刚需？<span class="q-tag">[多选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-checkbox="must_have_player_features">
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="后台播放与锁屏控制" /><span class="opt-indicator"></span><span>后台播放与锁屏媒体控制</span></label>
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="LRC同步滚动歌词" /><span class="opt-indicator"></span><span>LRC 同步滚动歌词（点击跳转进度）</span></label>
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="离线缓存下载" /><span class="opt-indicator"></span><span>单曲 / 歌单离线下载缓存</span></label>
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="桌面悬浮歌词" /><span class="opt-indicator"></span><span>桌面悬浮歌词</span></label>
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="本地音频文件扫描" /><span class="opt-indicator"></span><span>本地 MP3 / FLAC 音频扫描</span></label>
+            <label class="opt-label"><input type="checkbox" name="must_have_player_features" value="均衡器EQ与定时关闭" /><span class="opt-indicator"></span><span>均衡器（EQ）与睡眠定时关闭</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q08</span>
+            <span class="q-title">如果发布安装包，你有多大意愿下载试用（含明日方舟 UI + 看板娘）？<span class="q-tag">[单选 · 必答]</span></span>
+          </div>
+          <div class="options-grid" data-radio="try_willingness">
+            <label class="opt-label"><input type="radio" name="try_willingness" value="非常愿意，发包就装" /><span class="opt-indicator"></span><span>非常愿意，发安装包就装来试</span></label>
+            <label class="opt-label"><input type="radio" name="try_willingness" value="有兴趣，看稳定性和曲库" /><span class="opt-indicator"></span><span>有兴趣，主要看音源稳定性和找歌效果</span></label>
+            <label class="opt-label"><input type="radio" name="try_willingness" value="暂时观望" /><span class="opt-indicator"></span><span>暂时观望，现有软件暂够用</span></label>
+          </div>
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">Q09</span>
+            <span class="q-title">你还有什么最想要的功能或给开发者的建议？<span class="q-tag">[选填]</span></span>
+          </div>
+          <textarea name="open_feedback_prospect" placeholder="例如：希望支持某类特定音源、希望增加某种播放交互..."></textarea>
+        </div>
+      </div>
+
+      <!-- ================= 公共模块：手机机型与系统统计 ================= -->
+      <div id="deviceStatsCard" class="hidden">
+        <div class="module-divider">DEVICE // 手机机型统计（仅用于适配兼容）</div>
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">DEV</span>
+            <span class="q-title">你的手机品牌与机型是？<span class="q-tag">[品牌单选 · 机型选填]</span></span>
+          </div>
+          <input type="hidden" name="device_brand" id="deviceBrandInput" />
+          <div class="brand-grid" id="brandGrid">
+            <button type="button" class="brand-chip" data-brand="苹果 iPhone">苹果 iPhone</button>
+            <button type="button" class="brand-chip" data-brand="华为 / 荣耀">华为 / 荣耀</button>
+            <button type="button" class="brand-chip" data-brand="小米 / Redmi">小米 / Redmi</button>
+            <button type="button" class="brand-chip" data-brand="OPPO / 一加 / realme">OPPO / 一加 / realme</button>
+            <button type="button" class="brand-chip" data-brand="vivo / iQOO">vivo / iQOO</button>
+            <button type="button" class="brand-chip" data-brand="三星 / 其他安卓">三星 / 其他机型</button>
+          </div>
+          <input
+            type="text"
+            class="text-input"
+            name="device_model_input"
+            id="deviceModelInput"
+            placeholder="选填具体型号与系统（如：小米14 / 澎湃OS2、iPhone 15）"
+          />
+          <div class="device-auto-tag" id="deviceAutoTag">AUTO-DETECT // 正在识别设备环境...</div>
+        </div>
+      </div>
+
+      <button type="submit" class="submit-btn hidden" id="submitBtn">
+        TRANSMIT // 匿名提交反馈
+      </button>
+    </form>
+
+    <!-- 提交成功页 -->
+    <div class="done-card" id="doneCard">
+      <div class="done-code">SIGNAL RECEIVED // 200 OK</div>
+      <div class="done-title">感谢你的匿名反馈！</div>
+      <p class="done-desc" id="doneDesc">你的功能反馈已安全送达，将直接用于下一版本功能排期与优化。</p>
+      <button type="button" class="secondary-btn hidden" id="copyJsonBtn">
+        复制本次提交 JSON（演示模式）
+      </button>
+    </div>
+
+    <div class="footer-note">PRTS AUDIO TERMINAL · LOCAL ANONYMOUS SURVEY</div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================
+     * 数据收集服务配置区（二选一，填入后即可自动收集并统计数据）
+     * ============================================================
+     * 方案 1：Formspree（https://formspree.io 注册后新建表单，复制链接）
+     * 方案 2：Web3Forms（https://web3forms.com 免费获取 Access Key）
+     * 若暂未配置，页面会自动以「本地演示模式」运行，方便先在浏览器预览体验。
+     */
+    const SURVEY_CONFIG = {
+      FORM_PROVIDER: 'formspree', // 'formspree' | 'web3forms'
+      FORMSPREE_ENDPOINT: 'https://formspree.io/f/xyejkpkl',     // 填入你的 Formspree URL，例如 'https://formspree.io/f/xxxx'
+      WEB3FORMS_ACCESS_KEY: '',   // 若选 web3forms，填入你的 Access Key
+    };
+
+    const form = document.getElementById('surveyForm');
+    const branchInstalled = document.getElementById('branchInstalled');
+    const branchNotInstalled = document.getElementById('branchNotInstalled');
+    const deviceStatsCard = document.getElementById('deviceStatsCard');
+    const deviceBrandInput = document.getElementById('deviceBrandInput');
+    const deviceModelInput = document.getElementById('deviceModelInput');
+    const deviceAutoTag = document.getElementById('deviceAutoTag');
+    const submitBtn = document.getElementById('submitBtn');
+    const errorBox = document.getElementById('errorBox');
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const branchLabel = document.getElementById('branchLabel');
+    const doneCard = document.getElementById('doneCard');
+    const doneDesc = document.getElementById('doneDesc');
+    const copyJsonBtn = document.getElementById('copyJsonBtn');
+    const ratingInput = document.getElementById('overallRatingInput');
+
+    let currentBranch = '';
+    let lastSubmittedPayload = null;
+
+    function showError(msg) {
+      errorBox.textContent = '⚠ ' + msg;
+      errorBox.style.display = 'block';
+      errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function clearError() {
+      errorBox.style.display = 'none';
+    }
+
+    // 单选/多选视觉同步
+    document.querySelectorAll('.opt-label').forEach((label) => {
+      const input = label.querySelector('input');
+      if (!input) return;
+      input.addEventListener('change', () => {
+        clearError();
+        if (input.type === 'radio') {
+          const group = label.closest('.options-grid');
+          group.querySelectorAll('.opt-label').forEach((el) => {
+            el.classList.remove('selected');
+            el.querySelector('.opt-indicator').textContent = '';
+          });
+          label.classList.add('selected');
+          label.querySelector('.opt-indicator').textContent = '●';
+
+          if (input.name === 'installed') {
+            currentBranch = input.value === '已安装试用' ? 'installed' : 'prospect';
+            branchInstalled.classList.toggle('hidden', currentBranch !== 'installed');
+            branchNotInstalled.classList.toggle('hidden', currentBranch !== 'prospect');
+            deviceStatsCard.classList.remove('hidden');
+            submitBtn.classList.remove('hidden');
+            branchLabel.textContent =
+              currentBranch === 'installed'
+                ? 'BRANCH A // 功能实测反馈'
+                : 'BRANCH B // 功能需求摸底';
+          }
+        } else {
+          label.classList.toggle('selected', input.checked);
+          label.querySelector('.opt-indicator').textContent = input.checked ? '✓' : '';
+        }
+        updateProgress();
+      });
+    });
+
+    // 自动识别手机系统、品牌线索、微信/QQ环境与分辨率
+    function detectDeviceInfo() {
+      const ua = navigator.userAgent || '';
+      let os = 'Other';
+      if (/HarmonyOS/i.test(ua)) os = 'HarmonyOS';
+      else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+      else if (/Android/i.test(ua)) {
+        const ver = ua.match(/Android\s+([\d.]+)/i);
+        os = ver ? `Android ${ver[1]}` : 'Android';
+      } else if (/Windows|Mac OS X|Linux/i.test(ua)) {
+        os = 'Desktop';
+      }
+
+      let browserEnv = 'Browser';
+      if (/MicroMessenger/i.test(ua)) browserEnv = 'WeChat';
+      else if (/QQ\//i.test(ua)) browserEnv = 'QQ';
+
+      let brand = '';
+      if (/iPhone|iPad|iPod/i.test(ua)) brand = '苹果 iPhone';
+      else if (/HUAWEI|HONOR|HarmonyOS/i.test(ua)) brand = '华为 / 荣耀';
+      else if (/Xiaomi|Redmi|Mi\s|M\d{4}|2\d{3}[A-Z0-9]+/i.test(ua)) brand = '小米 / Redmi';
+      else if (/OPPO|OnePlus|realme|PCH|P[A-Z]{2}\d{2}/i.test(ua)) brand = 'OPPO / 一加 / realme';
+      else if (/vivo|iQOO|V\d{4}[A-Z]/i.test(ua)) brand = 'vivo / iQOO';
+      else if (/SM-|Samsung/i.test(ua)) brand = '三星 / 其他安卓';
+
+      const buildMatch = ua.match(/\(([^)]+)\)/);
+      const screenInfo = `${window.screen.width}x${window.screen.height} @${window.devicePixelRatio || 1}x`;
+
+      return {
+        os,
+        browserEnv,
+        brand,
+        uaModelHint: buildMatch ? buildMatch[1].slice(0, 80) : '',
+        screenInfo,
+        uaShort: ua.slice(0, 180),
+      };
+    }
+
+    const detectedDevice = detectDeviceInfo();
+    deviceAutoTag.textContent = `AUTO-DETECT // ${detectedDevice.os} · ${detectedDevice.browserEnv} · ${detectedDevice.screenInfo}`;
+
+    function selectBrandChip(brandName) {
+      document.querySelectorAll('#brandGrid .brand-chip').forEach((chip) => {
+        const matched = chip.getAttribute('data-brand') === brandName;
+        chip.classList.toggle('selected', matched);
+      });
+      deviceBrandInput.value = brandName;
+    }
+
+    if (detectedDevice.brand) {
+      selectBrandChip(detectedDevice.brand);
+    }
+
+    document.querySelectorAll('#brandGrid .brand-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        clearError();
+        selectBrandChip(chip.getAttribute('data-brand') || '');
+      });
+    });
+
+    // 1-5 星评分交互
+    document.querySelectorAll('#ratingRow .rate-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        clearError();
+        document.querySelectorAll('#ratingRow .rate-btn').forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        ratingInput.value = btn.getAttribute('data-val');
+        updateProgress();
+      });
+    });
+
+    function getCheckedValues(name) {
+      return Array.from(document.querySelectorAll(`input[name="${name}"]:checked`)).map(
+        (el) => el.value
+      );
+    }
+
+    function getRadioValue(name) {
+      const el = document.querySelector(`input[name="${name}"]:checked`);
+      return el ? el.value : '';
+    }
+
+    function updateProgress() {
+      if (!currentBranch) {
+        progressFill.style.width = '0%';
+        progressText.textContent = '0 / 1';
+        return;
+      }
+
+      if (currentBranch === 'installed') {
+        const checks = [
+          Boolean(getRadioValue('installed')),
+          Boolean(getRadioValue('search_experience')),
+          Boolean(getRadioValue('import_experience')),
+          Boolean(getRadioValue('recommend_experience')),
+          getCheckedValues('player_features_ok').length > 0,
+          Boolean(getRadioValue('ui_mascot_experience')),
+          Boolean(ratingInput.value),
+          getCheckedValues('blockers').length > 0,
+          Boolean(getRadioValue('next_priority_installed')),
+        ];
+        const done = checks.filter(Boolean).length;
+        progressFill.style.width = Math.round((done / 9) * 100) + '%';
+        progressText.textContent = `${done} / 9 必答`;
+      } else {
+        const checks = [
+          Boolean(getRadioValue('installed')),
+          getCheckedValues('current_apps').length > 0,
+          getCheckedValues('current_pain_points').length > 0,
+          Boolean(getRadioValue('source_expectation')),
+          getCheckedValues('import_needs').length > 0,
+          Boolean(getRadioValue('recommend_preference')),
+          getCheckedValues('must_have_player_features').length > 0,
+          Boolean(getRadioValue('try_willingness')),
+        ];
+        const done = checks.filter(Boolean).length;
+        progressFill.style.width = Math.round((done / 8) * 100) + '%';
+        progressText.textContent = `${done} / 8 必答`;
+      }
+    }
+
+    function buildPayload() {
+      const deviceMeta = {
+        device_brand: deviceBrandInput.value || detectedDevice.brand || '未选择',
+        device_model: deviceModelInput.value.trim() || detectedDevice.uaModelHint || '未填写',
+        device_os: detectedDevice.os,
+        browser_env: detectedDevice.browserEnv,
+        screen_info: detectedDevice.screenInfo,
+        user_agent: detectedDevice.uaShort,
+      };
+
+      const base = {
+        survey_version: 'prts-music-v3-device',
+        submitted_at: new Date().toISOString(),
+        installed: getRadioValue('installed'),
+        ...deviceMeta,
+      };
+
+      if (currentBranch === 'installed') {
+        return {
+          ...base,
+          branch: 'installed_tester',
+          search_experience: getRadioValue('search_experience'),
+          import_experience: getRadioValue('import_experience'),
+          recommend_experience: getRadioValue('recommend_experience'),
+          player_features_ok: getCheckedValues('player_features_ok').join(' | '),
+          ui_mascot_experience: getRadioValue('ui_mascot_experience'),
+          overall_rating: ratingInput.value,
+          blockers: getCheckedValues('blockers').join(' | '),
+          next_priority: getRadioValue('next_priority_installed'),
+          open_feedback: form.querySelector('[name="open_feedback_installed"]').value.trim(),
+        };
+      }
+
+      return {
+        ...base,
+        branch: 'prospect_user',
+        current_apps: getCheckedValues('current_apps').join(' | '),
+        current_pain_points: getCheckedValues('current_pain_points').join(' | '),
+        source_expectation: getRadioValue('source_expectation'),
+        import_needs: getCheckedValues('import_needs').join(' | '),
+        recommend_preference: getRadioValue('recommend_preference'),
+        must_have_player_features: getCheckedValues('must_have_player_features').join(' | '),
+        try_willingness: getRadioValue('try_willingness'),
+        open_feedback: form.querySelector('[name="open_feedback_prospect"]').value.trim(),
+      };
+    }
+
+    function validate() {
+      if (!currentBranch) return '请先完成第 1 题';
+      if (currentBranch === 'installed') {
+        if (!getRadioValue('search_experience')) return '请评价多源免费搜索体验（Q02）';
+        if (!getRadioValue('import_experience')) return '请评价 QQ / 酷狗歌单导入体验（Q03）';
+        if (!getRadioValue('recommend_experience')) return '请评价歌单推荐准确度（Q04）';
+        if (getCheckedValues('player_features_ok').length === 0) return '请至少勾选一项播放器核心功能反馈（Q05）';
+        if (!getRadioValue('ui_mascot_experience')) return '请评价 UI 与看板娘交互体验（Q06）';
+        if (!ratingInput.value) return '请为综合功能完善度打分（Q07）';
+        if (getCheckedValues('blockers').length === 0) return '请至少勾选一项主要功能短板（Q08）';
+        if (!getRadioValue('next_priority_installed')) return '请选择下版本最优先强化的功能（Q09）';
+      } else {
+        if (getCheckedValues('current_apps').length === 0) return '请至少勾选一个常用听歌软件（Q02）';
+        if (getCheckedValues('current_pain_points').length === 0) return '请至少勾选一项当前听歌痛点（Q03）';
+        if (!getRadioValue('source_expectation')) return '请选择对免费音源与插件的期望（Q04）';
+        if (getCheckedValues('import_needs').length === 0) return '请至少勾选一项歌单导入需求（Q05）';
+        if (!getRadioValue('recommend_preference')) return '请选择偏好的歌单推荐形态（Q06）';
+        if (getCheckedValues('must_have_player_features').length === 0) return '请至少勾选一项播放器刚需功能（Q07）';
+        if (!getRadioValue('try_willingness')) return '请选择你的试用意愿（Q08）';
+      }
+      return null;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      clearError();
+
+      const err = validate();
+      if (err) {
+        showError(err);
+        return;
+      }
+
+      const payload = buildPayload();
+      lastSubmittedPayload = payload;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'TRANSMITTING // 正在提交...';
+
+      try {
+        const useFormspree =
+          SURVEY_CONFIG.FORM_PROVIDER === 'formspree' &&
+          SURVEY_CONFIG.FORMSPREE_ENDPOINT.trim();
+        const useWeb3Forms =
+          SURVEY_CONFIG.FORM_PROVIDER === 'web3forms' &&
+          SURVEY_CONFIG.WEB3FORMS_ACCESS_KEY.trim();
+
+        if (useFormspree) {
+          const res = await fetch(SURVEY_CONFIG.FORMSPREE_ENDPOINT.trim(), {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(payload),
+          });
+          if (!res.ok) throw new Error('Formspree 提交失败，请稍后重试');
+        } else if (useWeb3Forms) {
+          const res = await fetch('https://api.web3forms.com/submit', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({
+              access_key: SURVEY_CONFIG.WEB3FORMS_ACCESS_KEY.trim(),
+              subject: '[PRTS Music App] 收到一条匿名功能测试反馈',
+              ...payload,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) throw new Error('Web3Forms 提交失败，请稍后重试');
+        } else {
+          doneDesc.textContent =
+            '当前处于本地预览演示模式（尚未填入 Formspree / Web3Forms 接口），你可以点击下方按钮复制生成的匿名 JSON 数据。';
+          copyJsonBtn.classList.remove('hidden');
+        }
+
+        form.classList.add('hidden');
+        document.getElementById('progressWrap').classList.add('hidden');
+        doneCard.style.display = 'block';
+      } catch (submitErr) {
+        showError(submitErr.message || '网络异常，请检查网络后重试');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'TRANSMIT // 匿名提交反馈';
+      }
+    });
+
+    copyJsonBtn.addEventListener('click', async () => {
+      if (!lastSubmittedPayload) return;
+      const text = JSON.stringify(lastSubmittedPayload, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        copyJsonBtn.textContent = '已复制到剪贴板 ✓';
+      } catch {
+        prompt('请手动复制以下 JSON 数据：', text);
+      }
+    });
+  </script>
+</body>
+</html>
