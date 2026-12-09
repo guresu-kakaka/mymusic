@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "PRTS Audio Terminal",
+    "slug": "prts-audio-terminal",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0D0F12",
+    "newArchEnabled": false,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.prts.audioterminal",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.prts.audioterminal",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D0F12"
+      },
+      "permissions": [
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.WAKE_LOCK"
+      ]
+    },
+    "plugins": [
+      "expo-sqlite"
+    ]
+  }
+}

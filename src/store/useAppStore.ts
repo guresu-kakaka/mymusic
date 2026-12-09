@@ -1,0 +1,599 @@
+import { create } from 'zustand';
+import { Alert } from 'react-native';
+import TrackPlayer from 'react-native-track-player';
+import {
+  AppSettings,
+  LocalTrack,
+  LyricLine,
+  MascotContextEvent,
+  Playlist,
+  RecommendationItem,
+  RepeatMode,
+  TrackMeta,
+} from '@/types';
+import {
+  PlaylistRepo,
+  RecommendationRepo,
+  TrackRepo,
+} from '@/db/repositories';
+import {
+  loadSearchHistory,
+  loadSettings,
+  pushSearchHistory,
+  saveSettings,
+} from '@/db/settingsStorage';
+import { ManagedPlugin, PluginManager } from '@/plugins/manager';
+import {
+  createInitialMascotState,
+  MascotState,
+  transitionMascotState,
+} from '@/mascot/fsm';
+import { AKColors } from '@/theme/tokens';
+import {
+  cacheTrackOffline,
+  extractCoverAccentColor,
+  loadLyricsForTrack,
+  recordTrackHistory,
+  resolveAndPlayTrack,
+  syncNativeRepeatMode,
+} from '@/services/player/playerController';
+import { findActiveLyricIndex } from '@/services/player/lrcParser';
+import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
+
+/**
+ * True uniform random index selector (excludes current index when length > 1).
+ */
+export function pickTrueRandomIndex(length: number, currentIndex: number): number {
+  if (length <= 1) return 0;
+  let rand = Math.random();
+  // Prefer WebCrypto / Hermes crypto random bytes when available
+  try {
+    const g = globalThis as { crypto?: { getRandomValues?: (arr: Uint32Array) => void } };
+    if (g.crypto?.getRandomValues) {
+      const arr = new Uint32Array(1);
+      g.crypto.getRandomValues(arr);
+      rand = arr[0] / 0x100000000;
+    }
+  } catch {
+    // Fallback to Math.random()
+  }
+  const candidate = Math.floor(rand * (length - 1));
+  return candidate >= currentIndex ? candidate + 1 : candidate;
+}
+
+let lastPushedDesktopKey = '';
+
+function syncDesktopLyricsDisplay(
+  enabled: boolean,
+  track: LocalTrack | null,
+  lyrics: LyricLine[],
+  positionMs: number
+): void {
+  if (!enabled || !DesktopLyricsBridge.isSupported()) return;
+  if (!track) {
+    const key = 'EMPTY';
+    if (key !== lastPushedDesktopKey) {
+      lastPushedDesktopKey = key;
+      DesktopLyricsBridge.updateLyric('等待播放歌曲...', '', '桌面歌词');
+    }
+    return;
+  }
+  const title = `${track.title} - ${track.artist}`;
+  if (lyrics.length === 0) {
+    const key = `NOLRC|${track.id}`;
+    if (key !== lastPushedDesktopKey) {
+      lastPushedDesktopKey = key;
+      DesktopLyricsBridge.updateLyric(track.title, track.artist, '暂无同步歌词');
+    }
+    return;
+  }
+  const activeIdx = findActiveLyricIndex(lyrics, positionMs);
+  const currentLine =
+    activeIdx >= 0 ? lyrics[activeIdx].text : lyrics[0]?.text ?? track.title;
+  const nextLine =
+    activeIdx >= 0 && activeIdx + 1 < lyrics.length
+      ? lyrics[activeIdx + 1].text
+      : '';
+  const key = `${track.id}|${activeIdx}|${currentLine}|${nextLine}`;
+  if (key !== lastPushedDesktopKey) {
+    lastPushedDesktopKey = key;
+    DesktopLyricsBridge.updateLyric(currentLine, nextLine, title);
+  }
+}
+
+interface AppStoreState {
+  ready: boolean;
+  settings: AppSettings;
+  plugins: ManagedPlugin[];
+  playlists: Playlist[];
+  favorites: LocalTrack[];
+  cachedTracks: LocalTrack[];
+  recommendations: RecommendationItem[];
+  searchHistory: string[];
+
+  // Player state
+  queue: LocalTrack[];
+  queueIndex: number;
+  shuffleHistory: number[];
+  currentTrack: LocalTrack | null;
+  isPlaying: boolean;
+  isLoadingTrack: boolean;
+  positionMs: number;
+  durationMs: number;
+  lyrics: LyricLine[];
+  accentColor: string;
+  playerModalVisible: boolean;
+  statusBanner: string | null;
+
+  // Mascot state
+  mascot: MascotState;
+  mascotBubbleVisible: boolean;
+
+  // Actions
+  bootstrap: () => Promise<void>;
+  refreshLibrary: () => Promise<void>;
+  refreshPlugins: () => Promise<void>;
+  updateSettings: (partial: Partial<AppSettings>) => void;
+  addSearchHistory: (query: string) => void;
+
+  // Mascot actions
+  triggerMascot: (event: MascotContextEvent, customDialogue?: string) => void;
+  dismissMascotBubble: () => void;
+
+  // Player actions
+  playTrack: (trackOrMeta: LocalTrack | TrackMeta, queueList?: Array<LocalTrack | TrackMeta>) => Promise<void>;
+  togglePlayPause: () => Promise<void>;
+  playNext: (manualSkip?: boolean) => Promise<void>;
+  playPrevious: () => Promise<void>;
+  seekToMs: (ms: number) => Promise<void>;
+  setRepeatMode: (mode: RepeatMode) => Promise<void>;
+  cycleRepeatMode: () => Promise<void>;
+  toggleDesktopLyrics: () => Promise<void>;
+  toggleDesktopLyricsLock: () => Promise<void>;
+  toggleFavoriteCurrent: () => Promise<void>;
+  toggleFavoriteTrack: (track: LocalTrack) => Promise<void>;
+  downloadCurrentTrack: () => Promise<void>;
+  removeFromQueue: (index: number) => void;
+  moveQueueItem: (from: number, to: number) => void;
+  setPlayerModalVisible: (visible: boolean) => void;
+  syncPlaybackProgress: (positionMs: number, durationMs: number, isPlaying: boolean) => void;
+  setRecommendations: (items: RecommendationItem[]) => void;
+  clearStatusBanner: () => void;
+}
+
+function getTodayKey(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+}
+
+function isLocalTrack(item: LocalTrack | TrackMeta): item is LocalTrack {
+  return 'externalId' in item;
+}
+
+export const useAppStore = create<AppStoreState>((set, get) => ({
+  ready: false,
+  settings: loadSettings(),
+  plugins: [],
+  playlists: [],
+  favorites: [],
+  cachedTracks: [],
+  recommendations: [],
+  searchHistory: loadSearchHistory(),
+
+  queue: [],
+  queueIndex: -1,
+  shuffleHistory: [],
+  currentTrack: null,
+  isPlaying: false,
+  isLoadingTrack: false,
+  positionMs: 0,
+  durationMs: 0,
+  lyrics: [],
+  accentColor: AKColors.cyan,
+  playerModalVisible: false,
+  statusBanner: null,
+
+  mascot: createInitialMascotState(),
+  mascotBubbleVisible: true,
+
+  bootstrap: async () => {
+    try {
+      const plugins = await PluginManager.init();
+      const [playlists, favorites, cachedTracks, recommendations] = await Promise.all([
+        PlaylistRepo.listAll().catch(() => []),
+        TrackRepo.listFavorites().catch(() => []),
+        TrackRepo.listCached().catch(() => []),
+        RecommendationRepo.getByBatchDate(getTodayKey()).catch(() => []),
+      ]);
+      const settings = loadSettings();
+      set({
+        ready: true,
+        settings,
+        plugins,
+        playlists,
+        favorites,
+        cachedTracks,
+        recommendations,
+        searchHistory: loadSearchHistory(),
+        mascot: createInitialMascotState(),
+      });
+
+      // Restore desktop lyrics overlay asynchronously without blocking startup
+      if (settings.desktopLyricsEnabled && DesktopLyricsBridge.isSupported()) {
+        void DesktopLyricsBridge.hasPermission().then(async (granted) => {
+          if (granted) {
+            await DesktopLyricsBridge.show();
+            await DesktopLyricsBridge.setLocked(settings.desktopLyricsLocked);
+            syncDesktopLyricsDisplay(true, get().currentTrack, get().lyrics, 0);
+          } else {
+            get().updateSettings({ desktopLyricsEnabled: false });
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('[Bootstrap] Initialization recovered from error:', err);
+      set({
+        ready: true,
+        plugins: PluginManager.listAll(),
+        settings: loadSettings(),
+        mascot: createInitialMascotState(),
+      });
+    }
+  },
+
+  refreshLibrary: async () => {
+    const [playlists, favorites, cachedTracks] = await Promise.all([
+      PlaylistRepo.listAll(),
+      TrackRepo.listFavorites(),
+      TrackRepo.listCached(),
+    ]);
+    set({ playlists, favorites, cachedTracks });
+  },
+
+  refreshPlugins: async () => {
+    const plugins = PluginManager.listAll();
+    set({ plugins });
+  },
+
+  updateSettings: (partial) => {
+    const next = saveSettings(partial);
+    set({ settings: next });
+  },
+
+  addSearchHistory: (query) => {
+    set({ searchHistory: pushSearchHistory(query) });
+  },
+
+  triggerMascot: (event, customDialogue) => {
+    set((state) => ({
+      mascot: transitionMascotState(state.mascot, event, { customDialogue }),
+      mascotBubbleVisible: true,
+    }));
+  },
+
+  dismissMascotBubble: () => set({ mascotBubbleVisible: false }),
+
+  playTrack: async (trackOrMeta, queueList) => {
+    const prevTrack = get().currentTrack;
+    const prevPos = get().positionMs;
+    const prevDur = get().durationMs;
+
+    if (prevTrack && prevPos > 3000) {
+      const completed = prevDur > 0 && prevPos >= prevDur * 0.85;
+      void recordTrackHistory(prevTrack, prevPos, completed, !completed);
+    }
+
+    set({ isLoadingTrack: true, statusBanner: null });
+
+    try {
+      const target = isLocalTrack(trackOrMeta)
+        ? trackOrMeta
+        : await TrackRepo.upsertFromMeta(trackOrMeta);
+
+      let nextQueue = get().queue;
+      let nextIndex = nextQueue.findIndex((t) => t.id === target.id);
+
+      if (queueList && queueList.length > 0) {
+        const persistedQueue: LocalTrack[] = [];
+        for (const item of queueList) {
+          persistedQueue.push(
+            isLocalTrack(item) ? item : await TrackRepo.upsertFromMeta(item)
+          );
+        }
+        nextQueue = persistedQueue;
+        nextIndex = nextQueue.findIndex((t) => t.id === target.id);
+      } else if (nextIndex < 0) {
+        nextQueue = [...nextQueue, target];
+        nextIndex = nextQueue.length - 1;
+      }
+
+      const { usedFallback } = await resolveAndPlayTrack(target, (notice) => {
+        set({ statusBanner: notice });
+      });
+      await syncNativeRepeatMode(get().settings.repeatMode);
+
+      set({
+        queue: nextQueue,
+        queueIndex: Math.max(0, nextIndex),
+        currentTrack: target,
+        isPlaying: true,
+        isLoadingTrack: false,
+        positionMs: 0,
+        durationMs: target.durationMs,
+        lyrics: [],
+      });
+
+      lastPushedDesktopKey = '';
+      syncDesktopLyricsDisplay(get().settings.desktopLyricsEnabled, target, [], 0);
+
+      get().triggerMascot(
+        usedFallback ? 'play_hum' : 'play_start',
+        usedFallback
+          ? `PRTS // 已自动切源播放《${target.title}》`
+          : `PRTS // 正在播放《${target.title}》 - ${target.artist}`
+      );
+
+      // Load lyrics & dynamic cover accent asynchronously
+      void loadLyricsForTrack(target).then((lyrics) => {
+        if (get().currentTrack?.id === target.id) {
+          set({ lyrics });
+          lastPushedDesktopKey = '';
+          syncDesktopLyricsDisplay(
+            get().settings.desktopLyricsEnabled,
+            target,
+            lyrics,
+            get().positionMs
+          );
+        }
+      });
+      void extractCoverAccentColor(target.coverUrl).then((accentColor) => {
+        if (get().currentTrack?.id === target.id) {
+          set({ accentColor });
+        }
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '音频播放失败';
+      set({ isLoadingTrack: false, isPlaying: false, statusBanner: message });
+      get().triggerMascot('source_error', `PRTS // ${message}`);
+    }
+  },
+
+  togglePlayPause: async () => {
+    const { isPlaying, currentTrack } = get();
+    if (!currentTrack) return;
+    if (isPlaying) {
+      await TrackPlayer.pause();
+      set({ isPlaying: false });
+      get().triggerMascot('play_pause');
+    } else {
+      await TrackPlayer.play();
+      set({ isPlaying: true });
+      get().triggerMascot('play_start');
+    }
+  },
+
+  playNext: async (manualSkip = true) => {
+    const {
+      queue,
+      queueIndex,
+      shuffleHistory,
+      settings,
+      currentTrack,
+      positionMs,
+      durationMs,
+    } = get();
+    if (queue.length === 0) return;
+
+    if (currentTrack && manualSkip) {
+      const completed = durationMs > 0 && positionMs >= durationMs * 0.85;
+      void recordTrackHistory(currentTrack, positionMs, completed, !completed);
+    }
+
+    // In single-track mode: auto-finish replays current track; manual next advances
+    if (settings.repeatMode === 'track' && !manualSkip) {
+      await get().playTrack(queue[Math.max(0, queueIndex)]);
+      return;
+    }
+
+    let nextIndex = queueIndex + 1;
+    if (settings.repeatMode === 'shuffle' && queue.length > 1) {
+      nextIndex = pickTrueRandomIndex(queue.length, queueIndex);
+      set({
+        shuffleHistory: [...shuffleHistory.slice(-30), queueIndex],
+      });
+    } else if (nextIndex >= queue.length) {
+      if (settings.repeatMode === 'queue' || settings.repeatMode === 'track' || manualSkip) {
+        nextIndex = 0;
+      } else {
+        set({ isPlaying: false });
+        return;
+      }
+    }
+
+    await get().playTrack(queue[nextIndex]);
+  },
+
+  playPrevious: async () => {
+    const { queue, queueIndex, shuffleHistory, settings } = get();
+    if (queue.length === 0) return;
+    if (settings.repeatMode === 'shuffle' && shuffleHistory.length > 0) {
+      const prevIdx = shuffleHistory[shuffleHistory.length - 1];
+      set({ shuffleHistory: shuffleHistory.slice(0, -1) });
+      if (prevIdx >= 0 && prevIdx < queue.length) {
+        await get().playTrack(queue[prevIdx]);
+        return;
+      }
+    }
+    const prevIndex = queueIndex <= 0 ? queue.length - 1 : queueIndex - 1;
+    await get().playTrack(queue[prevIndex]);
+  },
+
+  seekToMs: async (ms: number) => {
+    const clamped = Math.max(0, ms);
+    await TrackPlayer.seekTo(clamped / 1000);
+    set({ positionMs: clamped });
+    syncDesktopLyricsDisplay(
+      get().settings.desktopLyricsEnabled,
+      get().currentTrack,
+      get().lyrics,
+      clamped
+    );
+  },
+
+  setRepeatMode: async (mode: RepeatMode) => {
+    get().updateSettings({ repeatMode: mode });
+    await syncNativeRepeatMode(mode);
+  },
+
+  cycleRepeatMode: async () => {
+    const order: RepeatMode[] = ['queue', 'track', 'shuffle'];
+    const current = get().settings.repeatMode;
+    const idx = order.indexOf(current);
+    const next = order[(idx + 1) % order.length];
+    await get().setRepeatMode(next);
+  },
+
+  toggleDesktopLyrics: async () => {
+    if (!DesktopLyricsBridge.isSupported()) {
+      Alert.alert('暂不支持', '桌面歌词悬浮窗仅支持 Android 原生客户端。');
+      return;
+    }
+    const enabled = get().settings.desktopLyricsEnabled;
+    if (enabled) {
+      await DesktopLyricsBridge.hide();
+      get().updateSettings({ desktopLyricsEnabled: false, desktopLyricsLocked: false });
+      return;
+    }
+
+    const granted = await DesktopLyricsBridge.hasPermission();
+    if (!granted) {
+      Alert.alert(
+        '需要悬浮窗权限',
+        '开启桌面歌词需要允许「显示在其他应用上层」权限。点击确认将跳转系统设置，授权后返回再点一次即可开启。',
+        [
+          { text: '取消', style: 'cancel' },
+          {
+            text: '前往授权',
+            onPress: () => {
+              void DesktopLyricsBridge.requestPermission();
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    const ok = await DesktopLyricsBridge.show();
+    if (ok) {
+      get().updateSettings({ desktopLyricsEnabled: true, desktopLyricsLocked: false });
+      await DesktopLyricsBridge.setLocked(false);
+      lastPushedDesktopKey = '';
+      syncDesktopLyricsDisplay(true, get().currentTrack, get().lyrics, get().positionMs);
+    }
+  },
+
+  toggleDesktopLyricsLock: async () => {
+    const nextLocked = !get().settings.desktopLyricsLocked;
+    await DesktopLyricsBridge.setLocked(nextLocked);
+    get().updateSettings({ desktopLyricsLocked: nextLocked });
+  },
+
+  toggleFavoriteCurrent: async () => {
+    const current = get().currentTrack;
+    if (!current) return;
+    await get().toggleFavoriteTrack(current);
+  },
+
+  toggleFavoriteTrack: async (track) => {
+    const nextFav = !track.isFavorite;
+    await TrackRepo.toggleFavorite(track.id, nextFav);
+    const updatedTrack = { ...track, isFavorite: nextFav };
+
+    set((state) => ({
+      currentTrack:
+        state.currentTrack?.id === track.id ? updatedTrack : state.currentTrack,
+      queue: state.queue.map((t) => (t.id === track.id ? updatedTrack : t)),
+    }));
+
+    if (nextFav) {
+      get().triggerMascot('track_favorite');
+    }
+    await get().refreshLibrary();
+  },
+
+  downloadCurrentTrack: async () => {
+    const current = get().currentTrack;
+    if (!current) return;
+    set({ statusBanner: `正在缓存《${current.title}》...` });
+    try {
+      const updated = await cacheTrackOffline(current);
+      set((state) => ({
+        currentTrack:
+          state.currentTrack?.id === current.id ? updated : state.currentTrack,
+        queue: state.queue.map((t) => (t.id === current.id ? updated : t)),
+        statusBanner: `离线缓存完成：《${current.title}》`,
+      }));
+      get().triggerMascot('import_done', `PRTS // 《${current.title}》已存入离线缓存仓！`);
+      await get().refreshLibrary();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '缓存失败';
+      set({ statusBanner: msg });
+      get().triggerMascot('source_error', `PRTS // ${msg}`);
+    }
+  },
+
+  removeFromQueue: (index) => {
+    set((state) => {
+      if (index < 0 || index >= state.queue.length) return state;
+      const nextQueue = state.queue.filter((_, i) => i !== index);
+      let nextIdx = state.queueIndex;
+      if (index < nextIdx) nextIdx -= 1;
+      if (nextIdx >= nextQueue.length) nextIdx = nextQueue.length - 1;
+      return { queue: nextQueue, queueIndex: nextIdx };
+    });
+  },
+
+  moveQueueItem: (from, to) => {
+    set((state) => {
+      if (
+        from < 0 ||
+        to < 0 ||
+        from >= state.queue.length ||
+        to >= state.queue.length ||
+        from === to
+      ) {
+        return state;
+      }
+      const nextQueue = [...state.queue];
+      const [moved] = nextQueue.splice(from, 1);
+      nextQueue.splice(to, 0, moved);
+      const nextIdx = state.currentTrack
+        ? nextQueue.findIndex((t) => t.id === state.currentTrack?.id)
+        : state.queueIndex;
+      return { queue: nextQueue, queueIndex: nextIdx };
+    });
+  },
+
+  setPlayerModalVisible: (visible) => set({ playerModalVisible: visible }),
+
+  syncPlaybackProgress: (positionMs, durationMs, isPlaying) => {
+    const state = get();
+    set({
+      positionMs,
+      durationMs: durationMs > 0 ? durationMs : state.durationMs,
+      isPlaying,
+    });
+    syncDesktopLyricsDisplay(
+      state.settings.desktopLyricsEnabled,
+      state.currentTrack,
+      state.lyrics,
+      positionMs
+    );
+  },
+
+  setRecommendations: (items) => set({ recommendations: items }),
+
+  clearStatusBanner: () => set({ statusBanner: null }),
+}));
