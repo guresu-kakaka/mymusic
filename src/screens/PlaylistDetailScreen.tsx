@@ -22,12 +22,14 @@ import {
   TacticalBadge,
   TacticalButton,
 } from '@/theme/ArknightsComponents';
+import { MiniPlayerBar } from '@/components/MiniPlayerBar';
 
 export const PlaylistDetailScreen: React.FC = () => {
   const route = useRoute<any>();
   const playlistId = route.params?.playlistId as string;
 
   const playTrack = useAppStore((s) => s.playTrack);
+  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
   const triggerMascot = useAppStore((s) => s.triggerMascot);
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
@@ -137,6 +139,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 onPress={() => {
                   if (playableTracks.length > 0) {
                     void playTrack(playableTracks[0], playableTracks);
+                    setPlayerModalVisible(true);
                   }
                 }}
               />
@@ -151,6 +154,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   onPress={() => {
                     if (item.track) {
                       void playTrack(item.track, playableTracks);
+                      setPlayerModalVisible(true);
                     } else {
                       void openRematch(item);
                     }
@@ -199,6 +203,9 @@ export const PlaylistDetailScreen: React.FC = () => {
           }}
         />
       )}
+
+      {/* Persistent Mini Player Bar for quick return to FullPlayerModal */}
+      <MiniPlayerBar />
 
       {/* Manual Source Switch Modal */}
       <Modal

@@ -571,6 +571,23 @@ export const PlayHistoryRepo = {
       artist: r.artist,
     }));
   },
+
+  async listRecentTracks(limit = 60): Promise<LocalTrack[]> {
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<TrackRow>(
+      `SELECT t.*
+       FROM tracks t
+       JOIN (
+         SELECT track_id, MAX(played_at) AS last_played
+         FROM play_history
+         GROUP BY track_id
+       ) h ON t.id = h.track_id
+       ORDER BY h.last_played DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return rows.map(mapTrackRow);
+  },
 };
 
 export const RecommendationRepo = {
