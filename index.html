@@ -92,9 +92,26 @@
       font-family: var(--mono);
     }
 
+    .header-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+    }
+
+    .app-icon-badge {
+      width: 52px;
+      height: 52px;
+      border: 1px solid var(--cyan);
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+      background: var(--bg-deep);
+    }
+
     h1 {
-      margin: 6px 0 6px;
-      font-size: 20px;
+      margin: 0 0 4px;
+      font-size: 19px;
       font-weight: 900;
       letter-spacing: 0.6px;
     }
@@ -308,6 +325,53 @@
       color: var(--bg-deep);
     }
 
+    /* App 图标双图对比卡片 */
+    .icon-compare-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .icon-choice-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      padding: 10px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .icon-choice-card.selected {
+      border-color: var(--yellow);
+      background: var(--yellow-dim);
+    }
+
+    .icon-choice-img {
+      width: 92px;
+      height: 92px;
+      border-radius: 18px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      margin-bottom: 6px;
+      display: block;
+      margin-left: auto;
+      margin-right: auto;
+    }
+
+    .icon-choice-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .icon-choice-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
     /* 品牌网格快选 */
     .brand-grid {
       display: grid;
@@ -462,8 +526,17 @@
         <span>PRTS // FEATURE & UX SURVEY</span>
         <span class="anon-pill">100% ANONYMOUS</span>
       </div>
-      <h1>自由音源音乐 App · 功能深度调研问卷</h1>
-      <p class="subtitle">约 1~2 分钟 · 完全匿名不收集任何联系方式 · 重点评估音源、歌单导入、推荐与播控功能</p>
+      <div class="header-top">
+        <img
+          src="./arknights_music_app_icon_1796844405908.jpg"
+          alt="App Icon"
+          class="app-icon-badge"
+        />
+        <div>
+          <h1>自由音源音乐 App · 功能与命名调研</h1>
+          <p class="subtitle">约 1~2 分钟 · 完全匿名 · 收集功能反馈、App 命名与图标偏好</p>
+        </div>
+      </div>
       <div class="hazard-bar"></div>
     </div>
 
@@ -734,6 +807,66 @@
         </div>
       </div>
 
+      <!-- ================= 公共模块：App 命名与图标调研 ================= -->
+      <div id="brandingStatsCard" class="hidden">
+        <div class="module-divider">BRANDING // App 命名与图标偏好</div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">NAME</span>
+            <span class="q-title">你希望这款 App 起什么名字？<span class="q-tag">[单选 + 自定义]</span></span>
+          </div>
+          <div class="options-grid" data-radio="preferred_app_name">
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="PRTS 音律终端" /><span class="opt-indicator"></span><span>PRTS 音律终端（硬核方舟终端风）</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="罗德岛电台 (Rhodes Radio)" /><span class="opt-indicator"></span><span>罗德岛电台 / Rhodes Radio</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="音月 (OtoTsuki)" /><span class="opt-indicator"></span><span>音月（简洁好记）</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="星声 (StarTone)" /><span class="opt-indicator"></span><span>星声 / StarTone</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="自由音轨 (FreeTrack)" /><span class="opt-indicator"></span><span>自由音轨 / FreeTrack</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_name" value="自定义起名" /><span class="opt-indicator"></span><span>我有更好的名字（请在下方填写）</span></label>
+          </div>
+          <input
+            type="text"
+            class="text-input"
+            name="custom_app_name"
+            id="customAppNameInput"
+            placeholder="选填你希望给 App 起的名字（如：夜航音乐、源石电波...）"
+            style="margin-top: 10px;"
+          />
+        </div>
+
+        <div class="q-card">
+          <div class="q-header">
+            <span class="q-num">ICON</span>
+            <span class="q-title">下面两款 App 图标方案，你更喜欢哪一个？<span class="q-tag">[看图点选]</span></span>
+          </div>
+          <input type="hidden" name="preferred_app_icon" id="preferredAppIconInput" />
+          <div class="icon-compare-grid" id="iconCompareGrid">
+            <button type="button" class="icon-choice-card" data-icon="方案A：PRTS工业黑胶波形">
+              <img
+                src="./arknights_music_app_icon_1796844405908.jpg"
+                alt="方案A：PRTS工业黑胶波形"
+                class="icon-choice-img"
+              />
+              <div class="icon-choice-title">方案 A · 工业黑胶波形</div>
+              <div class="icon-choice-sub">PRTS 战术终端风</div>
+            </button>
+            <button type="button" class="icon-choice-card" data-icon="方案B：猫娘看板娘耳机">
+              <img
+                src="./arknights_music_icon_candidate2_vector_1796844471358.jpg"
+                alt="方案B：猫娘看板娘耳机"
+                class="icon-choice-img"
+              />
+              <div class="icon-choice-title">方案 B · 看板娘耳机</div>
+              <div class="icon-choice-sub">二次元机能矢量风</div>
+            </button>
+          </div>
+          <div class="options-grid" data-radio="preferred_app_icon_extra">
+            <label class="opt-label"><input type="radio" name="preferred_app_icon_extra" value="两款都喜欢，建议做成App内可切换图标" /><span class="opt-indicator"></span><span>两款都喜欢，建议做在 App 内支持自选切换</span></label>
+            <label class="opt-label"><input type="radio" name="preferred_app_icon_extra" value="希望重新设计其他风格图标" /><span class="opt-indicator"></span><span>都一般，希望再换一种风格设计</span></label>
+          </div>
+        </div>
+      </div>
+
       <!-- ================= 公共模块：手机机型与系统统计 ================= -->
       <div id="deviceStatsCard" class="hidden">
         <div class="module-divider">DEVICE // 手机机型统计（仅用于适配兼容）</div>
@@ -798,6 +931,9 @@
     const form = document.getElementById('surveyForm');
     const branchInstalled = document.getElementById('branchInstalled');
     const branchNotInstalled = document.getElementById('branchNotInstalled');
+    const brandingStatsCard = document.getElementById('brandingStatsCard');
+    const customAppNameInput = document.getElementById('customAppNameInput');
+    const preferredAppIconInput = document.getElementById('preferredAppIconInput');
     const deviceStatsCard = document.getElementById('deviceStatsCard');
     const deviceBrandInput = document.getElementById('deviceBrandInput');
     const deviceModelInput = document.getElementById('deviceModelInput');
@@ -844,18 +980,44 @@
             currentBranch = input.value === '已安装试用' ? 'installed' : 'prospect';
             branchInstalled.classList.toggle('hidden', currentBranch !== 'installed');
             branchNotInstalled.classList.toggle('hidden', currentBranch !== 'prospect');
+            brandingStatsCard.classList.remove('hidden');
             deviceStatsCard.classList.remove('hidden');
             submitBtn.classList.remove('hidden');
             branchLabel.textContent =
               currentBranch === 'installed'
                 ? 'BRANCH A // 功能实测反馈'
                 : 'BRANCH B // 功能需求摸底';
+          } else if (input.name === 'preferred_app_icon_extra') {
+            document.querySelectorAll('#iconCompareGrid .icon-choice-card').forEach((c) => {
+              c.classList.remove('selected');
+            });
+            preferredAppIconInput.value = input.value;
           }
         } else {
           label.classList.toggle('selected', input.checked);
           label.querySelector('.opt-indicator').textContent = input.checked ? '✓' : '';
         }
         updateProgress();
+      });
+    });
+
+    // App 图标卡片点击选择（与下方补充单选互斥）
+    document.querySelectorAll('#iconCompareGrid .icon-choice-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        clearError();
+        document.querySelectorAll('#iconCompareGrid .icon-choice-card').forEach((c) => {
+          c.classList.remove('selected');
+        });
+        card.classList.add('selected');
+        preferredAppIconInput.value = card.getAttribute('data-icon') || '';
+        document.querySelectorAll('input[name="preferred_app_icon_extra"]').forEach((r) => {
+          r.checked = false;
+          const lbl = r.closest('.opt-label');
+          if (lbl) {
+            lbl.classList.remove('selected');
+            lbl.querySelector('.opt-indicator').textContent = '';
+          }
+        });
       });
     });
 
@@ -991,9 +1153,12 @@
       };
 
       const base = {
-        survey_version: 'prts-music-v3-device',
+        survey_version: 'prts-music-v4-branding',
         submitted_at: new Date().toISOString(),
         installed: getRadioValue('installed'),
+        preferred_app_name: getRadioValue('preferred_app_name') || '未选择',
+        custom_app_name: customAppNameInput.value.trim() || '未填写',
+        preferred_app_icon: preferredAppIconInput.value || '未选择',
         ...deviceMeta,
       };
 
