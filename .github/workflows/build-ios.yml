@@ -34,6 +34,18 @@ jobs:
           npm run typecheck
           npm test -- --watchAll=false
 
+      - name: Select Xcode and inspect SDKs
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          if [ -d "/Applications/Xcode_16.4.app/Contents/Developer" ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Align React Native 0.76.9 for Xcode 16.3+ compatibility
+        run: npm install --no-save react-native@0.76.9
+
       - name: Generate native iOS project via Expo Prebuild
         run: npx expo prebuild --platform ios --clean --no-install
 
@@ -46,10 +58,11 @@ jobs:
         env:
           NODE_ENV: production
         run: |
+          set -o pipefail
           WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
           SCHEME="${WORKSPACE%.xcworkspace}"
           echo "Using workspace=$WORKSPACE scheme=$SCHEME"
-          xcodebuild \
+          if ! xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
@@ -59,9 +72,20 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
             AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO \
             ONLY_ACTIVE_ARCH=NO \
-            build
+            build 2>&1 | tee /tmp/xcodebuild.log; then
+            echo "=== XCODEBUILD ERRORS ==="
+            grep -E "(error:|fatal error:|Undefined symbols|ld: |Command .* failed)" /tmp/xcodebuild.log | head -n 30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            tail -n 30 /tmp/xcodebuild.log | grep -v '^$' | tail -n 10 | while IFS= read -r line; do
+              echo "::warning::$line"
+            done
+            exit 65
+          fi
 
       - name: Package .app into sideloadable .ipa
         run: |
