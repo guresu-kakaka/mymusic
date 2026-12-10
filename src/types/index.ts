@@ -223,6 +223,63 @@ export type MscdBitrate = 128 | 192 | 320 | 2000;
 
 export type ThemeId = 'lavender' | 'ivoryGold' | 'obsidianGold';
 
+export type PodcastLanguage = 'en' | 'ja' | 'zh' | 'other';
+
+export type SubtitleDisplayMode = 'bilingual' | 'original' | 'translated';
+
+export type AsrProvider = 'groq' | 'openai' | 'custom';
+
+export interface PodcastFeed {
+  id: string;
+  title: string;
+  author: string;
+  description: string;
+  feedUrl: string;
+  artworkUrl: string;
+  language: PodcastLanguage;
+  category: string;
+  sortOrder: number;
+  isBuiltin: boolean;
+  source: 'builtin' | 'apple' | 'podcastindex' | 'custom';
+  createdAt: number;
+}
+
+export interface PodcastTranscriptLink {
+  url: string;
+  type: string; // e.g. application/srt, text/vtt, application/json, text/plain
+  language?: string;
+}
+
+export interface PodcastEpisode {
+  id: string;
+  feedId: string;
+  feedTitle: string;
+  feedAuthor: string;
+  language: PodcastLanguage;
+  title: string;
+  description: string;
+  audioUrl: string;
+  coverUrl: string;
+  durationMs: number;
+  pubDateMs: number;
+  transcripts: PodcastTranscriptLink[];
+}
+
+export interface BilingualSubtitleLine {
+  timeMs: number;
+  endMs?: number;
+  original: string;
+  translated: string;
+}
+
+export interface PodcastTranscriptRecord {
+  episodeId: string;
+  language: PodcastLanguage;
+  sourceKind: 'rss_transcript' | 'whisper_asr' | 'summary_fallback';
+  lines: BilingualSubtitleLine[];
+  updatedAt: number;
+}
+
 export interface AppSettings {
   themeId: ThemeId;
   repeatMode: RepeatMode;
@@ -237,4 +294,13 @@ export interface AppSettings {
   mscdQuality: MscdBitrate;
   desktopLyricsEnabled: boolean;
   desktopLyricsLocked: boolean;
+  // Podcast & Bilingual Translation settings
+  podcastIndexApiKey: string;
+  podcastIndexApiSecret: string;
+  asrProvider: AsrProvider;
+  asrApiKey: string;
+  asrBaseUrl: string;
+  asrModel: string;
+  subtitleDisplayMode: SubtitleDisplayMode;
+  playbackRate: number;
 }

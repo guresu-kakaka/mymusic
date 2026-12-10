@@ -79,6 +79,28 @@ export const SCHEMA_STATEMENTS: string[] = [
     FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE
   );`,
   `CREATE INDEX IF NOT EXISTS idx_rec_batch ON recommendations_cache(batch_date);`,
+  `CREATE TABLE IF NOT EXISTS podcast_feeds (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    feed_url TEXT NOT NULL UNIQUE,
+    artwork_url TEXT NOT NULL DEFAULT '',
+    language TEXT NOT NULL DEFAULT 'en',
+    category TEXT NOT NULL DEFAULT 'News',
+    sort_order INTEGER NOT NULL DEFAULT 100,
+    is_builtin INTEGER NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'builtin',
+    created_at INTEGER NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_podcast_feeds_order ON podcast_feeds(sort_order ASC);`,
+  `CREATE TABLE IF NOT EXISTS podcast_transcripts (
+    episode_id TEXT PRIMARY KEY,
+    language TEXT NOT NULL DEFAULT 'en',
+    source_kind TEXT NOT NULL DEFAULT 'rss_transcript',
+    lines_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );`,
 ];
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {

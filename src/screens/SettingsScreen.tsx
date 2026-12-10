@@ -22,7 +22,7 @@ import {
 import { CacheManager } from '@/services/player/cacheManager';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 import { RecommendationRepo } from '@/db/repositories';
-import { MscdBitrate, ThemeId } from '@/types';
+import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
 import { formatBytes } from '@/theme/tokens';
 import { getCardShadow, THEME_LIST, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -42,6 +42,12 @@ export const SettingsScreen: React.FC = () => {
 
   const [pluginUrl, setPluginUrl] = useState('');
   const [lastFmKey, setLastFmKey] = useState(settings.lastFmApiKey);
+  const [asrProvider, setAsrProvider] = useState<AsrProvider>(settings.asrProvider);
+  const [asrApiKey, setAsrApiKey] = useState(settings.asrApiKey);
+  const [asrBaseUrl, setAsrBaseUrl] = useState(settings.asrBaseUrl);
+  const [asrModel, setAsrModel] = useState(settings.asrModel);
+  const [piKey, setPiKey] = useState(settings.podcastIndexApiKey);
+  const [piSecret, setPiSecret] = useState(settings.podcastIndexApiSecret);
   const [mscdSiteUrl, setMscdSiteUrl] = useState(settings.mscdSiteUrl);
   const [mscdMetingUrl, setMscdMetingUrl] = useState(settings.mscdMetingBaseUrl);
   const [mscdNeteaseUrl, setMscdNeteaseUrl] = useState(settings.mscdNeteaseBaseUrl);
@@ -328,6 +334,198 @@ export const SettingsScreen: React.FC = () => {
               </Text>
             </View>
           )}
+        </View>
+
+        {/* 2.5 Podcast AI Audio Transcription & Podcast Index API */}
+        <Text
+          style={[
+            styles.sectionHeading,
+            { color: theme.textPrimary, fontFamily: theme.fontHeading },
+          ]}
+        >
+          播客语音转写与双语翻译配置
+        </Text>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusCard,
+            },
+            cardShadow,
+          ]}
+        >
+          <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
+            AI 语音转写引擎（选填，用于将无原生字幕的英文/日语播客逐句转写为中英/中日双语）
+          </Text>
+          <View style={styles.qualityRow}>
+            {(
+              [
+                {
+                  id: 'groq' as AsrProvider,
+                  label: 'Groq (推荐)',
+                  url: 'https://api.groq.com/openai/v1',
+                  model: 'whisper-large-v3-turbo',
+                },
+                {
+                  id: 'openai' as AsrProvider,
+                  label: 'OpenAI',
+                  url: 'https://api.openai.com/v1',
+                  model: 'whisper-1',
+                },
+                {
+                  id: 'custom' as AsrProvider,
+                  label: '自定义兼容',
+                  url: asrBaseUrl,
+                  model: asrModel,
+                },
+              ]
+            ).map((p) => {
+              const active = asrProvider === p.id;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => {
+                    setAsrProvider(p.id);
+                    if (p.id !== 'custom') {
+                      setAsrBaseUrl(p.url);
+                      setAsrModel(p.model);
+                    }
+                  }}
+                  style={[
+                    styles.qualityChip,
+                    {
+                      backgroundColor: active ? theme.primarySoft : theme.surfaceSoft,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.qualityChipText,
+                      { color: active ? theme.primary : theme.textSecondary },
+                    ]}
+                  >
+                    {p.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.surfaceSoft,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              },
+            ]}
+            value={asrApiKey}
+            onChangeText={setAsrApiKey}
+            placeholder="填入 Whisper API Key（如 Groq gsk_... 或 OpenAI sk-...）"
+            placeholderTextColor={theme.textMuted}
+            autoCapitalize="none"
+            secureTextEntry
+          />
+
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.surfaceSoft,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              },
+            ]}
+            value={asrBaseUrl}
+            onChangeText={setAsrBaseUrl}
+            placeholder="API Base URL（默认 https://api.groq.com/openai/v1）"
+            placeholderTextColor={theme.textMuted}
+            autoCapitalize="none"
+          />
+
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.surfaceSoft,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              },
+            ]}
+            value={asrModel}
+            onChangeText={setAsrModel}
+            placeholder="模型名（如 whisper-large-v3-turbo 或 whisper-1）"
+            placeholderTextColor={theme.textMuted}
+            autoCapitalize="none"
+          />
+
+          <Text style={[styles.fieldLabel, { color: theme.textSecondary, marginTop: 4 }]}>
+            Podcast Index API（选填，Apple 榜单与搜索已免 Key 可用）
+          </Text>
+          <View style={styles.row}>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  flex: 1,
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                },
+              ]}
+              value={piKey}
+              onChangeText={setPiKey}
+              placeholder="Podcast Index Key"
+              placeholderTextColor={theme.textMuted}
+              autoCapitalize="none"
+            />
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  flex: 1,
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                },
+              ]}
+              value={piSecret}
+              onChangeText={setPiSecret}
+              placeholder="API Secret"
+              placeholderTextColor={theme.textMuted}
+              autoCapitalize="none"
+              secureTextEntry
+            />
+          </View>
+
+          <Pressable
+            style={[
+              styles.primaryBtn,
+              {
+                backgroundColor: theme.primary,
+                borderRadius: theme.radiusPill,
+              },
+            ]}
+            onPress={() => {
+              updateSettings({
+                asrProvider,
+                asrApiKey: asrApiKey.trim(),
+                asrBaseUrl: asrBaseUrl.trim() || 'https://api.groq.com/openai/v1',
+                asrModel: asrModel.trim() || 'whisper-large-v3-turbo',
+                podcastIndexApiKey: piKey.trim(),
+                podcastIndexApiSecret: piSecret.trim(),
+              });
+              Alert.alert('已保存', '播客转写与 Podcast Index 配置已生效。');
+            }}
+          >
+            <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
+              保存播客与翻译设置
+            </Text>
+          </Pressable>
         </View>
 
         {/* 3. MSCD Source Settings */}

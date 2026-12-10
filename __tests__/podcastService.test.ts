@@ -1,0 +1,84 @@
+import {
+  parseItunesDurationMs,
+  parsePodcastRssXml,
+  parseTranscriptDocument,
+} from '@/services/podcast/rssParser';
+import { pureSha1Hex } from '@/services/podcast/podcastApis';
+import { DEFAULT_PODCAST_FEEDS } from '@/services/podcast/podcastCatalog';
+
+describe('Podcast RSS, Transcript & API helpers', () => {
+  test('pureSha1Hex matches RFC 3174 standard test vectors', () => {
+    expect(pureSha1Hex('abc')).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
+    expect(pureSha1Hex('')).toBe('da39a3ee5e6b4b0d3255bfef95601890afd80709');
+  });
+
+  test('parseItunesDurationMs parses seconds, MM:SS and HH:MM:SS', () => {
+    expect(parseItunesDurationMs('360')).toBe(360000);
+    expect(parseItunesDurationMs('06:15')).toBe(375000);
+    expect(parseItunesDurationMs('1:02:03')).toBe(3723000);
+  });
+
+  test('parsePodcastRssXml extracts episodes, enclosures and podcast:transcript', () => {
+    const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+        <channel>
+          <title>Global News Podcast</title>
+          <language>en-GB</language>
+          <itunes:author>BBC World Service</itunes:author>
+          <itunes:image href="https://example.com/bbc.jpg" />
+          <item>
+            <title><![CDATA[World Headlines Today]]></title>
+            <description><![CDATA[<p>Top stories from around the world.</p>]]></description>
+            <guid>ep-001</guid>
+            <pubDate>Thu, 10 Dec 2026 08:00:00 GMT</pubDate>
+            <itunes:duration>28:10</itunes:duration>
+            <enclosure url="https://example.com/audio.mp3" type="audio/mpeg" length="123456" />
+            <podcast:transcript url="https://example.com/ep1.vtt" type="text/vtt" language="en" />
+          </item>
+        </channel>
+      </rss>`;
+
+    const parsed = parsePodcastRssXml(sampleXml);
+    expect(parsed.title).toBe('Global News Podcast');
+    expect(parsed.language).toBe('en');
+    expect(parsed.episodes).toHaveLength(1);
+    expect(parsed.episodes[0].audioUrl).toBe('https://example.com/audio.mp3');
+    expect(parsed.episodes[0].durationMs).toBe(1690000);
+    expect(parsed.episodes[0].transcripts).toHaveLength(1);
+    expect(parsed.episodes[0].transcripts[0].url).toBe('https://example.com/ep1.vtt');
+  });
+
+  test('parseTranscriptDocument parses WebVTT, SRT and JSON cues', () => {
+    const vtt = `WEBVTT
+
+00:00:01.000 --> 00:00:04.500
+Hello and welcome to Global News.
+
+00:00:05.000 --> 00:00:09.000
+Today we examine global markets.`;
+    const cues = parseTranscriptDocument(vtt, 'text/vtt');
+    expect(cues).toHaveLength(2);
+    expect(cues[0].timeMs).toBe(1000);
+    expect(cues[0].text).toBe('Hello and welcome to Global News.');
+    expect(cues[1].timeMs).toBe(5000);
+
+    const jsonCues = parseTranscriptDocument(
+      JSON.stringify({
+        segments: [{ startTime: 2.5, endTime: 5.0, body: 'こんにちは世界' }],
+      }),
+      'application/json'
+    );
+    expect(jsonCues).toHaveLength(1);
+    expect(jsonCues[0].timeMs).toBe(2500);
+    expect(jsonCues[0].text).toBe('こんにちは世界');
+  });
+
+  test('default podcast catalog includes EN and JA flagship feeds', () => {
+    const enCount = DEFAULT_PODCAST_FEEDS.filter((f) => f.language === 'en').length;
+    const jaCount = DEFAULT_PODCAST_FEEDS.filter((f) => f.language === 'ja').length;
+    expect(enCount).toBeGreaterThanOrEqual(4);
+    expect(jaCount).toBeGreaterThanOrEqual(4);
+    expect(DEFAULT_PODCAST_FEEDS.some((f) => f.title.includes('Global News'))).toBe(true);
+    expect(DEFAULT_PODCAST_FEEDS.some((f) => f.title.includes('Life Kit'))).toBe(true);
+  });
+});

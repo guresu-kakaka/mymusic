@@ -9,6 +9,7 @@ import { PluginManager } from '@/plugins/manager';
 import { AKColors } from '@/theme/tokens';
 import { CacheManager } from './cacheManager';
 import { parseLrc } from './lrcParser';
+import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 
 let isPlayerInitialized = false;
 
@@ -102,16 +103,26 @@ export async function resolveAndPlayTrack(
   let fromCache = Boolean(cachedPath);
 
   if (!playedUrl) {
-    const meta = localTrackToMeta(track);
-    const resolved = await PluginManager.resolveMediaSourceWithFallback(meta, 2);
-    if (!resolved) {
-      throw new Error(`所有已启用音源均无法播放《${track.title}》`);
-    }
-    playedUrl = resolved.source.url;
-    headers = resolved.source.headers;
-    usedFallback = resolved.usedFallback;
-    if (usedFallback) {
-      onFallbackNotice?.(`原音源不可用，已自动切换至 ${resolved.resolvedPluginId}`);
+    // Direct stream playback for podcast RSS audio enclosures
+    if (track.pluginId === 'builtin_podcast') {
+      const podExtra = extractPodcastExtra(track);
+      if (!podExtra?.audioUrl) {
+        throw new Error(`播客《${track.title}》缺少音频链接`);
+      }
+      playedUrl = podExtra.audioUrl;
+      headers = { 'User-Agent': 'LuminaMusic/1.1 PodcastClient' };
+    } else {
+      const meta = localTrackToMeta(track);
+      const resolved = await PluginManager.resolveMediaSourceWithFallback(meta, 2);
+      if (!resolved) {
+        throw new Error(`所有已启用音源均无法播放《${track.title}》`);
+      }
+      playedUrl = resolved.source.url;
+      headers = resolved.source.headers;
+      usedFallback = resolved.usedFallback;
+      if (usedFallback) {
+        onFallbackNotice?.(`原音源不可用，已自动切换至 ${resolved.resolvedPluginId}`);
+      }
     }
   }
 
@@ -140,7 +151,18 @@ export async function syncNativeRepeatMode(mode: RepeatMode): Promise<void> {
   }
 }
 
+export async function syncPlaybackRate(rate: number): Promise<void> {
+  await ensureTrackPlayerReady();
+  const safeRate = Math.min(2.0, Math.max(0.5, rate));
+  try {
+    await TrackPlayer.setRate(safeRate);
+  } catch {
+    // Ignore unsupported platform rate errors
+  }
+}
+
 export async function loadLyricsForTrack(track: LocalTrack) {
+  if (track.pluginId === 'builtin_podcast') return [];
   const raw = await PluginManager.fetchLyric(localTrackToMeta(track));
   return parseLrc(raw);
 }
@@ -170,17 +192,29 @@ export async function cacheTrackOffline(
   const existing = await CacheManager.verifyCachedPath(track);
   if (existing) return track;
 
-  const resolved = await PluginManager.resolveMediaSourceWithFallback(
-    localTrackToMeta(track),
-    2
-  );
-  if (!resolved) {
+  let mediaSource: { url: string; headers?: Record<string, string> } | null = null;
+  if (track.pluginId === 'builtin_podcast') {
+    const podExtra = extractPodcastExtra(track);
+    if (podExtra?.audioUrl) {
+      mediaSource = {
+        url: podExtra.audioUrl,
+        headers: { 'User-Agent': 'LuminaMusic/1.1 PodcastClient' },
+      };
+    }
+  } else {
+    const resolved = await PluginManager.resolveMediaSourceWithFallback(
+      localTrackToMeta(track),
+      2
+    );
+    mediaSource = resolved?.source ?? null;
+  }
+  if (!mediaSource) {
     throw new Error('无法解析音频流地址，缓存失败');
   }
 
   const { path, size } = await CacheManager.downloadTrack(
     track,
-    resolved.source,
+    mediaSource,
     onProgress
   );
   const updated = await TrackRepo.getById(track.id);

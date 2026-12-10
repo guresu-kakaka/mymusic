@@ -25,6 +25,18 @@ import {
   DiscoveryCategoryId,
   fetchDiscoveryPage,
 } from '@/services/discovery/discoveryFeed';
+import { PodcastTabView } from '@/components/PodcastTabView';
+
+type HomeTopTabId = DiscoveryCategoryId | 'podcast';
+
+const HOME_TABS: Array<{ id: HomeTopTabId; label: string }> = [
+  { id: 'recommend', label: '推荐' },
+  { id: 'podcast', label: '播客' },
+  ...DISCOVERY_CATEGORIES.filter((c) => c.id !== 'recommend').map((c) => ({
+    id: c.id as HomeTopTabId,
+    label: c.label,
+  })),
+];
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -37,7 +49,9 @@ export const HomeScreen: React.FC = () => {
   const statusBanner = useAppStore((s) => s.statusBanner);
   const clearStatusBanner = useAppStore((s) => s.clearStatusBanner);
 
-  const [categoryId, setCategoryId] = useState<DiscoveryCategoryId>('recommend');
+  const [activeTab, setActiveTab] = useState<HomeTopTabId>('recommend');
+  const categoryId: DiscoveryCategoryId =
+    activeTab === 'podcast' ? 'recommend' : activeTab;
   const [cards, setCards] = useState<DiscoveryCard[]>([]);
   const [poolTracks, setPoolTracks] = useState<TrackMeta[]>([]);
   const [page, setPage] = useState(0);
@@ -490,19 +504,19 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Horizontal Category Tabs (Image 4 style pills) */}
+      {/* Horizontal Category Tabs (推荐 -> 播客 -> 华语 / 欧美 / 日语 / 动漫 / 轻音乐 / 经典) */}
       <View style={styles.catBarWrap}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.catBarContent}
         >
-          {DISCOVERY_CATEGORIES.map((cat) => {
-            const active = cat.id === categoryId;
+          {HOME_TABS.map((tab) => {
+            const active = tab.id === activeTab;
             return (
               <Pressable
-                key={cat.id}
-                onPress={() => setCategoryId(cat.id)}
+                key={tab.id}
+                onPress={() => setActiveTab(tab.id)}
                 style={[
                   styles.catPill,
                   {
@@ -520,7 +534,7 @@ export const HomeScreen: React.FC = () => {
                     },
                   ]}
                 >
-                  {cat.label}
+                  {tab.label}
                 </Text>
               </Pressable>
             );
@@ -551,7 +565,10 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       ) : null}
 
-      {/* Infinite 2-Column Masonry Waterfall Feed */}
+      {activeTab === 'podcast' ? (
+        <PodcastTabView />
+      ) : (
+      /* Infinite 2-Column Masonry Waterfall Feed */
       <ScrollView
         style={styles.feedScroll}
         contentContainerStyle={styles.feedContent}
@@ -634,6 +651,7 @@ export const HomeScreen: React.FC = () => {
           </>
         )}
       </ScrollView>
+      )}
     </View>
   );
 };

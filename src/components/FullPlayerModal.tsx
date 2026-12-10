@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Modal,
   NativeScrollEvent,
@@ -19,10 +20,15 @@ import { useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
+import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
+import { SubtitleDisplayMode } from '@/types';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
 
+const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
+
 function formatSourceDisplay(pluginId: string): string {
+  if (pluginId === 'builtin_podcast') return '播客';
   if (pluginId === 'builtin_mscd') return 'MSCD 音源';
   if (pluginId === 'builtin_jamendo') return 'Jamendo';
   if (pluginId === 'builtin_internet_archive') return 'Archive';
@@ -43,7 +49,13 @@ export const FullPlayerModal: React.FC = () => {
   const positionMs = useAppStore((s) => s.positionMs);
   const durationMs = useAppStore((s) => s.durationMs);
   const lyrics = useAppStore((s) => s.lyrics);
+  const bilingualSubtitles = useAppStore((s) => s.bilingualSubtitles);
+  const podcastTranscriptKind = useAppStore((s) => s.podcastTranscriptKind);
+  const translatingPodcast = useAppStore((s) => s.translatingPodcast);
+  const translateStatusText = useAppStore((s) => s.translateStatusText);
   const repeatMode = useAppStore((s) => s.settings.repeatMode);
+  const playbackRate = useAppStore((s) => s.settings.playbackRate);
+  const subtitleDisplayMode = useAppStore((s) => s.settings.subtitleDisplayMode);
   const desktopLyricsEnabled = useAppStore((s) => s.settings.desktopLyricsEnabled);
   const desktopLyricsLocked = useAppStore((s) => s.settings.desktopLyricsLocked);
 
@@ -51,13 +63,17 @@ export const FullPlayerModal: React.FC = () => {
   const playNext = useAppStore((s) => s.playNext);
   const playPrevious = useAppStore((s) => s.playPrevious);
   const seekToMs = useAppStore((s) => s.seekToMs);
+  const seekBySeconds = useAppStore((s) => s.seekBySeconds);
+  const setPlaybackRate = useAppStore((s) => s.setPlaybackRate);
+  const setSubtitleDisplayMode = useAppStore((s) => s.setSubtitleDisplayMode);
+  const translateCurrentPodcast = useAppStore((s) => s.translateCurrentPodcast);
   const cycleRepeatMode = useAppStore((s) => s.cycleRepeatMode);
   const toggleDesktopLyrics = useAppStore((s) => s.toggleDesktopLyrics);
   const toggleDesktopLyricsLock = useAppStore((s) => s.toggleDesktopLyricsLock);
   const toggleFavoriteCurrent = useAppStore((s) => s.toggleFavoriteCurrent);
   const downloadCurrentTrack = useAppStore((s) => s.downloadCurrentTrack);
 
-  // 0 = 黑胶唱片封面, 1 = 同步歌词
+  // 0 = 黑胶唱片封面, 1 = 同步歌词 / 双语播客字幕
   const [pageIndex, setPageIndex] = useState(0);
   const [queueVisible, setQueueVisible] = useState(false);
   const [seekBarWidth, setSeekBarWidth] = useState(320);
@@ -65,12 +81,34 @@ export const FullPlayerModal: React.FC = () => {
 
   const pagerRef = useRef<ScrollView>(null);
   const lyricsListRef = useRef<FlatList>(null);
+  const bilingualListRef = useRef<FlatList>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const isPodcast = currentTrack?.pluginId === 'builtin_podcast';
+  const podcastExtra = useMemo(
+    () => extractPodcastExtra(currentTrack),
+    [currentTrack]
+  );
+  const podcastLang = podcastExtra?.language || 'en';
+  const bilingualPairLabel = podcastLang === 'ja' ? '中日双语' : '中英双语';
 
   const activeLyricIndex = useMemo(
     () => findActiveLyricIndex(lyrics, positionMs),
     [lyrics, positionMs]
   );
+
+  const activeBilingualIndex = useMemo(() => {
+    if (bilingualSubtitles.length === 0) return -1;
+    let active = 0;
+    for (let i = 0; i < bilingualSubtitles.length; i++) {
+      if (bilingualSubtitles[i].timeMs <= positionMs + 250) {
+        active = i;
+      } else {
+        break;
+      }
+    }
+    return active;
+  }, [bilingualSubtitles, positionMs]);
 
   const showToast = (msg: string) => {
     setToastText(msg);
@@ -85,7 +123,18 @@ export const FullPlayerModal: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (pageIndex === 1 && activeLyricIndex >= 0 && lyrics.length > 0) {
+    if (pageIndex !== 1) return;
+    if (isPodcast && activeBilingualIndex >= 0 && bilingualSubtitles.length > 0) {
+      try {
+        bilingualListRef.current?.scrollToIndex({
+          index: activeBilingualIndex,
+          animated: true,
+          viewPosition: 0.36,
+        });
+      } catch {
+        // Ignore initial layout race
+      }
+    } else if (!isPodcast && activeLyricIndex >= 0 && lyrics.length > 0) {
       try {
         lyricsListRef.current?.scrollToIndex({
           index: activeLyricIndex,
@@ -96,7 +145,14 @@ export const FullPlayerModal: React.FC = () => {
         // Ignore initial layout race
       }
     }
-  }, [activeLyricIndex, pageIndex, lyrics.length]);
+  }, [
+    activeLyricIndex,
+    activeBilingualIndex,
+    pageIndex,
+    lyrics.length,
+    bilingualSubtitles.length,
+    isPodcast,
+  ]);
 
   if (!currentTrack) return null;
 
@@ -124,6 +180,19 @@ export const FullPlayerModal: React.FC = () => {
     showToast(`已切换：${label}`);
   };
 
+  const handleCycleRate = async () => {
+    const idx = PLAYBACK_RATES.findIndex((r) => Math.abs(r - playbackRate) < 0.05);
+    const nextRate = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
+    await setPlaybackRate(nextRate);
+    showToast(`播客倍速：${nextRate}x`);
+  };
+
+  const handleTriggerTranslate = (forceRefresh = false) => {
+    pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
+    setPageIndex(1);
+    void translateCurrentPodcast(forceRefresh);
+  };
+
   const modeIconName: keyof typeof Ionicons.glyphMap =
     repeatMode === 'shuffle'
       ? 'shuffle'
@@ -132,6 +201,8 @@ export const FullPlayerModal: React.FC = () => {
         : 'repeat';
 
   const desktopLyricsSupported = DesktopLyricsBridge.isSupported();
+  const activeBilingual =
+    activeBilingualIndex >= 0 ? bilingualSubtitles[activeBilingualIndex] : null;
 
   return (
     <Modal
@@ -166,7 +237,6 @@ export const FullPlayerModal: React.FC = () => {
             />
           </Pressable>
 
-          {/* 2 Translucent Indicator Dots: 唱片封面 ↔ 同步歌词 */}
           <View style={styles.dotIndicatorRow}>
             {[0, 1].map((idx) => {
               const active = pageIndex === idx;
@@ -200,7 +270,7 @@ export const FullPlayerModal: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* 2-Page Horizontal Swipeable Body: Vinyl Cover <-> Synced Lyrics */}
+        {/* 2-Page Horizontal Swipeable Body: Vinyl Cover <-> Synced Lyrics / Bilingual Subtitles */}
         <ScrollView
           ref={pagerRef}
           horizontal
@@ -258,7 +328,9 @@ export const FullPlayerModal: React.FC = () => {
                           { color: theme.playerTextSecondary },
                         ]}
                       >
-                        {formatSourceDisplay(currentTrack.pluginId)}
+                        {isPodcast
+                          ? `${podcastLang.toUpperCase()} · ${bilingualPairLabel}`
+                          : formatSourceDisplay(currentTrack.pluginId)}
                       </Text>
                     </View>
                   </View>
@@ -281,32 +353,101 @@ export const FullPlayerModal: React.FC = () => {
                 </Pressable>
               </View>
 
-              {/* Single-line lyric preview (tap to swipe to full lyrics) */}
-              <Pressable
-                onPress={() => {
-                  pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
-                  setPageIndex(1);
-                }}
-                style={styles.lyricPreviewWrap}
-              >
-                <Text
+              {/* Lyric / Bilingual Preview */}
+              {isPodcast ? (
+                <Pressable
+                  onPress={() => {
+                    if (bilingualSubtitles.length === 0) {
+                      handleTriggerTranslate(false);
+                    } else {
+                      pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
+                      setPageIndex(1);
+                    }
+                  }}
                   style={[
-                    styles.lyricPreviewText,
-                    { color: theme.playerTextMuted },
+                    styles.bilingualPreviewBox,
+                    { backgroundColor: theme.playerPillBg },
                   ]}
-                  numberOfLines={1}
                 >
-                  {activeLyricIndex >= 0 && lyrics[activeLyricIndex]
-                    ? lyrics[activeLyricIndex].text
-                    : lyrics.length > 0
-                      ? lyrics[0].text
-                      : '左滑查看同步歌词'}
-                </Text>
-              </Pressable>
+                  {translatingPodcast ? (
+                    <View style={styles.previewRow}>
+                      <ActivityIndicator size="small" color={theme.playerTextPrimary} />
+                      <Text
+                        style={[
+                          styles.lyricPreviewText,
+                          { color: theme.playerTextPrimary, flex: 1 },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {translateStatusText || '正在生成双语字幕...'}
+                      </Text>
+                    </View>
+                  ) : activeBilingual ? (
+                    <View style={{ gap: 2 }}>
+                      <Text
+                        style={[
+                          styles.bilingualPreviewOrig,
+                          { color: theme.playerTextPrimary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {activeBilingual.original}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.bilingualPreviewZh,
+                          { color: theme.playerTextSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {activeBilingual.translated}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.previewRow}>
+                      <Ionicons
+                        name="language"
+                        size={16}
+                        color={theme.playerTextPrimary}
+                      />
+                      <Text
+                        style={[
+                          styles.lyricPreviewText,
+                          { color: theme.playerTextPrimary, fontWeight: '700' },
+                        ]}
+                      >
+                        点击翻译播客音频 · 生成{bilingualPairLabel}字幕
+                      </Text>
+                    </View>
+                  )}
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
+                    setPageIndex(1);
+                  }}
+                  style={styles.lyricPreviewWrap}
+                >
+                  <Text
+                    style={[
+                      styles.lyricPreviewText,
+                      { color: theme.playerTextMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {activeLyricIndex >= 0 && lyrics[activeLyricIndex]
+                      ? lyrics[activeLyricIndex].text
+                      : lyrics.length > 0
+                        ? lyrics[0].text
+                        : '左滑查看同步歌词'}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           </View>
 
-          {/* Page 1: Full Synchronized Lyrics */}
+          {/* Page 1: Full Synchronized Lyrics OR Bilingual Podcast Study View */}
           <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.lyricsHeader}>
               <Text
@@ -332,7 +473,242 @@ export const FullPlayerModal: React.FC = () => {
               </Text>
             </View>
 
-            {lyrics.length === 0 ? (
+            {isPodcast ? (
+              <View style={{ flex: 1 }}>
+                {/* Bilingual Display Mode Switch + Translate Trigger */}
+                <View style={styles.bilingualToolbar}>
+                  <View
+                    style={[
+                      styles.modeSegmentWrap,
+                      { backgroundColor: theme.playerPillBg },
+                    ]}
+                  >
+                    {(
+                      [
+                        { id: 'bilingual', label: bilingualPairLabel },
+                        {
+                          id: 'original',
+                          label: podcastLang === 'ja' ? '仅日语' : '仅英语',
+                        },
+                        { id: 'translated', label: '仅汉语' },
+                      ] as Array<{ id: SubtitleDisplayMode; label: string }>
+                    ).map((opt) => {
+                      const active = subtitleDisplayMode === opt.id;
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => setSubtitleDisplayMode(opt.id)}
+                          style={[
+                            styles.modeSegmentBtn,
+                            active && {
+                              backgroundColor: theme.playerPlayBtnBg,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.modeSegmentText,
+                              {
+                                color: active
+                                  ? theme.playerPlayBtnIcon
+                                  : theme.playerTextSecondary,
+                              },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  <Pressable
+                    disabled={translatingPodcast}
+                    onPress={() =>
+                      void translateCurrentPodcast(bilingualSubtitles.length > 0)
+                    }
+                    style={[
+                      styles.translateChip,
+                      {
+                        backgroundColor: theme.playerPlayBtnBg,
+                        opacity: translatingPodcast ? 0.65 : 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="language"
+                      size={14}
+                      color={theme.playerPlayBtnIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.translateChipText,
+                        { color: theme.playerPlayBtnIcon },
+                      ]}
+                    >
+                      {translatingPodcast
+                        ? '翻译中'
+                        : bilingualSubtitles.length > 0
+                          ? '重译'
+                          : '翻译音频'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {translatingPodcast ? (
+                  <View style={styles.emptyLyrics}>
+                    <ActivityIndicator size="large" color={theme.playerTextPrimary} />
+                    <Text
+                      style={[
+                        styles.emptyLyricText,
+                        { color: theme.playerTextPrimary, fontWeight: '700' },
+                      ]}
+                    >
+                      {translateStatusText || '正在解析并翻译播客音频...'}
+                    </Text>
+                  </View>
+                ) : bilingualSubtitles.length === 0 ? (
+                  <View style={styles.emptyLyrics}>
+                    <Ionicons
+                      name="language-outline"
+                      size={40}
+                      color={theme.playerTextSecondary}
+                    />
+                    <Text
+                      style={[
+                        styles.emptyLyricText,
+                        { color: theme.playerTextPrimary, fontWeight: '700' },
+                      ]}
+                    >
+                      支持{bilingualPairLabel}对照精听
+                    </Text>
+                    <Text
+                      style={[
+                        styles.emptyLyricSub,
+                        { color: theme.playerTextSecondary },
+                      ]}
+                    >
+                      优先免费解析 RSS 字幕并翻译；在「设置」填入免费 Groq Whisper Key 后，可对任意纯音频逐句转写为带时间轴的{bilingualPairLabel}字幕。
+                    </Text>
+                    <Pressable
+                      onPress={() => void translateCurrentPodcast(false)}
+                      style={[
+                        styles.startTranslateBtn,
+                        { backgroundColor: theme.playerPlayBtnBg },
+                      ]}
+                    >
+                      <Ionicons
+                        name="sparkles"
+                        size={16}
+                        color={theme.playerPlayBtnIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.startTranslateText,
+                          { color: theme.playerPlayBtnIcon },
+                        ]}
+                      >
+                        立即翻译本期播客
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <>
+                    {podcastTranscriptKind ? (
+                      <View
+                        style={[
+                          styles.kindBanner,
+                          { backgroundColor: theme.playerPillBg },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.kindBannerText,
+                            { color: theme.playerTextSecondary },
+                          ]}
+                        >
+                          {podcastTranscriptKind === 'whisper_asr'
+                            ? 'Whisper AI 语音识别 · 点击任意句子跳转精听'
+                            : podcastTranscriptKind === 'rss_transcript'
+                              ? 'RSS 原生字幕双语对照 · 点击任意句子跳转精听'
+                              : '节目摘要双语对照（在设置填入 Groq Whisper Key 可解锁整段音频逐句转写）'}
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    <FlatList
+                      ref={bilingualListRef}
+                      data={bilingualSubtitles}
+                      keyExtractor={(_, idx) => `bi_${idx}`}
+                      style={styles.lyricsList}
+                      contentContainerStyle={styles.bilingualListContent}
+                      showsVerticalScrollIndicator={false}
+                      onScrollToIndexFailed={() => {}}
+                      renderItem={({ item, index }) => {
+                        const active = index === activeBilingualIndex;
+                        return (
+                          <Pressable
+                            onPress={() => void seekToMs(item.timeMs)}
+                            style={[
+                              styles.bilingualRow,
+                              active && {
+                                backgroundColor: theme.playerPillBg,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.cueTime,
+                                {
+                                  color: active
+                                    ? theme.playerTextPrimary
+                                    : theme.playerTextMuted,
+                                  fontFamily: theme.fontMono,
+                                },
+                              ]}
+                            >
+                              {formatDurationMs(item.timeMs)}
+                            </Text>
+                            <View style={{ flex: 1, gap: 4 }}>
+                              {subtitleDisplayMode !== 'translated' ? (
+                                <Text
+                                  style={[
+                                    styles.bilingualOrig,
+                                    {
+                                      color: active
+                                        ? theme.playerTextPrimary
+                                        : theme.playerTextSecondary,
+                                      fontWeight: active ? '800' : '500',
+                                    },
+                                  ]}
+                                >
+                                  {item.original}
+                                </Text>
+                              ) : null}
+                              {subtitleDisplayMode !== 'original' ? (
+                                <Text
+                                  style={[
+                                    styles.bilingualZh,
+                                    {
+                                      color: active
+                                        ? theme.playerTextPrimary
+                                        : theme.playerTextMuted,
+                                      fontWeight: active ? '700' : '400',
+                                    },
+                                  ]}
+                                >
+                                  {item.translated}
+                                </Text>
+                              ) : null}
+                            </View>
+                          </Pressable>
+                        );
+                      }}
+                    />
+                  </>
+                )}
+              </View>
+            ) : lyrics.length === 0 ? (
               <View style={styles.emptyLyrics}>
                 <Ionicons
                   name="musical-notes-outline"
@@ -386,29 +762,149 @@ export const FullPlayerModal: React.FC = () => {
         {/* Bottom Dock: Quick Actions + Progress Bar + 5-Button Transport Controls */}
         <View style={styles.bottomArea}>
           <View style={styles.quickActionRow}>
-            <Pressable
-              onPress={() => void downloadCurrentTrack()}
-              style={styles.quickActionBtn}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={currentTrack.cachedPath ? 'cloud-done' : 'cloud-download-outline'}
-                size={20}
-                color={
-                  currentTrack.cachedPath
-                    ? theme.success
-                    : theme.playerTextSecondary
-                }
-              />
-              <Text
-                style={[
-                  styles.quickActionLabel,
-                  { color: theme.playerTextSecondary },
-                ]}
-              >
-                {currentTrack.cachedPath ? '已缓存' : '缓存'}
-              </Text>
-            </Pressable>
+            {isPodcast ? (
+              <>
+                <Pressable
+                  onPress={() => void handleCycleRate()}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Text
+                    style={[
+                      styles.rateBadgeText,
+                      { color: theme.playerTextPrimary },
+                    ]}
+                  >
+                    {playbackRate}x
+                  </Text>
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    倍速
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void seekBySeconds(-15)}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="play-back-outline"
+                    size={20}
+                    color={theme.playerTextSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    -15秒
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void seekBySeconds(30)}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="play-forward-outline"
+                    size={20}
+                    color={theme.playerTextSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    +30秒
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => handleTriggerTranslate(false)}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name="language"
+                    size={20}
+                    color={
+                      bilingualSubtitles.length > 0
+                        ? theme.playerTextPrimary
+                        : theme.playerTextSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    {bilingualSubtitles.length > 0 ? '双语字幕' : '翻译音频'}
+                  </Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Pressable
+                  onPress={() => void downloadCurrentTrack()}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name={currentTrack.cachedPath ? 'cloud-done' : 'cloud-download-outline'}
+                    size={20}
+                    color={
+                      currentTrack.cachedPath
+                        ? theme.success
+                        : theme.playerTextSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    {currentTrack.cachedPath ? '已缓存' : '缓存'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    const targetPage = pageIndex === 0 ? 1 : 0;
+                    pagerRef.current?.scrollTo({
+                      x: targetPage * screenWidth,
+                      animated: true,
+                    });
+                    setPageIndex(targetPage);
+                  }}
+                  style={styles.quickActionBtn}
+                  hitSlop={8}
+                >
+                  <Ionicons
+                    name={pageIndex === 0 ? 'document-text-outline' : 'disc-outline'}
+                    size={20}
+                    color={theme.playerTextSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.quickActionLabel,
+                      { color: theme.playerTextSecondary },
+                    ]}
+                  >
+                    {pageIndex === 0 ? '看歌词' : '看唱片'}
+                  </Text>
+                </Pressable>
+              </>
+            )}
 
             {desktopLyricsSupported ? (
               <Pressable
@@ -431,12 +927,12 @@ export const FullPlayerModal: React.FC = () => {
                     { color: theme.playerTextSecondary },
                   ]}
                 >
-                  {desktopLyricsEnabled ? '歌词已开' : '桌面歌词'}
+                  {desktopLyricsEnabled ? '词窗开' : '桌面词'}
                 </Text>
               </Pressable>
             ) : null}
 
-            {desktopLyricsSupported && desktopLyricsEnabled ? (
+            {desktopLyricsSupported && desktopLyricsEnabled && !isPodcast ? (
               <Pressable
                 onPress={() => void toggleDesktopLyricsLock()}
                 style={styles.quickActionBtn}
@@ -453,37 +949,10 @@ export const FullPlayerModal: React.FC = () => {
                     { color: theme.playerTextSecondary },
                   ]}
                 >
-                  {desktopLyricsLocked ? '已锁定' : '锁定词窗'}
+                  {desktopLyricsLocked ? '已锁定' : '锁定'}
                 </Text>
               </Pressable>
             ) : null}
-
-            <Pressable
-              onPress={() => {
-                const targetPage = pageIndex === 0 ? 1 : 0;
-                pagerRef.current?.scrollTo({
-                  x: targetPage * screenWidth,
-                  animated: true,
-                });
-                setPageIndex(targetPage);
-              }}
-              style={styles.quickActionBtn}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={pageIndex === 0 ? 'document-text-outline' : 'disc-outline'}
-                size={20}
-                color={theme.playerTextSecondary}
-              />
-              <Text
-                style={[
-                  styles.quickActionLabel,
-                  { color: theme.playerTextSecondary },
-                ]}
-              >
-                {pageIndex === 0 ? '看歌词' : '看唱片'}
-              </Text>
-            </Pressable>
           </View>
 
           {/* Seekable Progress Bar */}
@@ -547,7 +1016,7 @@ export const FullPlayerModal: React.FC = () => {
             </View>
           </View>
 
-          {/* 5-Button Transport Bar (kept consistent with Image 3 & themed) */}
+          {/* 5-Button Transport Bar */}
           <View style={styles.transportRow}>
             <Pressable
               onPress={() => void handleCycleMode()}
@@ -632,7 +1101,6 @@ export const FullPlayerModal: React.FC = () => {
           </View>
         </View>
 
-        {/* Mode Toast */}
         {toastText ? (
           <View pointerEvents="none" style={styles.toastWrap}>
             <View
@@ -651,7 +1119,6 @@ export const FullPlayerModal: React.FC = () => {
           </View>
         ) : null}
 
-        {/* 3-Tab Queue / Playlists / Recent Drawer */}
         <PlayerQueueDrawer
           visible={queueVisible}
           onClose={() => setQueueVisible(false)}
@@ -696,7 +1163,7 @@ const styles = StyleSheet.create({
   },
   page: {
     flex: 1,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
   },
   vinylCenterWrap: {
     flex: 1,
@@ -713,7 +1180,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   trackTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     letterSpacing: 0.2,
   },
@@ -734,7 +1201,7 @@ const styles = StyleSheet.create({
   },
   sourcePillText: {
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   heartBtn: {
     padding: 6,
@@ -746,18 +1213,120 @@ const styles = StyleSheet.create({
   lyricPreviewText: {
     fontSize: 13,
   },
+  bilingualPreviewBox: {
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 14,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bilingualPreviewOrig: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  bilingualPreviewZh: {
+    fontSize: 12,
+  },
   lyricsHeader: {
     alignItems: 'center',
-    paddingTop: 6,
-    paddingBottom: 14,
+    paddingTop: 4,
+    paddingBottom: 10,
   },
   lyricsTrackTitle: {
-    fontSize: 18,
+    fontSize: 17.5,
     fontWeight: '800',
   },
   lyricsTrackArtist: {
-    fontSize: 12.5,
-    marginTop: 3,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  bilingualToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 8,
+  },
+  modeSegmentWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 999,
+    padding: 3,
+  },
+  modeSegmentBtn: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  modeSegmentText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  translateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  translateChipText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  kindBanner: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    marginBottom: 6,
+  },
+  kindBannerText: {
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  bilingualListContent: {
+    paddingTop: 6,
+    paddingBottom: 60,
+    gap: 6,
+  },
+  bilingualRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    borderRadius: 14,
+    gap: 10,
+  },
+  cueTime: {
+    fontSize: 10.5,
+    marginTop: 2,
+    width: 38,
+  },
+  bilingualOrig: {
+    fontSize: 14.5,
+    lineHeight: 21,
+  },
+  bilingualZh: {
+    fontSize: 13.5,
+    lineHeight: 20,
+  },
+  startTranslateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 999,
+    marginTop: 6,
+  },
+  startTranslateText: {
+    fontSize: 13.5,
+    fontWeight: '800',
   },
   lyricsList: {
     flex: 1,
@@ -778,9 +1347,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
+    paddingHorizontal: 20,
   },
   emptyLyricText: {
-    fontSize: 14,
+    fontSize: 14.5,
+    textAlign: 'center',
+  },
+  emptyLyricSub: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 19,
   },
   bottomArea: {
     paddingHorizontal: 22,
@@ -794,12 +1370,17 @@ const styles = StyleSheet.create({
   },
   quickActionBtn: {
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
+    gap: 3,
+    paddingHorizontal: 8,
     paddingVertical: 4,
   },
+  rateBadgeText: {
+    fontSize: 14,
+    fontWeight: '900',
+    lineHeight: 20,
+  },
   quickActionLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
   },
   progressSection: {
     marginTop: 4,

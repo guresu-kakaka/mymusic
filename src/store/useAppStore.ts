@@ -3,12 +3,15 @@ import { Alert } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 import {
   AppSettings,
+  BilingualSubtitleLine,
   LocalTrack,
   LyricLine,
   MascotContextEvent,
   Playlist,
+  PodcastTranscriptRecord,
   RecommendationItem,
   RepeatMode,
+  SubtitleDisplayMode,
   TrackMeta,
 } from '@/types';
 import {
@@ -16,6 +19,7 @@ import {
   RecommendationRepo,
   TrackRepo,
 } from '@/db/repositories';
+import { PodcastRepo } from '@/db/podcastRepo';
 import {
   loadSearchHistory,
   loadSettings,
@@ -36,9 +40,11 @@ import {
   recordTrackHistory,
   resolveAndPlayTrack,
   syncNativeRepeatMode,
+  syncPlaybackRate,
 } from '@/services/player/playerController';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
+import { generateBilingualPodcastTranscript } from '@/services/podcast/podcastTranslator';
 
 /**
  * True uniform random index selector (excludes current index when length > 1).
@@ -63,11 +69,28 @@ export function pickTrueRandomIndex(length: number, currentIndex: number): numbe
 
 let lastPushedDesktopKey = '';
 
+function findActiveBilingualIndex(
+  lines: BilingualSubtitleLine[],
+  positionMs: number
+): number {
+  if (lines.length === 0) return -1;
+  let active = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].timeMs <= positionMs + 250) {
+      active = i;
+    } else {
+      break;
+    }
+  }
+  return active;
+}
+
 function syncDesktopLyricsDisplay(
   enabled: boolean,
   track: LocalTrack | null,
   lyrics: LyricLine[],
-  positionMs: number
+  positionMs: number,
+  bilingualSubtitles?: BilingualSubtitleLine[]
 ): void {
   if (!enabled || !DesktopLyricsBridge.isSupported()) return;
   if (!track) {
@@ -79,6 +102,16 @@ function syncDesktopLyricsDisplay(
     return;
   }
   const title = `${track.title} - ${track.artist}`;
+  if (bilingualSubtitles && bilingualSubtitles.length > 0) {
+    const activeIdx = findActiveBilingualIndex(bilingualSubtitles, positionMs);
+    const cur = bilingualSubtitles[Math.max(0, activeIdx)];
+    const key = `POD|${track.id}|${activeIdx}|${cur.original}`;
+    if (key !== lastPushedDesktopKey) {
+      lastPushedDesktopKey = key;
+      DesktopLyricsBridge.updateLyric(cur.original, cur.translated, title);
+    }
+    return;
+  }
   if (lyrics.length === 0) {
     const key = `NOLRC|${track.id}`;
     if (key !== lastPushedDesktopKey) {
@@ -121,6 +154,10 @@ interface AppStoreState {
   positionMs: number;
   durationMs: number;
   lyrics: LyricLine[];
+  bilingualSubtitles: BilingualSubtitleLine[];
+  podcastTranscriptKind: PodcastTranscriptRecord['sourceKind'] | null;
+  translatingPodcast: boolean;
+  translateStatusText: string | null;
   accentColor: string;
   playerModalVisible: boolean;
   queueDrawerVisible: boolean;
@@ -148,6 +185,10 @@ interface AppStoreState {
   playNext: (manualSkip?: boolean) => Promise<void>;
   playPrevious: () => Promise<void>;
   seekToMs: (ms: number) => Promise<void>;
+  seekBySeconds: (deltaSec: number) => Promise<void>;
+  setPlaybackRate: (rate: number) => Promise<void>;
+  setSubtitleDisplayMode: (mode: SubtitleDisplayMode) => void;
+  translateCurrentPodcast: (forceRefresh?: boolean) => Promise<void>;
   setRepeatMode: (mode: RepeatMode) => Promise<void>;
   cycleRepeatMode: () => Promise<void>;
   toggleDesktopLyrics: () => Promise<void>;
@@ -195,6 +236,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   positionMs: 0,
   durationMs: 0,
   lyrics: [],
+  bilingualSubtitles: [],
+  podcastTranscriptKind: null,
+  translatingPodcast: false,
+  translateStatusText: null,
   accentColor: '#7D5CF6',
   playerModalVisible: false,
   queueDrawerVisible: false,
@@ -319,6 +364,9 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         set({ statusBanner: notice });
       });
       await syncNativeRepeatMode(get().settings.repeatMode);
+      await syncPlaybackRate(
+        target.pluginId === 'builtin_podcast' ? get().settings.playbackRate : 1.0
+      );
 
       set({
         queue: nextQueue,
@@ -329,10 +377,34 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         positionMs: 0,
         durationMs: target.durationMs,
         lyrics: [],
+        bilingualSubtitles: [],
+        podcastTranscriptKind: null,
+        translatingPodcast: false,
+        translateStatusText: null,
       });
 
       lastPushedDesktopKey = '';
-      syncDesktopLyricsDisplay(get().settings.desktopLyricsEnabled, target, [], 0);
+      syncDesktopLyricsDisplay(get().settings.desktopLyricsEnabled, target, [], 0, []);
+
+      // Load cached bilingual transcript automatically for podcasts
+      if (target.pluginId === 'builtin_podcast') {
+        void PodcastRepo.getTranscript(target.id).then((cached) => {
+          if (cached && get().currentTrack?.id === target.id) {
+            set({
+              bilingualSubtitles: cached.lines,
+              podcastTranscriptKind: cached.sourceKind,
+            });
+            lastPushedDesktopKey = '';
+            syncDesktopLyricsDisplay(
+              get().settings.desktopLyricsEnabled,
+              target,
+              [],
+              get().positionMs,
+              cached.lines
+            );
+          }
+        });
+      }
 
       get().triggerMascot(
         usedFallback ? 'play_hum' : 'play_start',
@@ -597,8 +669,79 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       state.settings.desktopLyricsEnabled,
       state.currentTrack,
       state.lyrics,
-      positionMs
+      positionMs,
+      state.bilingualSubtitles
     );
+  },
+
+  seekBySeconds: async (deltaSec) => {
+    const { positionMs, durationMs, seekToMs } = get();
+    const target = Math.max(
+      0,
+      durationMs > 0
+        ? Math.min(durationMs, positionMs + deltaSec * 1000)
+        : positionMs + deltaSec * 1000
+    );
+    await seekToMs(target);
+  },
+
+  setPlaybackRate: async (rate) => {
+    get().updateSettings({ playbackRate: rate });
+    if (get().currentTrack?.pluginId === 'builtin_podcast') {
+      await syncPlaybackRate(rate);
+    }
+  },
+
+  setSubtitleDisplayMode: (mode) => {
+    get().updateSettings({ subtitleDisplayMode: mode });
+  },
+
+  translateCurrentPodcast: async (forceRefresh = false) => {
+    const track = get().currentTrack;
+    if (!track || track.pluginId !== 'builtin_podcast') return;
+    if (get().translatingPodcast) return;
+
+    set({
+      translatingPodcast: true,
+      translateStatusText: '正在准备播客音频双语翻译...',
+    });
+
+    try {
+      const record = await generateBilingualPodcastTranscript({
+        track,
+        settings: get().settings,
+        forceRefresh,
+        onStatus: (msg) => {
+          if (get().currentTrack?.id === track.id) {
+            set({ translateStatusText: msg });
+          }
+        },
+      });
+      if (get().currentTrack?.id === track.id) {
+        set({
+          bilingualSubtitles: record.lines,
+          podcastTranscriptKind: record.sourceKind,
+          translatingPodcast: false,
+          translateStatusText: null,
+        });
+        lastPushedDesktopKey = '';
+        syncDesktopLyricsDisplay(
+          get().settings.desktopLyricsEnabled,
+          track,
+          [],
+          get().positionMs,
+          record.lines
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '播客翻译失败';
+      set({
+        translatingPodcast: false,
+        translateStatusText: null,
+        statusBanner: msg,
+      });
+      Alert.alert('播客翻译提示', msg);
+    }
   },
 
   setRecommendations: (items) => set({ recommendations: items }),

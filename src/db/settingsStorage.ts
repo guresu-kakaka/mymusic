@@ -14,6 +14,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   mscdQuality: 320,
   desktopLyricsEnabled: false,
   desktopLyricsLocked: false,
+  podcastIndexApiKey: '',
+  podcastIndexApiSecret: '',
+  asrProvider: 'groq',
+  asrApiKey: '',
+  asrBaseUrl: 'https://api.groq.com/openai/v1',
+  asrModel: 'whisper-large-v3-turbo',
+  subtitleDisplayMode: 'bilingual',
+  playbackRate: 1.0,
 };
 
 interface KVStore {
