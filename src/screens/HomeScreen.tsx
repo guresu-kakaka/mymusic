@@ -28,6 +28,10 @@ import {
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
 import { LiquidGlassTabStrip } from '@/components/LiquidGlassTabs';
+import {
+  FrostedSwipePage,
+  FrostedSwipeVeil,
+} from '@/components/FrostedSwipeTransition';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -710,32 +714,42 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       ) : null}
 
-      {/* Full-Screen Horizontal Swipeable Pager across 推荐 / 播客 / 华语 / 欧美 / 日语 / 动漫 / 轻音乐 / 经典 */}
-      <ScrollView
-        ref={pagerRef}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScroll={handleHorizontalScroll}
-        scrollEventThrottle={16}
-        style={styles.pager}
-      >
-        {HOME_TABS.map((tab, idx) =>
-          tab.id === 'podcast' ? (
-            <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
-              {visitedIndices.has(idx) ? <PodcastTabView /> : null}
-            </View>
-          ) : (
-            <DiscoveryCategoryPage
+      {/* Full-Screen Horizontal Swipeable Pager with Apple Frosted Glass Transition */}
+      <View style={styles.pagerWrap}>
+        <ScrollView
+          ref={pagerRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={handleHorizontalScroll}
+          scrollEventThrottle={16}
+          style={styles.pager}
+        >
+          {HOME_TABS.map((tab, idx) => (
+            <FrostedSwipePage
               key={tab.id}
-              categoryId={tab.id}
-              active={idx === activeIndex}
-              activatedOnce={visitedIndices.has(idx)}
-              pageWidth={screenWidth}
-            />
-          )
-        )}
-      </ScrollView>
+              index={idx}
+              progress={scrollProgress}
+              width={screenWidth}
+            >
+              {tab.id === 'podcast' ? (
+                <View style={{ flex: 1 }}>
+                  {visitedIndices.has(idx) ? <PodcastTabView /> : null}
+                </View>
+              ) : (
+                <DiscoveryCategoryPage
+                  categoryId={tab.id}
+                  active={idx === activeIndex}
+                  activatedOnce={visitedIndices.has(idx)}
+                  pageWidth={screenWidth}
+                />
+              )}
+            </FrostedSwipePage>
+          ))}
+        </ScrollView>
+
+        <FrostedSwipeVeil progress={scrollProgress} theme={theme} />
+      </View>
     </View>
   );
 };
@@ -846,6 +860,10 @@ const styles = StyleSheet.create({
   bannerText: {
     flex: 1,
     fontSize: 12,
+  },
+  pagerWrap: {
+    flex: 1,
+    position: 'relative',
   },
   pager: {
     flex: 1,

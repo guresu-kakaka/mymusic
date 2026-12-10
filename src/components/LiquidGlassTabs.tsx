@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutChangeEvent,
-  Platform,
   Pressable,
   ScrollView,
   StyleProp,
@@ -10,8 +9,6 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
@@ -30,80 +27,10 @@ export interface GlassTabOption<T extends string = string> {
   badge?: string | number;
 }
 
-const LIQUID_SPRING = {
-  damping: 19,
-  stiffness: 230,
+const TAB_SPRING = {
+  damping: 20,
+  stiffness: 240,
   mass: 0.78,
-};
-
-/**
- * Reusable Apple iOS 26 "Liquid Glass" frosted pill surface:
- * Combines real BlurView frost, specular top-edge glass highlight,
- * inner refractive luminance gradient, and crisp hairline rim.
- */
-const LiquidGlassLens: React.FC<{
-  theme: AppTheme;
-  borderRadius?: number;
-}> = ({ theme, borderRadius = 999 }) => {
-  const isDark = theme.isDark;
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        {
-          borderRadius,
-          overflow: 'hidden',
-          borderWidth: 1,
-          borderColor: isDark
-            ? 'rgba(255, 245, 225, 0.34)'
-            : 'rgba(255, 255, 255, 0.92)',
-          shadowColor: isDark ? theme.primary : '#6C56C9',
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: isDark ? 0.28 : 0.16,
-          shadowRadius: 10,
-          elevation: 5,
-        },
-      ]}
-    >
-      <BlurView
-        intensity={Platform.OS === 'ios' ? 42 : 28}
-        tint={isDark ? 'dark' : 'light'}
-        experimentalBlurMethod={
-          Platform.OS === 'android' ? 'dimezisBlurView' : undefined
-        }
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Frosted glass body tint */}
-      <LinearGradient
-        colors={
-          isDark
-            ? [
-                'rgba(255, 248, 232, 0.24)',
-                `${theme.primary}38`,
-                'rgba(255, 255, 255, 0.08)',
-              ]
-            : [
-                'rgba(255, 255, 255, 0.92)',
-                'rgba(255, 255, 255, 0.68)',
-                `${theme.primary}22`,
-              ]
-        }
-        start={{ x: 0.15, y: 0 }}
-        end={{ x: 0.85, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-
-      {/* Top curved specular rim reflection (Liquid Glass signature) */}
-      <LinearGradient
-        colors={['rgba(255, 255, 255, 0.52)', 'rgba(255, 255, 255, 0.0)']}
-        start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
-        style={styles.specularTop}
-      />
-    </View>
-  );
 };
 
 interface LiquidGlassSegmentedProps<T extends string> {
@@ -119,9 +46,8 @@ interface LiquidGlassSegmentedProps<T extends string> {
 }
 
 /**
- * Equal-width Apple Liquid Glass segmented control:
- * Supports BOTH tapping AND smooth horizontal finger dragging right on the pill bar
- * (used for Podcast Bilingual Switcher & Queue Drawer tabs).
+ * Clean solid theme-colored segmented control supporting tap + horizontal swipe drag.
+ * (Frosted glass effect is applied to the swipe page transition, keeping tabs crisp.)
  */
 export function LiquidGlassSegmented<T extends string>({
   options,
@@ -148,7 +74,7 @@ export function LiquidGlassSegmented<T extends string>({
   const dragStartIdx = useSharedValue(activeIdx);
 
   useEffect(() => {
-    animIndex.value = withSpring(activeIdx, LIQUID_SPRING);
+    animIndex.value = withSpring(activeIdx, TAB_SPRING);
   }, [activeIdx, animIndex]);
 
   const commitIndex = (idx: number) => {
@@ -174,28 +100,25 @@ export function LiquidGlassSegmented<T extends string>({
     .onEnd((e) => {
       isDragging.value = false;
       const projected =
-        animIndex.value + (Math.abs(e.velocityX) > 220 ? Math.sign(e.velocityX) * 0.35 : 0);
+        animIndex.value +
+        (Math.abs(e.velocityX) > 220 ? Math.sign(e.velocityX) * 0.35 : 0);
       const snapped = Math.max(0, Math.min(count - 1, Math.round(projected)));
-      animIndex.value = withSpring(snapped, LIQUID_SPRING);
+      animIndex.value = withSpring(snapped, TAB_SPRING);
       runOnJS(commitIndex)(snapped);
     })
     .onFinalize(() => {
       isDragging.value = false;
     });
 
-  const lensStyle = useAnimatedStyle(() => {
+  const pillStyle = useAnimatedStyle(() => {
     const idx =
       !isDragging.value && scrollProgress !== undefined
         ? scrollProgress.value
         : animIndex.value;
     const clamped = Math.max(0, Math.min(count - 1, idx));
-    const scale = withSpring(isDragging.value ? 1.055 : 1.0, {
-      damping: 16,
-      stiffness: 280,
-    });
     return {
       width: segWidth,
-      transform: [{ translateX: clamped * segWidth }, { scale }],
+      transform: [{ translateX: clamped * segWidth }],
     };
   }, [segWidth, count]);
 
@@ -210,33 +133,24 @@ export function LiquidGlassSegmented<T extends string>({
           {
             height,
             padding,
-            backgroundColor: theme.isDark
-              ? 'rgba(255, 255, 255, 0.08)'
-              : 'rgba(125, 92, 246, 0.08)',
-            borderColor: theme.isDark
-              ? 'rgba(255, 255, 255, 0.14)'
-              : 'rgba(255, 255, 255, 0.72)',
+            backgroundColor: theme.surfaceSoft,
+            borderColor: theme.border,
           },
           style,
         ]}
       >
-        <BlurView
-          intensity={Platform.OS === 'ios' ? 24 : 16}
-          tint={theme.isDark ? 'dark' : 'light'}
-          style={StyleSheet.absoluteFill}
-        />
-
         {segWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
             style={[
-              styles.segLens,
-              { height: height - padding * 2 },
-              lensStyle,
+              styles.segPill,
+              {
+                height: height - padding * 2,
+                backgroundColor: theme.primary,
+              },
+              pillStyle,
             ]}
-          >
-            <LiquidGlassLens theme={theme} borderRadius={999} />
-          </Animated.View>
+          />
         ) : null}
 
         <View style={styles.segRow}>
@@ -255,11 +169,7 @@ export function LiquidGlassSegmented<T extends string>({
                       styles.segText,
                       {
                         fontSize: compact ? 11.5 : 13,
-                        color: active
-                          ? theme.isDark
-                            ? '#FFF9EB'
-                            : theme.primary
-                          : theme.textSecondary,
+                        color: active ? theme.textOnPrimary : theme.textSecondary,
                         fontWeight: active ? '800' : '600',
                       },
                     ]}
@@ -271,7 +181,8 @@ export function LiquidGlassSegmented<T extends string>({
                       style={[
                         styles.segBadge,
                         {
-                          color: active ? theme.primary : theme.textMuted,
+                          color: active ? theme.textOnPrimary : theme.textMuted,
+                          opacity: active ? 0.85 : 1,
                         },
                       ]}
                     >
@@ -292,7 +203,6 @@ interface LiquidGlassTabStripProps<T extends string> {
   options: Array<GlassTabOption<T>>;
   activeIndex: number;
   onSelectIndex: (index: number) => void;
-  /** Continuous pager progress (0 .. options.length - 1) driven by horizontal swipe */
   scrollProgress?: SharedValue<number>;
   theme: AppTheme;
   height?: number;
@@ -300,9 +210,8 @@ interface LiquidGlassTabStripProps<T extends string> {
 }
 
 /**
- * Scrollable Apple Liquid Glass tab strip (for Home 8-category bar & Podcast filters):
- * The frosted liquid-glass lens dynamically glides and resizes across variable-width
- * tabs in real time as the user swipes horizontally between pages!
+ * Clean theme-colored scrollable category strip whose solid pill indicator smoothly
+ * tracks horizontal pager swipes without putting frosted glass on the tab bar itself.
  */
 export function LiquidGlassTabStrip<T extends string>({
   options,
@@ -323,8 +232,7 @@ export function LiquidGlassTabStrip<T extends string>({
   const wsShared = useSharedValue<number[]>([]);
 
   useEffect(() => {
-    fallbackProgress.value = withSpring(activeIndex, LIQUID_SPRING);
-    // Keep active tab centered inside horizontal ScrollView
+    fallbackProgress.value = withSpring(activeIndex, TAB_SPRING);
     const lay = layoutsRef.current[activeIndex];
     if (lay && stripWidth > 0) {
       const targetX = Math.max(0, lay.x + lay.w / 2 - stripWidth / 2);
@@ -344,7 +252,7 @@ export function LiquidGlassTabStrip<T extends string>({
     }
   };
 
-  const lensAnimatedStyle = useAnimatedStyle(() => {
+  const pillAnimatedStyle = useAnimatedStyle(() => {
     const xs = xsShared.value;
     const ws = wsShared.value;
     if (xs.length < 2 || ws.length < 2) {
@@ -355,14 +263,10 @@ export function LiquidGlassTabStrip<T extends string>({
     const inputRange = xs.map((_, i) => i);
     const tx = interpolate(prog, inputRange, xs, Extrapolation.CLAMP);
     const width = interpolate(prog, inputRange, ws, Extrapolation.CLAMP);
-    // Subtle liquid stretch while gliding mid-way between two tabs
-    const frac = Math.abs(prog - Math.round(prog));
-    const stretchX = 1 + frac * 0.08;
-    const stretchY = 1 - frac * 0.04;
     return {
       opacity: 1,
       width,
-      transform: [{ translateX: tx }, { scaleX: stretchX }, { scaleY: stretchY }],
+      transform: [{ translateX: tx }],
     };
   });
 
@@ -381,13 +285,15 @@ export function LiquidGlassTabStrip<T extends string>({
         ]}
       >
         <View style={styles.stripInner}>
-          {/* Animated Liquid Glass Pill behind active tab */}
+          {/* Clean solid theme pill behind active tab */}
           <Animated.View
             pointerEvents="none"
-            style={[styles.stripLens, lensAnimatedStyle]}
-          >
-            <LiquidGlassLens theme={theme} borderRadius={999} />
-          </Animated.View>
+            style={[
+              styles.stripPill,
+              { backgroundColor: theme.primary },
+              pillAnimatedStyle,
+            ]}
+          />
 
           {options.map((opt, idx) => {
             const active = idx === activeIndex;
@@ -409,11 +315,7 @@ export function LiquidGlassTabStrip<T extends string>({
                   style={[
                     styles.stripTabText,
                     {
-                      color: active
-                        ? theme.isDark
-                          ? '#FFF8E8'
-                          : theme.primary
-                        : theme.textSecondary,
+                      color: active ? theme.textOnPrimary : theme.textSecondary,
                       fontWeight: active ? '800' : '600',
                     },
                   ]}
@@ -430,14 +332,6 @@ export function LiquidGlassTabStrip<T extends string>({
 }
 
 const styles = StyleSheet.create({
-  specularTop: {
-    position: 'absolute',
-    top: 0,
-    left: 6,
-    right: 6,
-    height: '44%',
-    borderRadius: 999,
-  },
   segTrack: {
     borderRadius: 999,
     borderWidth: 1,
@@ -445,7 +339,7 @@ const styles = StyleSheet.create({
     position: 'relative',
     justifyContent: 'center',
   },
-  segLens: {
+  segPill: {
     position: 'absolute',
     left: 3,
     top: 3,
@@ -485,18 +379,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     position: 'relative',
-    gap: 4,
+    gap: 6,
   },
-  stripLens: {
+  stripPill: {
     position: 'absolute',
-    top: 0,
-    bottom: 0,
+    top: 2,
+    bottom: 2,
     left: 0,
     borderRadius: 999,
   },
   stripTab: {
     paddingHorizontal: 15,
-    paddingVertical: 8,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },

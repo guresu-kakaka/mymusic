@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { useTheme } from '@/theme/themes';
@@ -25,6 +26,11 @@ import { SubtitleDisplayMode } from '@/types';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
 import { LiquidGlassSegmented } from './LiquidGlassTabs';
+import {
+  FrostedContentPulse,
+  FrostedSwipePage,
+  FrostedSwipeVeil,
+} from './FrostedSwipeTransition';
 
 const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -81,9 +87,12 @@ export const FullPlayerModal: React.FC = () => {
   const [toastText, setToastText] = useState<string | null>(null);
 
   const pagerRef = useRef<ScrollView>(null);
+  const pagerProgress = useSharedValue(0);
   const lyricsListRef = useRef<FlatList>(null);
   const bilingualListRef = useRef<FlatList>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSubModeOrder = useRef<number>(0);
+  const [subSlideDir, setSubSlideDir] = useState(1);
 
   const isPodcast = currentTrack?.pluginId === 'builtin_podcast';
   const podcastExtra = useMemo(
@@ -163,10 +172,19 @@ export const FullPlayerModal: React.FC = () => {
   const handlePagerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     if (screenWidth <= 0) return;
-    const next = Math.round(x / screenWidth);
+    const prog = x / screenWidth;
+    pagerProgress.value = prog;
+    const next = Math.round(prog);
     if (next >= 0 && next <= 1 && next !== pageIndex) {
       setPageIndex(next);
     }
+  };
+
+  const handleChangeSubtitleMode = (nextMode: SubtitleDisplayMode) => {
+    const order = nextMode === 'bilingual' ? 0 : nextMode === 'original' ? 1 : 2;
+    setSubSlideDir(order >= lastSubModeOrder.current ? 1 : -1);
+    lastSubModeOrder.current = order;
+    setSubtitleDisplayMode(nextMode);
   };
 
   const handleCycleMode = async () => {
@@ -271,19 +289,22 @@ export const FullPlayerModal: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* 2-Page Horizontal Swipeable Body: Vinyl Cover <-> Synced Lyrics / Bilingual Subtitles */}
-        <ScrollView
-          ref={pagerRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={handlePagerScroll}
-          onScrollEndDrag={handlePagerScroll}
-          scrollEventThrottle={32}
-          style={styles.pager}
-        >
-          {/* Page 0: Multi-Theme Vinyl Turntable + Track Metadata */}
-          <View style={[styles.page, { width: screenWidth }]}>
+        {/* 2-Page Horizontal Swipeable Body with Apple Frosted Glass Transition */}
+        <View style={styles.pagerWrap}>
+          <ScrollView
+            ref={pagerRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onScroll={handlePagerScroll}
+            onMomentumScrollEnd={handlePagerScroll}
+            onScrollEndDrag={handlePagerScroll}
+            scrollEventThrottle={16}
+            style={styles.pager}
+          >
+            {/* Page 0: Multi-Theme Vinyl Turntable + Track Metadata */}
+            <FrostedSwipePage index={0} progress={pagerProgress} width={screenWidth}>
+              <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.vinylCenterWrap}>
               <VinylTurntable
                 coverUrl={currentTrack.coverUrl}
@@ -446,10 +467,12 @@ export const FullPlayerModal: React.FC = () => {
                 </Pressable>
               )}
             </View>
-          </View>
+              </View>
+            </FrostedSwipePage>
 
-          {/* Page 1: Full Synchronized Lyrics OR Bilingual Podcast Study View */}
-          <View style={[styles.page, { width: screenWidth }]}>
+            {/* Page 1: Full Synchronized Lyrics OR Bilingual Podcast Study View */}
+            <FrostedSwipePage index={1} progress={pagerProgress} width={screenWidth}>
+              <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.lyricsHeader}>
               <Text
                 style={[
@@ -488,7 +511,7 @@ export const FullPlayerModal: React.FC = () => {
                       { id: 'translated', label: '仅汉语' },
                     ]}
                     activeId={subtitleDisplayMode}
-                    onChange={setSubtitleDisplayMode}
+                    onChange={handleChangeSubtitleMode}
                     theme={theme}
                     height={36}
                     compact
@@ -609,75 +632,81 @@ export const FullPlayerModal: React.FC = () => {
                       </View>
                     ) : null}
 
-                    <FlatList
-                      ref={bilingualListRef}
-                      data={bilingualSubtitles}
-                      keyExtractor={(_, idx) => `bi_${idx}`}
-                      style={styles.lyricsList}
-                      contentContainerStyle={styles.bilingualListContent}
-                      showsVerticalScrollIndicator={false}
-                      onScrollToIndexFailed={() => {}}
-                      renderItem={({ item, index }) => {
-                        const active = index === activeBilingualIndex;
-                        return (
-                          <Pressable
-                            onPress={() => void seekToMs(item.timeMs)}
-                            style={[
-                              styles.bilingualRow,
-                              active && {
-                                backgroundColor: theme.playerPillBg,
-                              },
-                            ]}
-                          >
-                            <Text
+                    <FrostedContentPulse
+                      transitionKey={subtitleDisplayMode}
+                      direction={subSlideDir}
+                      theme={theme}
+                    >
+                      <FlatList
+                        ref={bilingualListRef}
+                        data={bilingualSubtitles}
+                        keyExtractor={(_, idx) => `bi_${idx}`}
+                        style={styles.lyricsList}
+                        contentContainerStyle={styles.bilingualListContent}
+                        showsVerticalScrollIndicator={false}
+                        onScrollToIndexFailed={() => {}}
+                        renderItem={({ item, index }) => {
+                          const active = index === activeBilingualIndex;
+                          return (
+                            <Pressable
+                              onPress={() => void seekToMs(item.timeMs)}
                               style={[
-                                styles.cueTime,
-                                {
-                                  color: active
-                                    ? theme.playerTextPrimary
-                                    : theme.playerTextMuted,
-                                  fontFamily: theme.fontMono,
+                                styles.bilingualRow,
+                                active && {
+                                  backgroundColor: theme.playerPillBg,
                                 },
                               ]}
                             >
-                              {formatDurationMs(item.timeMs)}
-                            </Text>
-                            <View style={{ flex: 1, gap: 4 }}>
-                              {subtitleDisplayMode !== 'translated' ? (
-                                <Text
-                                  style={[
-                                    styles.bilingualOrig,
-                                    {
-                                      color: active
-                                        ? theme.playerTextPrimary
-                                        : theme.playerTextSecondary,
-                                      fontWeight: active ? '800' : '500',
-                                    },
-                                  ]}
-                                >
-                                  {item.original}
-                                </Text>
-                              ) : null}
-                              {subtitleDisplayMode !== 'original' ? (
-                                <Text
-                                  style={[
-                                    styles.bilingualZh,
-                                    {
-                                      color: active
-                                        ? theme.playerTextPrimary
-                                        : theme.playerTextMuted,
-                                      fontWeight: active ? '700' : '400',
-                                    },
-                                  ]}
-                                >
-                                  {item.translated}
-                                </Text>
-                              ) : null}
-                            </View>
-                          </Pressable>
-                        );
-                      }}
-                    />
+                              <Text
+                                style={[
+                                  styles.cueTime,
+                                  {
+                                    color: active
+                                      ? theme.playerTextPrimary
+                                      : theme.playerTextMuted,
+                                    fontFamily: theme.fontMono,
+                                  },
+                                ]}
+                              >
+                                {formatDurationMs(item.timeMs)}
+                              </Text>
+                              <View style={{ flex: 1, gap: 4 }}>
+                                {subtitleDisplayMode !== 'translated' ? (
+                                  <Text
+                                    style={[
+                                      styles.bilingualOrig,
+                                      {
+                                        color: active
+                                          ? theme.playerTextPrimary
+                                          : theme.playerTextSecondary,
+                                        fontWeight: active ? '800' : '500',
+                                      },
+                                    ]}
+                                  >
+                                    {item.original}
+                                  </Text>
+                                ) : null}
+                                {subtitleDisplayMode !== 'original' ? (
+                                  <Text
+                                    style={[
+                                      styles.bilingualZh,
+                                      {
+                                        color: active
+                                          ? theme.playerTextPrimary
+                                          : theme.playerTextMuted,
+                                        fontWeight: active ? '700' : '400',
+                                      },
+                                    ]}
+                                  >
+                                    {item.translated}
+                                  </Text>
+                                ) : null}
+                              </View>
+                            </Pressable>
+                          );
+                        }}
+                      />
+                    </FrostedContentPulse>
                   </>
                 )}
               </View>
@@ -729,8 +758,12 @@ export const FullPlayerModal: React.FC = () => {
                 }}
               />
             )}
-          </View>
-        </ScrollView>
+              </View>
+            </FrostedSwipePage>
+          </ScrollView>
+
+          <FrostedSwipeVeil progress={pagerProgress} theme={theme} />
+        </View>
 
         {/* Bottom Dock: Quick Actions + Progress Bar + 5-Button Transport Controls */}
         <View style={styles.bottomArea}>
@@ -1130,6 +1163,10 @@ const styles = StyleSheet.create({
   dot: {
     height: 6,
     borderRadius: 3,
+  },
+  pagerWrap: {
+    flex: 1,
+    position: 'relative',
   },
   pager: {
     flex: 1,
