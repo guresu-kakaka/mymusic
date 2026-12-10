@@ -6,7 +6,7 @@
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, assign) BOOL pageReady;
 @property (nonatomic, strong) NSMutableArray<dispatch_block_t> *pendingCallbacks;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *initPromises;
+@property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *loadPromises;
 @property (nonatomic, strong) NSMutableDictionary<NSString *, NSDictionary *> *invokePromises;
 @property (nonatomic, assign) NSInteger callSeq;
 @property (nonatomic, strong) NSURLSession *urlSession;
@@ -25,7 +25,7 @@ RCT_EXPORT_MODULE(LxSandbox)
   self = [super init];
   if (self) {
     _pendingCallbacks = [NSMutableArray array];
-    _initPromises = [NSMutableDictionary dictionary];
+    _loadPromises = [NSMutableDictionary dictionary];
     _invokePromises = [NSMutableDictionary dictionary];
     _callSeq = 1;
     NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
@@ -105,17 +105,17 @@ RCT_EXPORT_METHOD(loadScript:(NSString *)pluginId
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject) {
   [self ensureWebViewReady:^{
-    NSDictionary *prev = self.initPromises[pluginId];
+    NSDictionary *prev = self.loadPromises[pluginId];
     if (prev) {
       RCTPromiseResolveBlock prevResolve = prev[@"resolve"];
       if (prevResolve) prevResolve(@"{}");
     }
-    self.initPromises[pluginId] = @{ @"resolve": [resolve copy], @"reject": [reject copy] };
+    self.loadPromises[pluginId] = @{ @"resolve": [resolve copy], @"reject": [reject copy] };
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      NSDictionary *pending = self.initPromises[pluginId];
+      NSDictionary *pending = self.loadPromises[pluginId];
       if (pending) {
-        [self.initPromises removeObjectForKey:pluginId];
+        [self.loadPromises removeObjectForKey:pluginId];
         RCTPromiseResolveBlock r = pending[@"resolve"];
         if (r) r(@"{}");
       }
@@ -174,18 +174,18 @@ RCT_EXPORT_METHOD(unloadScript:(NSString *)pluginId) {
   if ([type isEqualToString:@"onInited"]) {
     NSString *pluginId = msg[@"pluginId"];
     NSString *sourcesJson = msg[@"sourcesJson"] ?: @"{}";
-    NSDictionary *p = self.initPromises[pluginId];
+    NSDictionary *p = self.loadPromises[pluginId];
     if (p) {
-      [self.initPromises removeObjectForKey:pluginId];
+      [self.loadPromises removeObjectForKey:pluginId];
       RCTPromiseResolveBlock resolve = p[@"resolve"];
       if (resolve) resolve(sourcesJson);
     }
   } else if ([type isEqualToString:@"onLoadError"]) {
     NSString *pluginId = msg[@"pluginId"];
     NSString *errorMsg = msg[@"errorMsg"] ?: @"LX load error";
-    NSDictionary *p = self.initPromises[pluginId];
+    NSDictionary *p = self.loadPromises[pluginId];
     if (p) {
-      [self.initPromises removeObjectForKey:pluginId];
+      [self.loadPromises removeObjectForKey:pluginId];
       RCTPromiseRejectBlock reject = p[@"reject"];
       if (reject) reject(@"LX_LOAD_ERROR", errorMsg, nil);
     }
