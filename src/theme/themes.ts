@@ -8,8 +8,14 @@ export interface AppTheme {
   subtitle: string;
   isDark: boolean;
   statusBarStyle: 'light' | 'dark';
-  decorKind: 'clay' | 'hex' | 'eva';
-  vinylStyle: 'eva01' | 'lavender' | 'ivoryGold' | 'obsidianGold';
+  decorKind: 'endfield' | 'clay' | 'hex' | 'eva';
+  vinylStyle:
+    | 'endfieldLight'
+    | 'endfieldDark'
+    | 'eva01'
+    | 'lavender'
+    | 'ivoryGold'
+    | 'obsidianGold';
 
   // Core surface palette
   bgBase: string;
@@ -70,8 +76,16 @@ export interface AppTheme {
 
   // Font families
   fontHeading: string | undefined;
+  fontDisplay: string | undefined;
   fontBody: string | undefined;
   fontMono: string | undefined;
+
+  // Endfield industrial extras (signal fill vs trace line)
+  signal?: string;
+  onSignal?: string;
+  trace?: string;
+  commandBar?: string;
+  commandBarText?: string;
 
   // Swatch preview for theme picker
   previewSwatches: [string, string, string, string];
@@ -80,8 +94,157 @@ export interface AppTheme {
 const SANS = Platform.select({ ios: 'System', android: 'sans-serif', default: 'System' });
 const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+const SAIRA = 'Saira';
 
 export const THEMES: Record<ThemeId, AppTheme> = {
+  endfieldLight: {
+    id: 'endfieldLight',
+    name: '终末地 · 纸墨',
+    subtitle: '工业纸白 · 酸黄 #FFFA00 · 切角与等高线',
+    isDark: false,
+    statusBarStyle: 'dark',
+    decorKind: 'endfield',
+    vinylStyle: 'endfieldLight',
+
+    bgBase: '#F4F4F2',
+    bgGradient: ['#F4F4F2', '#F4F4F2', '#EFEFED'],
+    surface: '#FFFFFF',
+    surfaceElevated: '#FFFFFF',
+    surfaceSoft: '#E4E4E0',
+    surfaceGlass: 'rgba(255, 255, 255, 0.86)',
+
+    primary: '#FFFA00',
+    primaryLight: '#FFF966',
+    primarySoft: 'rgba(255, 250, 0, 0.42)',
+    primaryGradient: ['#FFFA00', '#F5F000', '#E8E300'],
+    secondary: '#161616',
+    secondarySoft: 'rgba(22, 22, 22, 0.08)',
+    coral: '#161616',
+    coralSoft: 'rgba(255, 250, 0, 0.35)',
+    success: '#161616',
+    successSoft: 'rgba(0, 255, 162, 0.24)',
+    danger: '#B3261E',
+    dangerSoft: 'rgba(179, 38, 30, 0.12)',
+
+    textPrimary: '#161616',
+    textSecondary: '#5C5C5C',
+    textMuted: '#7A7A76',
+    textOnPrimary: '#161616',
+
+    border: '#D9D9D6',
+    borderStrong: '#161616',
+    shadowColor: '#161616',
+    radiusCard: 0,
+    radiusButton: 0,
+    radiusPill: 0,
+
+    dockBg: 'rgba(255, 255, 255, 0.92)',
+    dockBorder: '#D9D9D6',
+    dockActive: '#161616',
+    dockInactive: '#5C5C5C',
+
+    playerBgGradient: ['#F4F4F2', '#F4F4F2', '#EAEAE6'],
+    playerTextPrimary: '#161616',
+    playerTextSecondary: '#5C5C5C',
+    playerTextMuted: '#7A7A76',
+    playerProgressTrack: '#D9D9D6',
+    playerProgressFill: '#161616',
+    playerProgressThumb: '#FFFA00',
+    playerPlayBtnBg: '#FFFA00',
+    playerPlayBtnIcon: '#161616',
+    playerDotActive: '#161616',
+    playerDotInactive: '#C8C8C4',
+    playerPillBg: '#E4E4E0',
+    playerControlIcon: '#161616',
+
+    fontHeading: SANS,
+    fontDisplay: SAIRA,
+    fontBody: SANS,
+    fontMono: SAIRA,
+
+    signal: '#FFFA00',
+    onSignal: '#161616',
+    trace: '#161616',
+    commandBar: '#161616',
+    commandBarText: '#EDEDED',
+
+    previewSwatches: ['#F4F4F2', '#FFFFFF', '#161616', '#FFFA00'],
+  },
+
+  endfieldDark: {
+    id: 'endfieldDark',
+    name: '终末地 · 夜班',
+    subtitle: '炭黑控制台 · 酸黄 #FFFA00 · 细线等高线',
+    isDark: true,
+    statusBarStyle: 'light',
+    decorKind: 'endfield',
+    vinylStyle: 'endfieldDark',
+
+    bgBase: '#191919',
+    bgGradient: ['#191919', '#191919', '#141414'],
+    surface: '#222222',
+    surfaceElevated: '#262626',
+    surfaceSoft: '#2E2E2E',
+    surfaceGlass: 'rgba(34, 34, 34, 0.88)',
+
+    primary: '#FFFA00',
+    primaryLight: '#FFF966',
+    primarySoft: 'rgba(255, 250, 0, 0.22)',
+    primaryGradient: ['#FFFA00', '#EAE500', '#D8D300'],
+    secondary: '#EDEDED',
+    secondarySoft: 'rgba(237, 237, 237, 0.12)',
+    coral: '#FFFA00',
+    coralSoft: 'rgba(255, 250, 0, 0.18)',
+    success: '#00FFA2',
+    successSoft: 'rgba(0, 255, 162, 0.16)',
+    danger: '#FF8A7A',
+    dangerSoft: 'rgba(255, 138, 122, 0.16)',
+
+    textPrimary: '#EDEDED',
+    textSecondary: '#A3A3A3',
+    textMuted: '#737373',
+    textOnPrimary: '#161616',
+
+    border: '#353535',
+    borderStrong: '#EDEDED',
+    shadowColor: '#000000',
+    radiusCard: 0,
+    radiusButton: 0,
+    radiusPill: 0,
+
+    dockBg: 'rgba(25, 25, 25, 0.94)',
+    dockBorder: '#353535',
+    dockActive: '#FFFA00',
+    dockInactive: '#A3A3A3',
+
+    playerBgGradient: ['#191919', '#191919', '#121212'],
+    playerTextPrimary: '#EDEDED',
+    playerTextSecondary: '#A3A3A3',
+    playerTextMuted: '#737373',
+    playerProgressTrack: '#353535',
+    playerProgressFill: '#FFFA00',
+    playerProgressThumb: '#FFFA00',
+    playerPlayBtnBg: '#FFFA00',
+    playerPlayBtnIcon: '#161616',
+    playerDotActive: '#FFFA00',
+    playerDotInactive: '#454545',
+    playerPillBg: '#2E2E2E',
+    playerControlIcon: '#EDEDED',
+
+    fontHeading: SANS,
+    fontDisplay: SAIRA,
+    fontBody: SANS,
+    fontMono: SAIRA,
+
+    signal: '#FFFA00',
+    onSignal: '#161616',
+    trace: '#FFFA00',
+    commandBar: '#161616',
+    commandBarText: '#EDEDED',
+
+    previewSwatches: ['#191919', '#222222', '#EDEDED', '#FFFA00'],
+  },
+
   eva01: {
     id: 'eva01',
     name: '初号机音响 · 〇一',
@@ -143,6 +306,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
     playerControlIcon: '#BEA26E',
 
     fontHeading: SERIF,
+    fontDisplay: MONO,
     fontBody: SANS,
     fontMono: MONO,
 
@@ -210,6 +374,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
     playerControlIcon: '#FFFFFF',
 
     fontHeading: SANS,
+    fontDisplay: SANS,
     fontBody: SANS,
     fontMono: MONO,
 
@@ -277,6 +442,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
     playerControlIcon: '#6E5A36',
 
     fontHeading: SERIF,
+    fontDisplay: SERIF,
     fontBody: SANS,
     fontMono: MONO,
 
@@ -344,6 +510,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
     playerControlIcon: '#D7AF5A',
 
     fontHeading: SERIF,
+    fontDisplay: SERIF,
     fontBody: SANS,
     fontMono: MONO,
 
@@ -351,7 +518,13 @@ export const THEMES: Record<ThemeId, AppTheme> = {
   },
 };
 
+export function isEndfieldTheme(theme: AppTheme): boolean {
+  return theme.decorKind === 'endfield';
+}
+
 export const THEME_LIST: AppTheme[] = [
+  THEMES.endfieldLight,
+  THEMES.endfieldDark,
   THEMES.eva01,
   THEMES.lavender,
   THEMES.ivoryGold,
@@ -360,7 +533,7 @@ export const THEME_LIST: AppTheme[] = [
 
 export function getTheme(id?: ThemeId): AppTheme {
   if (id && THEMES[id]) return THEMES[id];
-  return THEMES.eva01;
+  return THEMES.endfieldLight;
 }
 
 export function useTheme(): AppTheme {
@@ -369,6 +542,9 @@ export function useTheme(): AppTheme {
 }
 
 export function getCardShadow(theme: AppTheme) {
+  if (theme.decorKind === 'endfield') {
+    return {};
+  }
   if (theme.id === 'lavender') {
     return {
       shadowColor: theme.shadowColor,

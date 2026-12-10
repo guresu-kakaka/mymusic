@@ -16,9 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { formatBytes } from '@/theme/tokens';
-import { LensModalShell } from '@/components/LensModalShell';
+import { LiquidGlassModalShell } from '@/components/LiquidGlassControls';
+import { LiquidPressable } from '@/components/LiquidButton';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
-import { getCardShadow, useTheme } from '@/theme/themes';
+import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { EndfieldSectionHeader } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { LocalTrack } from '@/types';
 
@@ -186,23 +188,42 @@ export const LibraryScreen: React.FC = () => {
               当前风格：{theme.name} · 离线缓存 {formatBytes(totalCacheBytes)}
             </Text>
           </View>
-          <Pressable
+          <LiquidPressable
             onPress={() => setThemePickerVisible(true)}
+            glass
+            cornerRadius={isEndfieldTheme(theme) ? 8 : 999}
+            isDark={theme.isDark}
+            tintColor={theme.primary}
+            surfaceColor={isEndfieldTheme(theme) ? '#FFFA00' : theme.primarySoft}
             style={[
               styles.themeChip,
               {
-                backgroundColor: theme.primarySoft,
-                borderRadius: theme.radiusPill,
+                borderRadius: isEndfieldTheme(theme) ? 8 : theme.radiusPill,
               },
             ]}
           >
-            <Text style={[styles.themeChipText, { color: theme.primary }]}>
+            <Text
+              style={[
+                styles.themeChipText,
+                { color: isEndfieldTheme(theme) ? '#161616' : theme.primary },
+              ]}
+            >
               换肤
             </Text>
-          </Pressable>
+          </LiquidPressable>
         </View>
 
-        {/* 4-Icon Quick Row (Image 5 layout: 收藏 / 本地 / 最近 / 导入) */}
+        {isEndfieldTheme(theme) ? (
+          <EndfieldSectionHeader
+            eyebrow="ARCHIVE"
+            title="个人曲库"
+            meta={`${playlists.length} 歌单 │ ${favorites.length} 收藏`}
+            theme={theme}
+            style={{ marginBottom: 4 }}
+          />
+        ) : null}
+
+        {/* 4-Icon Quick Row (收藏 / 本地 / 最近 / 导入) */}
         <View
           style={[
             styles.quickGrid,
@@ -214,71 +235,79 @@ export const LibraryScreen: React.FC = () => {
             cardShadow,
           ]}
         >
-          <Pressable
-            style={styles.quickItem}
-            onPress={() => {
-              if (favorites.length > 0) {
-                playAndOpen(favorites);
-              } else {
-                Alert.alert('红心收藏', '还没有收藏歌曲，去首页挑几首喜欢的吧。');
-              }
-            }}
-          >
-            <View style={[styles.quickIconBox, { backgroundColor: theme.coralSoft }]}>
-              <Ionicons name="heart" size={22} color={theme.coral} />
-            </View>
-            <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              收藏 {favorites.length}
-            </Text>
-          </Pressable>
+          <View style={{ flex: 1 }}>
+            <LiquidPressable
+              style={styles.quickItem}
+              onPress={() => {
+                if (favorites.length > 0) {
+                  playAndOpen(favorites);
+                } else {
+                  Alert.alert('红心收藏', '还没有收藏歌曲，去首页挑几首喜欢的吧。');
+                }
+              }}
+            >
+              <View style={[styles.quickIconBox, { backgroundColor: theme.coralSoft, borderRadius: isEndfieldTheme(theme) ? 6 : 16 }]}>
+                <Ionicons name="heart" size={22} color={isEndfieldTheme(theme) ? '#161616' : theme.coral} />
+              </View>
+              <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
+                收藏 {favorites.length}
+              </Text>
+            </LiquidPressable>
+          </View>
 
-          <Pressable
-            style={styles.quickItem}
-            onPress={() => {
-              if (cachedTracks.length > 0) {
-                playAndOpen(cachedTracks);
-              } else {
-                Alert.alert('本地缓存', '暂无离线缓存曲目，可在播放页点击「缓存」。');
-              }
-            }}
-          >
-            <View style={[styles.quickIconBox, { backgroundColor: theme.successSoft }]}>
-              <Ionicons name="arrow-down-circle" size={22} color={theme.success} />
-            </View>
-            <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              本地 {cachedTracks.length}
-            </Text>
-          </Pressable>
+          <View style={{ flex: 1 }}>
+            <LiquidPressable
+              style={styles.quickItem}
+              onPress={() => {
+                if (cachedTracks.length > 0) {
+                  playAndOpen(cachedTracks);
+                } else {
+                  Alert.alert('本地缓存', '暂无离线缓存曲目，可在播放页点击「缓存」。');
+                }
+              }}
+            >
+              <View style={[styles.quickIconBox, { backgroundColor: theme.successSoft, borderRadius: isEndfieldTheme(theme) ? 6 : 16 }]}>
+                <Ionicons name="arrow-down-circle" size={22} color={isEndfieldTheme(theme) ? theme.textPrimary : theme.success} />
+              </View>
+              <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
+                本地 {cachedTracks.length}
+              </Text>
+            </LiquidPressable>
+          </View>
 
-          <Pressable
-            style={styles.quickItem}
-            onPress={() => {
-              if (recentTracks.length > 0) {
-                playAndOpen(recentTracks);
-              } else {
-                setQueueDrawerVisible(true);
-              }
-            }}
-          >
-            <View style={[styles.quickIconBox, { backgroundColor: theme.primarySoft }]}>
-              <Ionicons name="time" size={22} color={theme.primary} />
-            </View>
-            <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              最近 {recentTracks.length}
-            </Text>
-          </Pressable>
+          <View style={{ flex: 1 }}>
+            <LiquidPressable
+              style={styles.quickItem}
+              onPress={() => {
+                if (recentTracks.length > 0) {
+                  playAndOpen(recentTracks);
+                } else {
+                  setQueueDrawerVisible(true);
+                }
+              }}
+            >
+              <View style={[styles.quickIconBox, { backgroundColor: isEndfieldTheme(theme) ? '#FFFA00' : theme.primarySoft, borderRadius: isEndfieldTheme(theme) ? 6 : 16 }]}>
+                <Ionicons name="time" size={22} color={isEndfieldTheme(theme) ? '#161616' : theme.primary} />
+              </View>
+              <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
+                最近 {recentTracks.length}
+              </Text>
+            </LiquidPressable>
+          </View>
 
-          <Pressable
-            style={styles.quickItem}
-            onPress={() => navigation.navigate('ImportWizard')}
-          >
-            <View style={[styles.quickIconBox, { backgroundColor: theme.secondarySoft }]}>
-              <Ionicons name="cloud-upload" size={22} color={theme.secondary} />
-            </View>
-            <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              导入歌单
-            </Text>
-          </Pressable>
+          <View style={{ flex: 1 }}>
+            <LiquidPressable
+              style={styles.quickItem}
+              onPress={() => navigation.navigate('ImportWizard')}
+            >
+              <View style={[styles.quickIconBox, { backgroundColor: theme.secondarySoft, borderRadius: isEndfieldTheme(theme) ? 6 : 16 }]}>
+                <Ionicons name="cloud-upload" size={22} color={theme.secondary} />
+              </View>
+              <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
+                导入歌单
+              </Text>
+            </LiquidPressable>
+          </View>
         </View>
 
         {/* Horizontal "最近播放" Visual Shelf (Image 5 middle section) */}
@@ -563,8 +592,8 @@ export const LibraryScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      {/* Create Local Playlist Modal (Lens Dialog Transition) */}
-      <LensModalShell
+      {/* Create Local Playlist Modal (AndroidLiquidGlass Dialog Transition) */}
+      <LiquidGlassModalShell
         visible={createVisible}
         onClose={() => setCreateVisible(false)}
         variant="dialog"
@@ -574,7 +603,7 @@ export const LibraryScreen: React.FC = () => {
           {
             backgroundColor: theme.surfaceElevated,
             borderColor: theme.borderStrong,
-            borderRadius: theme.radiusCard,
+            borderRadius: isEndfieldTheme(theme) ? 12 : theme.radiusCard,
           },
           cardShadow,
         ]}
@@ -628,7 +657,7 @@ export const LibraryScreen: React.FC = () => {
               </Pressable>
             </View>
         </View>
-      </LensModalShell>
+      </LiquidGlassModalShell>
     </View>
   );
 };

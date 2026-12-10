@@ -28,9 +28,11 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
-import { LensSegmented } from './LensTabs';
-import { LensContentTransition } from './LensMotionTransitions';
-import { LensModalShell } from './LensModalShell';
+import {
+  LiquidGlassContentTransition,
+  LiquidGlassModalShell,
+  LiquidGlassSegmented,
+} from './LiquidGlassControls';
 
 type SubFilter = 'all' | 'en' | 'ja' | 'discover';
 
@@ -322,10 +324,10 @@ export const PodcastTabView: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      {/* Lens (透镜) Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
+      {/* Kyant0 AndroidLiquidGlass Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
       <View style={styles.subBarWrap}>
         <View style={styles.subBarFlexRow}>
-          <LensSegmented<SubFilter>
+          <LiquidGlassSegmented<SubFilter>
             options={[
               { id: 'all', label: '全部' },
               { id: 'en', label: '英语' },
@@ -361,7 +363,7 @@ export const PodcastTabView: React.FC = () => {
         </View>
       </View>
 
-      <LensContentTransition transitionKey={subFilter} theme={theme}>
+      <LiquidGlassContentTransition transitionKey={subFilter} theme={theme}>
       {subFilter === 'discover' ? (
         /* Apple Marketing Tools RSS + Podcast Index Discovery View */
         <ScrollView
@@ -780,10 +782,10 @@ export const PodcastTabView: React.FC = () => {
           )}
         </ScrollView>
       )}
-      </LensContentTransition>
+      </LiquidGlassContentTransition>
 
-      {/* Custom Order & Add RSS Modal (Lens Sheet Transition) */}
-      <LensModalShell
+      {/* Custom Order & Add RSS Modal (AndroidLiquidGlass Sheet Transition) */}
+      <LiquidGlassModalShell
         visible={manageVisible}
         onClose={() => setManageVisible(false)}
         variant="sheet"
@@ -948,7 +950,7 @@ export const PodcastTabView: React.FC = () => {
               </Pressable>
             </ScrollView>
         </View>
-      </LensModalShell>
+      </LiquidGlassModalShell>
     </View>
   );
 };

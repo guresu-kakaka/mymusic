@@ -43,7 +43,50 @@ export const ThemedBackdrop: React.FC<ThemedBackdropProps> = ({
         style={StyleSheet.absoluteFill}
       />
 
-      {theme.decorKind === 'eva' ? (
+      {theme.decorKind === 'endfield' ? (
+        <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+          {/* Endfield signature 3px tri-colour strip at top of screen: magenta / yellow / mint */}
+          <Rect x="0" y="0" width={width / 3} height="3" fill="#FF00F0" />
+          <Rect x={width / 3} y="0" width={width / 3} height="3" fill="#FFFA00" />
+          <Rect x={(width * 2) / 3} y="0" width={width / 3 + 1} height="3" fill="#00FFA2" />
+
+          {/* Subtle unclosed topographic contour lines in two opposite corners (9% ink opacity) */}
+          {[0, 1, 2, 3, 4, 5].map((i) => {
+            const spread = i * 24;
+            const strokeColor = theme.isDark ? '#EDEDED' : '#161616';
+            return (
+              <React.Fragment key={i}>
+                {/* Top-right contour cluster */}
+                <Path
+                  d={`M ${width - 175 - spread * 0.7} 0 Q ${width - 135 - spread * 0.45} ${62 + spread * 0.52}, ${width - 58 - spread * 0.2} ${102 + spread * 0.62} T ${width} ${168 + spread * 0.85}`}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeOpacity={0.09 - i * 0.01}
+                  strokeWidth="1"
+                />
+                {/* Bottom-left contour cluster */}
+                <Path
+                  d={`M 0 ${height - 270 - spread * 0.65} Q ${66 + spread * 0.55} ${height - 236 - spread * 0.4}, ${118 + spread * 0.68} ${height - 164 - spread * 0.22} T ${198 + spread * 0.9} ${height}`}
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeOpacity={0.09 - i * 0.01}
+                  strokeWidth="1"
+                />
+              </React.Fragment>
+            );
+          })}
+
+          {/* Crisp 1px structural reference margin hairline */}
+          <Line
+            x1="0"
+            y1="3.5"
+            x2={width}
+            y2="3.5"
+            stroke={theme.border}
+            strokeWidth="1"
+          />
+        </Svg>
+      ) : theme.decorKind === 'eva' ? (
         <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
           <Defs>
             <Pattern

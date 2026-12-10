@@ -98,7 +98,45 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
   // Per-theme vinyl material palette
   const palette =
-    theme.vinylStyle === 'eva01'
+    theme.vinylStyle === 'endfieldLight'
+      ? {
+          haloBg: 'rgba(22, 22, 22, 0.04)',
+          haloBorder: '#161616',
+          discStops: ['#262626', '#161616', '#0F0F0F', '#2E2E2E'],
+          grooveColor: '#FFFA00',
+          grooveOpHigh: 0.22,
+          grooveOpLow: 0.08,
+          rimStroke: '#161616',
+          coverRingBorder: '#FFFA00',
+          armStops: ['#5C5C5C', '#161616', '#3A3A3A', '#161616'],
+          pivotOuter: '#161616',
+          pivotInner: '#FFFA00',
+          headshellBg: '#161616',
+          headshellAccent: '#FFFA00',
+          centerRing: '#FFFA00',
+          spindleBg: '#F4F4F2',
+          spindleBorder: '#161616',
+        }
+      : theme.vinylStyle === 'endfieldDark'
+        ? {
+            haloBg: 'rgba(255, 250, 0, 0.05)',
+            haloBorder: '#353535',
+            discStops: ['#2B2B2B', '#1C1C1C', '#111111', '#343434'],
+            grooveColor: '#FFFA00',
+            grooveOpHigh: 0.24,
+            grooveOpLow: 0.09,
+            rimStroke: '#FFFA00',
+            coverRingBorder: '#FFFA00',
+            armStops: ['#EDEDED', '#A3A3A3', '#5C5C5C', '#EDEDED'],
+            pivotOuter: '#2E2E2E',
+            pivotInner: '#FFFA00',
+            headshellBg: '#222222',
+            headshellAccent: '#FFFA00',
+            centerRing: '#FFFA00',
+            spindleBg: '#191919',
+            spindleBorder: '#FFFA00',
+          }
+        : theme.vinylStyle === 'eva01'
       ? {
           haloBg: 'rgba(148, 43, 43, 0.10)',
           haloBorder: 'rgba(190, 162, 110, 0.34)',

@@ -221,7 +221,13 @@ export type MascotContextEvent =
 
 export type MscdBitrate = 128 | 192 | 320 | 2000;
 
-export type ThemeId = 'eva01' | 'lavender' | 'ivoryGold' | 'obsidianGold';
+export type ThemeId =
+  | 'endfieldLight'
+  | 'endfieldDark'
+  | 'eva01'
+  | 'lavender'
+  | 'ivoryGold'
+  | 'obsidianGold';
 
 export type PodcastLanguage = 'en' | 'ja' | 'zh' | 'other';
 

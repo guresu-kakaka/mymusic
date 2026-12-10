@@ -17,9 +17,11 @@ import { LocalTrack, Playlist } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { useTheme } from '@/theme/themes';
-import { LensSegmented } from './LensTabs';
-import { LensSwipePage } from './LensMotionTransitions';
-import { LensModalShell } from './LensModalShell';
+import {
+  LiquidGlassModalShell,
+  LiquidGlassSegmented,
+  LiquidGlassSwipePage,
+} from './LiquidGlassControls';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
@@ -119,7 +121,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   };
 
   return (
-    <LensModalShell
+    <LiquidGlassModalShell
       visible={visible}
       onClose={onClose}
       variant="sheet"
@@ -142,8 +144,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           ]}
         />
 
-        {/* Lens Jelly-Physics 3-Tab Switcher (Draggable + Synced with Horizontal Swipe) */}
-        <LensSegmented<DrawerTab>
+        {/* Kyant0 AndroidLiquidGlass 3-Tab Switcher (Draggable + Synced with Horizontal Swipe) */}
+        <LiquidGlassSegmented<DrawerTab>
           options={[
             { id: 'queue', label: '正在播放', badge: queue.length },
             {
@@ -189,7 +191,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           style={{ flex: 1 }}
         >
         {/* Tab 1: Queue */}
-          <LensSwipePage index={0} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
+          <LiquidGlassSwipePage index={0} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             <View style={styles.subBar}>
               <Pressable
@@ -286,10 +288,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               }}
             />
           </View>
-          </LensSwipePage>
+          </LiquidGlassSwipePage>
 
         {/* Tab 2: My Playlists */}
-          <LensSwipePage index={1} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
+          <LiquidGlassSwipePage index={1} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {openedPlaylist ? (
               <>
@@ -501,10 +503,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-          </LensSwipePage>
+          </LiquidGlassSwipePage>
 
         {/* Tab 3: Recent Play History */}
-          <LensSwipePage index={2} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
+          <LiquidGlassSwipePage index={2} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {loadingRecent ? (
               <View style={styles.emptyBox}>
@@ -584,11 +586,11 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-          </LensSwipePage>
+          </LiquidGlassSwipePage>
         </ScrollView>
         </View>
       </View>
-    </LensModalShell>
+    </LiquidGlassModalShell>
   );
 };
 

@@ -1,7 +1,7 @@
 import { AppSettings } from '@/types';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'eva01',
+  themeId: 'endfieldLight',
   repeatMode: 'queue',
   lastFmApiKey: '',
   cacheLimitMb: 512,
@@ -83,12 +83,22 @@ const SEARCH_HISTORY_KEY = 'search_history_v1';
 
 export function loadSettings(): AppSettings {
   const raw = getStore().getString(SETTINGS_KEY);
-  if (!raw) return { ...DEFAULT_SETTINGS };
+  if (!raw) {
+    setFlag('endfield_default_v1');
+    return { ...DEFAULT_SETTINGS };
+  }
   try {
-    return {
+    const merged: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...(JSON.parse(raw) as Partial<AppSettings>),
     };
+    if (!hasFlag('endfield_default_v1')) {
+      setFlag('endfield_default_v1');
+      const migrated: AppSettings = { ...merged, themeId: 'endfieldLight' };
+      getStore().set(SETTINGS_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

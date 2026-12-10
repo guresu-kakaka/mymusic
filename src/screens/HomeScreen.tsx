@@ -17,7 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
-import { getCardShadow, useTheme } from '@/theme/themes';
+import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { TrackMeta } from '@/types';
 import {
@@ -27,8 +27,12 @@ import {
   fetchDiscoveryPage,
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
-import { LensTabStrip } from '@/components/LensTabs';
-import { LensSwipePage } from '@/components/LensMotionTransitions';
+import {
+  LiquidGlassSwipePage,
+  LiquidGlassTabStrip,
+} from '@/components/LiquidGlassControls';
+import { LiquidPressable } from '@/components/LiquidButton';
+import { EndfieldChamferBox } from '@/components/EndfieldPrimitives';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -265,15 +269,15 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
       if (card.kind === 'collection') {
         const imgHeight = Math.round(colWidth * 1.08);
         return (
-          <Pressable
+          <LiquidPressable
             key={card.id}
-            style={({ pressed }) => [
+            intensity={0.55}
+            style={[
               styles.cardBase,
               {
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
                 borderRadius: theme.radiusCard,
-                opacity: pressed ? 0.92 : 1,
               },
               cardShadow,
             ]}
@@ -357,14 +361,18 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
                   </Text>
                 </View>
                 <View style={styles.likePill}>
-                  <Ionicons name="sparkles" size={11} color={theme.primary} />
+                  <Ionicons
+                    name="sparkles"
+                    size={11}
+                    color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
+                  />
                   <Text style={[styles.likeText, { color: theme.textMuted }]}>
                     {card.tracks.length}首
                   </Text>
                 </View>
               </View>
             </View>
-          </Pressable>
+          </LiquidPressable>
         );
       }
 
@@ -374,15 +382,15 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
           : Math.round(colWidth * 0.96);
 
       return (
-        <Pressable
+        <LiquidPressable
           key={card.id}
-          style={({ pressed }) => [
+          intensity={0.55}
+          style={[
             styles.cardBase,
             {
               backgroundColor: theme.surface,
               borderColor: theme.border,
               borderRadius: theme.radiusCard,
-              opacity: pressed ? 0.92 : 1,
             },
             cardShadow,
           ]}
@@ -458,7 +466,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
               </View>
             </View>
           </View>
-        </Pressable>
+        </LiquidPressable>
       );
     };
 
@@ -624,51 +632,113 @@ export const HomeScreen: React.FC = () => {
         </View>
       ) : null}
 
+      {isEndfieldTheme(theme) ? (
+        <View style={styles.efCommandBar}>
+          <View style={styles.efCommandLeft}>
+            <View style={styles.efSignalSq} />
+            <Text style={[styles.efCommandEyebrow, { fontFamily: theme.fontDisplay }]}>
+              // AUDIO.01 │ 音響再生装置
+            </Text>
+          </View>
+          <LiquidPressable
+            onPress={() =>
+              useAppStore.getState().updateSettings({
+                themeId: theme.isDark ? 'endfieldLight' : 'endfieldDark',
+              })
+            }
+            hitSlop={6}
+          >
+            <EndfieldChamferBox
+              cut={6}
+              fillColor="#FFFA00"
+              style={styles.efModeChip}
+            >
+              <Text
+                style={[styles.efModeChipText, { fontFamily: theme.fontDisplay }]}
+              >
+                {theme.isDark ? 'NIGHT' : 'PAPER'}
+              </Text>
+            </EndfieldChamferBox>
+          </LiquidPressable>
+        </View>
+      ) : null}
+
       {/* Top Capsule Search Header + Theme Switch & Settings */}
       <View style={styles.topHeader}>
-        <Pressable
-          style={[
-            styles.searchCapsule,
-            {
-              backgroundColor: theme.surfaceGlass,
-              borderColor: theme.border,
-            },
-            theme.id === 'lavender' ? cardShadow : undefined,
-          ]}
-          onPress={() => navigation.navigate('Search')}
-        >
-          <View
-            style={[styles.searchBadge, { backgroundColor: theme.primarySoft }]}
+        <View style={{ flex: 1 }}>
+          <LiquidPressable
+            glass
+            cornerRadius={isEndfieldTheme(theme) ? 10 : 999}
+            isDark={theme.isDark}
+            surfaceColor={
+              isEndfieldTheme(theme)
+                ? theme.surface
+                : theme.surfaceGlass
+            }
+            intensity={0.5}
+            style={[
+              styles.searchCapsule,
+              {
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={() => navigation.navigate('Search')}
           >
-            <Ionicons name="search" size={15} color={theme.primary} />
-          </View>
-          <Text
-            style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
-            numberOfLines={1}
-          >
-            搜索歌曲、歌手或专辑...
-          </Text>
-        </Pressable>
+            <View
+              style={[
+                styles.searchBadge,
+                {
+                  backgroundColor: isEndfieldTheme(theme)
+                    ? '#FFFA00'
+                    : theme.primarySoft,
+                  borderRadius: isEndfieldTheme(theme) ? 4 : 13,
+                },
+              ]}
+            >
+              <Ionicons
+                name="search"
+                size={15}
+                color={isEndfieldTheme(theme) ? '#161616' : theme.primary}
+              />
+            </View>
+            <Text
+              style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              搜索歌曲、歌手或专辑...
+            </Text>
+          </LiquidPressable>
+        </View>
 
-        <Pressable
+        <LiquidPressable
+          glass
+          cornerRadius={isEndfieldTheme(theme) ? 10 : 21}
+          isDark={theme.isDark}
+          surfaceColor={isEndfieldTheme(theme) ? theme.surface : theme.surfaceGlass}
           style={[
             styles.topIconBtn,
             {
-              backgroundColor: theme.surfaceGlass,
               borderColor: theme.border,
             },
           ]}
           onPress={() => setThemePickerVisible(true)}
           hitSlop={6}
         >
-          <Ionicons name="color-palette-outline" size={20} color={theme.primary} />
-        </Pressable>
+          <Ionicons
+            name="color-palette-outline"
+            size={20}
+            color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
+          />
+        </LiquidPressable>
 
-        <Pressable
+        <LiquidPressable
+          glass
+          cornerRadius={isEndfieldTheme(theme) ? 10 : 21}
+          isDark={theme.isDark}
+          surfaceColor={isEndfieldTheme(theme) ? theme.surface : theme.surfaceGlass}
           style={[
             styles.topIconBtn,
             {
-              backgroundColor: theme.surfaceGlass,
               borderColor: theme.border,
             },
           ]}
@@ -676,11 +746,11 @@ export const HomeScreen: React.FC = () => {
           hitSlop={6}
         >
           <Ionicons name="settings-outline" size={20} color={theme.textPrimary} />
-        </Pressable>
+        </LiquidPressable>
       </View>
 
-      {/* Lens (透镜) Jelly-Physics Category Tab Strip (Synced with Horizontal Swipe) */}
-      <LensTabStrip
+      {/* Kyant0 AndroidLiquidGlass Category Tab Strip (Synced with Horizontal Swipe) */}
+      <LiquidGlassTabStrip
         options={HOME_TABS}
         activeIndex={activeIndex}
         onSelectIndex={handleSelectTabIndex}
@@ -723,7 +793,7 @@ export const HomeScreen: React.FC = () => {
           style={styles.pager}
         >
           {HOME_TABS.map((tab, idx) => (
-            <LensSwipePage
+            <LiquidGlassSwipePage
               key={tab.id}
               index={idx}
               progress={scrollProgress}
@@ -742,7 +812,7 @@ export const HomeScreen: React.FC = () => {
                   pageWidth={screenWidth}
                 />
               )}
-            </LensSwipePage>
+            </LiquidGlassSwipePage>
           ))}
         </ScrollView>
       </View>
@@ -753,6 +823,42 @@ export const HomeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  efCommandBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#161616',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    marginTop: 3,
+  },
+  efCommandLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  efSignalSq: {
+    width: 7,
+    height: 7,
+    backgroundColor: '#FFFA00',
+  },
+  efCommandEyebrow: {
+    color: '#EDEDED',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+  },
+  efModeChip: {
+    paddingHorizontal: 9,
+    paddingRight: 12,
+    paddingVertical: 3,
+  },
+  efModeChipText: {
+    color: '#161616',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.1,
   },
   evaTopBanner: {
     flexDirection: 'row',

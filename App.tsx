@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import * as Font from 'expo-font';
 import {
   createNavigationContainerRef,
   DarkTheme,
@@ -64,6 +65,9 @@ export default function App() {
   const [bootSplashVisible, setBootSplashVisible] = useState(true);
 
   useEffect(() => {
+    void Font.loadAsync({
+      Saira: require('./assets/fonts/Saira.ttf'),
+    }).catch(() => {});
     void bootstrap();
   }, [bootstrap]);
 

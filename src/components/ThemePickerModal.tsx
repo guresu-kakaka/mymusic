@@ -1,10 +1,17 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { THEME_LIST, useTheme, getCardShadow } from '@/theme/themes';
+import {
+  THEME_LIST,
+  useTheme,
+  getCardShadow,
+  isEndfieldTheme,
+} from '@/theme/themes';
 import { ThemeId } from '@/types';
-import { LensModalShell } from './LensModalShell';
+import { LiquidGlassModalShell } from './LiquidGlassControls';
+import { LiquidPressable } from './LiquidButton';
+import { EndfieldTriStrip } from './EndfieldPrimitives';
 
 interface ThemePickerModalProps {
   visible: boolean;
@@ -16,6 +23,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const endfield = isEndfieldTheme(theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
   const handleSelect = (id: ThemeId) => {
@@ -24,116 +32,167 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   };
 
   return (
-    <LensModalShell
+    <LiquidGlassModalShell
       visible={visible}
       onClose={onClose}
       variant="dialog"
       theme={theme}
-      backdropColor="rgba(15, 14, 24, 0.48)"
+      backdropColor="rgba(15, 14, 24, 0.50)"
       contentStyle={[
         styles.sheet,
         {
           backgroundColor: theme.surfaceElevated,
           borderColor: theme.borderStrong,
-          borderRadius: theme.radiusCard,
+          borderRadius: endfield ? 12 : theme.radiusCard,
         },
         getCardShadow(theme),
       ]}
     >
       <View style={styles.sheetInner}>
-          <View style={styles.header}>
-            <View>
+        {endfield ? <EndfieldTriStrip style={{ marginBottom: -6 }} /> : null}
+        <View style={styles.header}>
+          <View>
+            {endfield ? (
               <Text
                 style={[
-                  styles.title,
-                  { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                  styles.eyebrow,
+                  { color: theme.textSecondary, fontFamily: theme.fontDisplay },
                 ]}
               >
-                切换界面风格
+                // THEME PRESETS
               </Text>
-              <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                即时生效，全页面与黑胶唱片同步换肤
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              style={[styles.closeBtn, { backgroundColor: theme.surfaceSoft }]}
-              hitSlop={8}
+            ) : null}
+            <Text
+              style={[
+                styles.title,
+                { color: theme.textPrimary, fontFamily: theme.fontHeading },
+              ]}
             >
-              <Ionicons name="close" size={18} color={theme.textSecondary} />
-            </Pressable>
+              切换界面风格
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+              即时生效，全页面与黑胶唱片同步换肤
+            </Text>
           </View>
+          <LiquidPressable
+            onPress={onClose}
+            style={[
+              styles.closeBtn,
+              {
+                backgroundColor: theme.surfaceSoft,
+                borderRadius: endfield ? 6 : 16,
+              },
+            ]}
+            hitSlop={8}
+          >
+            <Ionicons name="close" size={18} color={theme.textSecondary} />
+          </LiquidPressable>
+        </View>
 
-          <View style={styles.list}>
-            {THEME_LIST.map((item) => {
-              const selected = item.id === theme.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => handleSelect(item.id)}
-                  style={[
-                    styles.card,
-                    {
-                      backgroundColor: selected ? theme.primarySoft : theme.surfaceSoft,
-                      borderColor: selected ? theme.primary : theme.border,
-                      borderRadius: Math.min(20, theme.radiusCard),
-                    },
-                  ]}
-                >
-                  {/* Color Swatch Preview */}
-                  <View style={styles.swatchRow}>
-                    {item.previewSwatches.map((hex, i) => (
-                      <View
-                        key={i}
-                        style={[
-                          styles.swatchDot,
-                          {
-                            backgroundColor: hex,
-                            borderColor: 'rgba(128,128,128,0.22)',
-                            marginLeft: i === 0 ? 0 : -6,
-                          },
-                        ]}
-                      />
-                    ))}
-                  </View>
-
-                  <View style={{ flex: 1 }}>
-                    <Text
+        <ScrollView
+          style={{ maxHeight: 420 }}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+        >
+          {THEME_LIST.map((item, idx) => {
+            const selected = item.id === theme.id;
+            return (
+              <LiquidPressable
+                key={item.id}
+                onPress={() => handleSelect(item.id)}
+                intensity={0.65}
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: selected
+                      ? endfield
+                        ? '#FFFA00'
+                        : theme.primarySoft
+                      : theme.surfaceSoft,
+                    borderColor: selected
+                      ? endfield
+                        ? '#161616'
+                        : theme.primary
+                      : theme.border,
+                    borderRadius: endfield ? 6 : Math.min(20, theme.radiusCard),
+                  },
+                ]}
+              >
+                <View style={styles.swatchRow}>
+                  {item.previewSwatches.map((hex, i) => (
+                    <View
+                      key={i}
                       style={[
-                        styles.cardName,
-                        { color: theme.textPrimary, fontFamily: item.fontHeading },
+                        styles.swatchDot,
+                        {
+                          backgroundColor: hex,
+                          borderColor: 'rgba(128,128,128,0.28)',
+                          borderRadius: endfield ? 0 : 11,
+                          marginLeft: i === 0 ? 0 : -5,
+                        },
                       ]}
-                    >
-                      {item.name}
-                    </Text>
-                    <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
-                      {item.subtitle}
-                    </Text>
-                  </View>
+                    />
+                  ))}
+                </View>
 
-                  <View
+                <View style={{ flex: 1 }}>
+                  <Text
                     style={[
-                      styles.checkCircle,
+                      styles.cardName,
                       {
-                        backgroundColor: selected ? theme.primary : 'transparent',
-                        borderColor: selected ? theme.primary : theme.borderStrong,
+                        color:
+                          selected && endfield ? '#161616' : theme.textPrimary,
+                        fontFamily: item.fontHeading,
                       },
                     ]}
                   >
-                    {selected ? (
-                      <Ionicons
-                        name="checkmark"
-                        size={14}
-                        color={theme.textOnPrimary}
-                      />
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-    </LensModalShell>
+                    {endfield ? `0${idx + 1} · ${item.name}` : item.name}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.cardSub,
+                      {
+                        color:
+                          selected && endfield ? '#161616' : theme.textSecondary,
+                      },
+                    ]}
+                  >
+                    {item.subtitle}
+                  </Text>
+                </View>
+
+                <View
+                  style={[
+                    styles.checkCircle,
+                    {
+                      backgroundColor: selected
+                        ? endfield
+                          ? '#161616'
+                          : theme.primary
+                        : 'transparent',
+                      borderColor: selected
+                        ? endfield
+                          ? '#161616'
+                          : theme.primary
+                        : theme.borderStrong,
+                      borderRadius: endfield ? 0 : 12,
+                    },
+                  ]}
+                >
+                  {selected ? (
+                    <Ionicons
+                      name="checkmark"
+                      size={14}
+                      color={endfield ? '#FFFA00' : theme.textOnPrimary}
+                    />
+                  ) : null}
+                </View>
+              </LiquidPressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </LiquidGlassModalShell>
   );
 };
 
@@ -142,10 +201,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
     borderWidth: 1,
-    padding: 20,
+    overflow: 'hidden',
   },
   sheetInner: {
-    gap: 16,
+    padding: 20,
+    gap: 14,
   },
   header: {
     flexDirection: 'row',
@@ -153,29 +213,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
   },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    marginBottom: 2,
+  },
   title: {
     fontSize: 18,
     fontWeight: '800',
   },
   subtitle: {
     fontSize: 12,
-    marginTop: 4,
+    marginTop: 3,
   },
   closeBtn: {
     width: 32,
     height: 32,
-    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   list: {
-    gap: 10,
+    gap: 9,
   },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
-    borderWidth: 1.4,
+    padding: 13,
+    borderWidth: 1.25,
     gap: 12,
   },
   swatchRow: {
@@ -183,13 +248,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   swatchDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1.5,
+    width: 20,
+    height: 20,
+    borderWidth: 1.2,
   },
   cardName: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   cardSub: {
@@ -199,7 +263,6 @@ const styles = StyleSheet.create({
   checkCircle: {
     width: 24,
     height: 24,
-    borderRadius: 12,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
