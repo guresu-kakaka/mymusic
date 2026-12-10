@@ -29,7 +29,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { LiquidGlassSegmented } from './LiquidGlassTabs';
-import { FrostedContentPulse } from './FrostedSwipeTransition';
 
 type SubFilter = 'all' | 'en' | 'ja' | 'discover';
 
@@ -360,7 +359,6 @@ export const PodcastTabView: React.FC = () => {
         </View>
       </View>
 
-      <FrostedContentPulse transitionKey={subFilter} theme={theme}>
       {subFilter === 'discover' ? (
         /* Apple Marketing Tools RSS + Podcast Index Discovery View */
         <ScrollView
@@ -779,7 +777,6 @@ export const PodcastTabView: React.FC = () => {
           )}
         </ScrollView>
       )}
-      </FrostedContentPulse>
 
       {/* Custom Order & Add RSS Modal */}
       <Modal

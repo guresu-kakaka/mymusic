@@ -18,10 +18,6 @@ import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { useTheme } from '@/theme/themes';
 import { LiquidGlassSegmented } from './LiquidGlassTabs';
-import {
-  FrostedSwipePage,
-  FrostedSwipeVeil,
-} from './FrostedSwipeTransition';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
 
@@ -165,8 +161,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           style={{ marginBottom: 10 }}
         />
 
-        {/* Swipeable 3-Page Body with Apple Frosted Glass Transition */}
-        <View style={{ flex: 1, position: 'relative' }}>
+        {/* Swipeable 3-Page Body */}
         <ScrollView
           ref={pagerRef}
           horizontal
@@ -188,7 +183,6 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           style={{ flex: 1 }}
         >
         {/* Tab 1: Queue */}
-          <FrostedSwipePage index={0} progress={drawerProgress} width={drawerPageWidth}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             <View style={styles.subBar}>
               <Pressable
@@ -285,10 +279,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               }}
             />
           </View>
-          </FrostedSwipePage>
 
         {/* Tab 2: My Playlists */}
-          <FrostedSwipePage index={1} progress={drawerProgress} width={drawerPageWidth}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {openedPlaylist ? (
               <>
@@ -504,10 +496,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-          </FrostedSwipePage>
 
         {/* Tab 3: Recent Play History */}
-          <FrostedSwipePage index={2} progress={drawerProgress} width={drawerPageWidth}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {loadingRecent ? (
               <View style={styles.emptyBox}>
@@ -587,10 +577,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-          </FrostedSwipePage>
         </ScrollView>
-        <FrostedSwipeVeil progress={drawerProgress} theme={theme} />
-        </View>
       </View>
     </View>
   );

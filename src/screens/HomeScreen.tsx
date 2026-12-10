@@ -28,10 +28,6 @@ import {
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
 import { LiquidGlassTabStrip } from '@/components/LiquidGlassTabs';
-import {
-  FrostedSwipePage,
-  FrostedSwipeVeil,
-} from '@/components/FrostedSwipeTransition';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -714,7 +710,7 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       ) : null}
 
-      {/* Full-Screen Horizontal Swipeable Pager with Apple Frosted Glass Transition */}
+      {/* Full-Screen Horizontal Swipeable Pager */}
       <View style={styles.pagerWrap}>
         <ScrollView
           ref={pagerRef}
@@ -725,30 +721,22 @@ export const HomeScreen: React.FC = () => {
           scrollEventThrottle={16}
           style={styles.pager}
         >
-          {HOME_TABS.map((tab, idx) => (
-            <FrostedSwipePage
-              key={tab.id}
-              index={idx}
-              progress={scrollProgress}
-              width={screenWidth}
-            >
-              {tab.id === 'podcast' ? (
-                <View style={{ flex: 1 }}>
-                  {visitedIndices.has(idx) ? <PodcastTabView /> : null}
-                </View>
-              ) : (
-                <DiscoveryCategoryPage
-                  categoryId={tab.id}
-                  active={idx === activeIndex}
-                  activatedOnce={visitedIndices.has(idx)}
-                  pageWidth={screenWidth}
-                />
-              )}
-            </FrostedSwipePage>
-          ))}
+          {HOME_TABS.map((tab, idx) =>
+            tab.id === 'podcast' ? (
+              <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
+                {visitedIndices.has(idx) ? <PodcastTabView /> : null}
+              </View>
+            ) : (
+              <DiscoveryCategoryPage
+                key={tab.id}
+                categoryId={tab.id}
+                active={idx === activeIndex}
+                activatedOnce={visitedIndices.has(idx)}
+                pageWidth={screenWidth}
+              />
+            )
+          )}
         </ScrollView>
-
-        <FrostedSwipeVeil progress={scrollProgress} theme={theme} />
       </View>
     </View>
   );
