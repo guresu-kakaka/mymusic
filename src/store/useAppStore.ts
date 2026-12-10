@@ -123,6 +123,8 @@ interface AppStoreState {
   lyrics: LyricLine[];
   accentColor: string;
   playerModalVisible: boolean;
+  queueDrawerVisible: boolean;
+  themePickerVisible: boolean;
   statusBanner: string | null;
 
   // Mascot state
@@ -156,6 +158,8 @@ interface AppStoreState {
   removeFromQueue: (index: number) => void;
   moveQueueItem: (from: number, to: number) => void;
   setPlayerModalVisible: (visible: boolean) => void;
+  setQueueDrawerVisible: (visible: boolean) => void;
+  setThemePickerVisible: (visible: boolean) => void;
   syncPlaybackProgress: (positionMs: number, durationMs: number, isPlaying: boolean) => void;
   setRecommendations: (items: RecommendationItem[]) => void;
   clearStatusBanner: () => void;
@@ -191,8 +195,10 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   positionMs: 0,
   durationMs: 0,
   lyrics: [],
-  accentColor: AKColors.cyan,
+  accentColor: '#7D5CF6',
   playerModalVisible: false,
+  queueDrawerVisible: false,
+  themePickerVisible: false,
   statusBanner: null,
 
   mascot: createInitialMascotState(),
@@ -577,6 +583,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   setPlayerModalVisible: (visible) => set({ playerModalVisible: visible }),
+  setQueueDrawerVisible: (visible) => set({ queueDrawerVisible: visible }),
+  setThemePickerVisible: (visible) => set({ themePickerVisible: visible }),
 
   syncPlaybackProgress: (positionMs, durationMs, isPlaying) => {
     const state = get();

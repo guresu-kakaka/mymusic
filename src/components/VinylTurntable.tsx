@@ -20,31 +20,30 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import { AKColors } from '@/theme/tokens';
+import { AppTheme } from '@/theme/themes';
 
 interface VinylTurntableProps {
   coverUrl?: string | null;
   isPlaying: boolean;
-  accentColor?: string;
+  theme: AppTheme;
 }
 
 /**
- * Classic glossy black vinyl record turntable with physical pivoting tonearm.
- * - Playing: tonearm swings onto the vinyl grooves and disc spins continuously.
- * - Paused: tonearm lifts/swings away from the disc and disc holds its current angle.
+ * Multi-theme vinyl record turntable with physical pivoting tonearm.
+ * - Playing: tonearm swings smoothly onto the grooves & disc spins continuously.
+ * - Paused: tonearm lifts away from the platter & disc freezes at its current angle.
  */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   coverUrl,
   isPlaying,
-  accentColor = AKColors.cyan,
+  theme,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
   const stageWidth = Math.min(screenWidth - 28, 356);
-  const discSize = Math.round(Math.min(stageWidth * 0.74, 258));
+  const discSize = Math.round(Math.min(stageWidth * 0.74, 256));
   const coverSize = Math.round(discSize * 0.56);
   const stageHeight = discSize + 28;
 
-  // Arm SVG dimensions & pivot coordinate
   const armWidth = 96;
   const armHeight = Math.round(discSize * 0.88);
   const pivotX = armWidth - 26;
@@ -79,7 +78,6 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
     transform: [{ rotate: `${discRotation.value}deg` }],
   }));
 
-  // Pivot around (pivotX, pivotY) inside the arm view
   const dx = pivotX - armWidth / 2;
   const dy = pivotY - armHeight / 2;
 
@@ -98,17 +96,71 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   const outerR = discSize / 2 - 2;
   const grooveRadii = [0.93, 0.87, 0.81, 0.75, 0.69, 0.63].map((f) => outerR * f);
 
+  // Per-theme vinyl material palette
+  const palette =
+    theme.vinylStyle === 'lavender'
+      ? {
+          haloBg: 'rgba(255, 255, 255, 0.24)',
+          haloBorder: 'rgba(255, 255, 255, 0.45)',
+          discStops: ['#47387D', '#2F235C', '#241A4A', '#564396'],
+          grooveColor: '#FFFFFF',
+          grooveOpHigh: 0.14,
+          grooveOpLow: 0.07,
+          rimStroke: 'rgba(255, 255, 255, 0.42)',
+          coverRingBorder: 'rgba(255, 255, 255, 0.52)',
+          armStops: ['#FFFFFF', '#ECE7FF', '#CFC3F7', '#FBF9FF'],
+          pivotOuter: '#FFFFFF',
+          pivotInner: '#896BF7',
+          headshellBg: '#F6F3FF',
+          headshellAccent: '#7D5CF6',
+          stylusColor: '#FF7E79',
+        }
+      : theme.vinylStyle === 'ivoryGold'
+        ? {
+            haloBg: 'rgba(194, 150, 64, 0.12)',
+            haloBorder: 'rgba(194, 150, 64, 0.34)',
+            discStops: ['#F2E6CC', '#E2CFA6', '#D2BA89', '#F8F0DC'],
+            grooveColor: '#7C5E26',
+            grooveOpHigh: 0.2,
+            grooveOpLow: 0.1,
+            rimStroke: 'rgba(194, 150, 64, 0.65)',
+            coverRingBorder: 'rgba(194, 150, 64, 0.75)',
+            armStops: ['#F7E6BE', '#D7AF5A', '#A87D2A', '#F1DB9F'],
+            pivotOuter: '#EAD39B',
+            pivotInner: '#B83A32',
+            headshellBg: '#D4AB55',
+            headshellAccent: '#B83A32',
+            stylusColor: '#B83A32',
+          }
+        : {
+            haloBg: 'rgba(215, 175, 90, 0.08)',
+            haloBorder: 'rgba(215, 175, 90, 0.24)',
+            discStops: ['#1F1C17', '#13110E', '#090807', '#262119'],
+            grooveColor: '#E5C374',
+            grooveOpHigh: 0.14,
+            grooveOpLow: 0.06,
+            rimStroke: 'rgba(215, 175, 90, 0.38)',
+            coverRingBorder: 'rgba(215, 175, 90, 0.55)',
+            armStops: ['#F4DC9E', '#D5AB53', '#8E6B24', '#E8C87A'],
+            pivotOuter: '#2A241A',
+            pivotInner: '#D7AF5A',
+            headshellBg: '#2A2319',
+            headshellAccent: '#D6453A',
+            stylusColor: '#D6453A',
+          };
+
   return (
     <View style={[styles.stage, { width: stageWidth, height: stageHeight }]}>
-      {/* Left-centered Vinyl Platter */}
       <View
         style={[
           styles.platterHalo,
           {
-            width: discSize + 16,
-            height: discSize + 16,
-            borderRadius: (discSize + 16) / 2,
+            width: discSize + 18,
+            height: discSize + 18,
+            borderRadius: (discSize + 18) / 2,
             left: Math.max(4, (stageWidth - discSize - 46) / 2),
+            backgroundColor: palette.haloBg,
+            borderColor: palette.haloBorder,
           },
         ]}
       >
@@ -123,28 +175,26 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
             discAnimatedStyle,
           ]}
         >
-          {/* Glossy Black Vinyl SVG with Grooves & Specular Sheen */}
           <Svg width={discSize} height={discSize} style={StyleSheet.absoluteFill}>
             <Defs>
               <RadialGradient id="vinylBase" cx="50%" cy="50%" r="50%">
-                <Stop offset="0%" stopColor="#1A1D22" />
-                <Stop offset="58%" stopColor="#121418" />
-                <Stop offset="84%" stopColor="#090A0D" />
-                <Stop offset="100%" stopColor="#1F242B" />
+                <Stop offset="0%" stopColor={palette.discStops[0]} />
+                <Stop offset="58%" stopColor={palette.discStops[1]} />
+                <Stop offset="85%" stopColor={palette.discStops[2]} />
+                <Stop offset="100%" stopColor={palette.discStops[3]} />
               </RadialGradient>
               <LinearGradient id="vinylSheen" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.16" />
+                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
                 <Stop offset="26%" stopColor="#FFFFFF" stopOpacity="0.02" />
-                <Stop offset="50%" stopColor="#000000" stopOpacity="0.0" />
-                <Stop offset="74%" stopColor="#FFFFFF" stopOpacity="0.03" />
-                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.14" />
+                <Stop offset="50%" stopColor="#000000" stopOpacity="0" />
+                <Stop offset="74%" stopColor="#FFFFFF" stopOpacity="0.04" />
+                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.18" />
               </LinearGradient>
             </Defs>
 
             <Circle cx={cx} cy={cy} r={outerR} fill="url(#vinylBase)" />
             <Circle cx={cx} cy={cy} r={outerR} fill="url(#vinylSheen)" />
 
-            {/* Concentric vinyl micro-grooves */}
             {grooveRadii.map((r, i) => (
               <Circle
                 key={i}
@@ -152,20 +202,19 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                 cy={cy}
                 r={r}
                 fill="none"
-                stroke="#FFFFFF"
-                strokeOpacity={i % 2 === 0 ? 0.08 : 0.045}
+                stroke={palette.grooveColor}
+                strokeOpacity={i % 2 === 0 ? palette.grooveOpHigh : palette.grooveOpLow}
                 strokeWidth={1}
               />
             ))}
 
-            {/* Outer bevel rim */}
             <Circle
               cx={cx}
               cy={cy}
               r={outerR - 0.5}
               fill="none"
-              stroke="rgba(255,255,255,0.18)"
-              strokeWidth={1.2}
+              stroke={palette.rimStroke}
+              strokeWidth={1.3}
             />
           </Svg>
 
@@ -177,7 +226,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                 width: coverSize + 6,
                 height: coverSize + 6,
                 borderRadius: (coverSize + 6) / 2,
-                borderColor: `${accentColor}66`,
+                borderColor: palette.coverRingBorder,
               },
             ]}
           >
@@ -188,6 +237,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                   width: coverSize,
                   height: coverSize,
                   borderRadius: coverSize / 2,
+                  backgroundColor: theme.surfaceSoft,
                 },
               ]}
             >
@@ -196,13 +246,11 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                   source={{ uri: coverUrl }}
                   style={styles.coverImage}
                   contentFit="cover"
+                  transition={220}
                 />
               ) : (
-                <View style={styles.coverPlaceholder}>
-                  <Ionicons name="musical-notes" size={44} color={AKColors.cyan} />
-                </View>
+                <Ionicons name="musical-notes" size={44} color={theme.primary} />
               )}
-              {/* Center Spindle Hole */}
               <View style={styles.spindleOuter}>
                 <View style={styles.spindleInner} />
               </View>
@@ -211,7 +259,7 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
         </Animated.View>
       </View>
 
-      {/* Right-side Pivoting Metallic Tonearm (唱臂 & 唱头) */}
+      {/* Physical Pivoting Tonearm */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -219,53 +267,47 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
           {
             width: armWidth,
             height: armHeight,
-            right: Math.max(0, (stageWidth - discSize - 68) / 2),
-            top: 4,
+            right: Math.max(0, (stageWidth - discSize - 46) / 2 - 12),
+            top: 2,
           },
           armAnimatedStyle,
         ]}
       >
-        <Svg width={armWidth} height={armHeight}>
+        <Svg width={armWidth} height={armHeight} viewBox={`0 0 ${armWidth} ${armHeight}`}>
           <Defs>
             <LinearGradient id="armMetal" x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0%" stopColor="#94A3B8" />
-              <Stop offset="45%" stopColor="#F1F5F9" />
-              <Stop offset="100%" stopColor="#64748B" />
-            </LinearGradient>
-            <LinearGradient id="headShell" x1="0%" y1="0%" x2="100%" y2="100%">
-              <Stop offset="0%" stopColor="#E2E8F0" />
-              <Stop offset="100%" stopColor="#94A3B8" />
+              <Stop offset="0%" stopColor={palette.armStops[0]} />
+              <Stop offset="45%" stopColor={palette.armStops[1]} />
+              <Stop offset="75%" stopColor={palette.armStops[2]} />
+              <Stop offset="100%" stopColor={palette.armStops[3]} />
             </LinearGradient>
           </Defs>
 
-          {/* Counterweight top stem */}
+          {/* Counterweight */}
           <Rect
             x={pivotX - 4}
-            y={3}
+            y={4}
             width={8}
             height={14}
             rx={3}
             fill="url(#armMetal)"
           />
 
-          {/* Main metallic arm shaft curving slightly inward toward headshell */}
+          {/* Arm tube with realistic headshell bend */}
           <Path
-            d={`M ${pivotX} ${pivotY + 12} L ${pivotX} ${armHeight - 66} Q ${pivotX} ${
-              armHeight - 48
-            } ${pivotX - 11} ${armHeight - 36}`}
+            d={`M ${pivotX} ${pivotY + 8} L ${pivotX} ${armHeight * 0.64} Q ${pivotX} ${armHeight * 0.77} ${pivotX - 18} ${armHeight * 0.87}`}
+            fill="none"
             stroke="url(#armMetal)"
             strokeWidth={5.5}
             strokeLinecap="round"
-            fill="none"
           />
-          {/* Subtle inner specular line on shaft */}
-          <Line
-            x1={pivotX - 1}
-            y1={pivotY + 14}
-            x2={pivotX - 1}
-            y2={armHeight - 66}
-            stroke="rgba(255,255,255,0.55)"
+          <Path
+            d={`M ${pivotX - 1} ${pivotY + 12} L ${pivotX - 1} ${armHeight * 0.63} Q ${pivotX - 1} ${armHeight * 0.75} ${pivotX - 17} ${armHeight * 0.85}`}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeOpacity={0.5}
             strokeWidth={1.2}
+            strokeLinecap="round"
           />
 
           {/* Pivot Gimbal Base */}
@@ -273,31 +315,33 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
             cx={pivotX}
             cy={pivotY}
             r={16}
-            fill="#1E242D"
-            stroke="#94A3B8"
-            strokeWidth={2}
+            fill={palette.pivotOuter}
+            stroke="rgba(128,128,128,0.22)"
+            strokeWidth={1.5}
           />
-          <Circle cx={pivotX} cy={pivotY} r={10} fill="#E2E8F0" />
-          <Circle cx={pivotX} cy={pivotY} r={4} fill="#334155" />
+          <Circle cx={pivotX} cy={pivotY} r={10} fill="url(#armMetal)" />
+          <Circle cx={pivotX} cy={pivotY} r={4.5} fill={palette.pivotInner} />
 
-          {/* Stylus Headshell (唱头) */}
+          {/* Cartridge / Headshell */}
           <Rect
-            x={pivotX - 24}
-            y={armHeight - 40}
-            width={16}
-            height={30}
-            rx={4}
-            transform={`rotate(24 ${pivotX - 16} ${armHeight - 25})`}
-            fill="url(#headShell)"
-            stroke="#475569"
-            strokeWidth={1}
+            x={pivotX - 30}
+            y={armHeight * 0.82}
+            width={17}
+            height={28}
+            rx={5}
+            fill={palette.headshellBg}
+            stroke={palette.headshellAccent}
+            strokeWidth={1.3}
+            transform={`rotate(24 ${pivotX - 21} ${armHeight * 0.88})`}
           />
-          {/* Headshell LED accent */}
-          <Circle
-            cx={pivotX - 18}
-            cy={armHeight - 16}
-            r={2.5}
-            fill={isPlaying ? AKColors.yellow : '#64748B'}
+          <Line
+            x1={pivotX - 24}
+            y1={armHeight * 0.85}
+            x2={pivotX - 27}
+            y2={armHeight * 0.91}
+            stroke={palette.stylusColor}
+            strokeWidth={2.2}
+            strokeLinecap="round"
           />
         </Svg>
       </Animated.View>
@@ -307,22 +351,20 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
 const styles = StyleSheet.create({
   stage: {
-    alignItems: 'center',
+    alignSelf: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   platterHalo: {
     position: 'absolute',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.55,
-    shadowRadius: 18,
-    elevation: 12,
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.24,
+    shadowRadius: 24,
+    elevation: 10,
   },
   discWrap: {
     alignItems: 'center',
@@ -333,43 +375,35 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0B0D10',
   },
   coverCircle: {
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#151920',
   },
   coverImage: {
     width: '100%',
     height: '100%',
   },
-  coverPlaceholder: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   spindleOuter: {
     position: 'absolute',
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: 'rgba(13,15,18,0.85)',
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.35)',
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(16, 18, 24, 0.82)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   spindleInner: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#090B0E',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#EAECEF',
   },
   armContainer: {
     position: 'absolute',
-    zIndex: 20,
+    zIndex: 10,
   },
 });

@@ -1,40 +1,36 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createNavigationContainerRef,
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { State, usePlaybackState, useProgress } from 'react-native-track-player';
 import { useAppStore } from '@/store/useAppStore';
-import { AKColors, AKFonts } from '@/theme/tokens';
+import { useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { SearchScreen } from '@/screens/SearchScreen';
 import { LibraryScreen } from '@/screens/LibraryScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
 import { PlaylistDetailScreen } from '@/screens/PlaylistDetailScreen';
 import { ImportWizardScreen } from '@/screens/ImportWizardScreen';
-import { MiniPlayerBar } from '@/components/MiniPlayerBar';
+import {
+  PersistentBottomBar,
+  RootTabKey,
+} from '@/components/PersistentBottomBar';
 import { FullPlayerModal } from '@/components/FullPlayerModal';
-import { FloatingMascotDock } from '@/mascot/FloatingMascotDock';
+import { PlayerQueueDrawer } from '@/components/PlayerQueueDrawer';
+import { ThemePickerModal } from '@/components/ThemePickerModal';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 
-const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
-
-const PRTSTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: AKColors.bgDeep,
-    card: AKColors.bgPanel,
-    text: AKColors.textPrimary,
-    border: AKColors.border,
-    primary: AKColors.cyan,
-  },
-};
+const navigationRef = createNavigationContainerRef<any>();
 
 function PlaybackProgressBridge() {
   const progress = useProgress(500);
@@ -53,69 +49,17 @@ function PlaybackProgressBridge() {
   return null;
 }
 
-function MainTabs({ onTabChange }: { onTabChange: (name: string) => void }) {
-  return (
-    <View style={{ flex: 1 }}>
-      <Tab.Navigator
-        screenListeners={{
-          state: (e) => {
-            const state = e.data.state;
-            const active = state?.routes[state.index]?.name;
-            if (active) onTabChange(active);
-          },
-        }}
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          tabBarStyle: {
-            backgroundColor: AKColors.bgPanel,
-            borderTopColor: AKColors.borderStrong,
-            borderTopWidth: 1,
-            height: 60,
-            paddingBottom: 6,
-          },
-          tabBarActiveTintColor: AKColors.yellow,
-          tabBarInactiveTintColor: AKColors.textMuted,
-          tabBarLabelStyle: {
-            fontFamily: AKFonts.mono,
-            fontSize: 10,
-            fontWeight: '700',
-          },
-          tabBarIcon: ({ color, size }) => {
-            const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
-              Home: 'radio',
-              Search: 'search',
-              Library: 'albums',
-              Settings: 'options',
-            };
-            return (
-              <Ionicons
-                name={icons[route.name] ?? 'musical-notes'}
-                size={size - 2}
-                color={color}
-              />
-            );
-          },
-        })}
-      >
-        <Tab.Screen name="Home" component={HomeScreen} options={{ title: '首页' }} />
-        <Tab.Screen name="Search" component={SearchScreen} options={{ title: '搜索' }} />
-        <Tab.Screen name="Library" component={LibraryScreen} options={{ title: '歌单' }} />
-        <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: '设置' }} />
-      </Tab.Navigator>
-      <MiniPlayerBar />
-    </View>
-  );
-}
-
 export default function App() {
+  const theme = useTheme();
   const ready = useAppStore((s) => s.ready);
   const bootstrap = useAppStore((s) => s.bootstrap);
-  const settings = useAppStore((s) => s.settings);
-  const mascot = useAppStore((s) => s.mascot);
   const updateSettings = useAppStore((s) => s.updateSettings);
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
+  const queueDrawerVisible = useAppStore((s) => s.queueDrawerVisible);
+  const setQueueDrawerVisible = useAppStore((s) => s.setQueueDrawerVisible);
+  const themePickerVisible = useAppStore((s) => s.themePickerVisible);
+  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
 
-  const [activeTab, setActiveTab] = useState('Home');
+  const [activeRoute, setActiveRoute] = useState<string>('Home');
 
   useEffect(() => {
     void bootstrap();
@@ -134,13 +78,52 @@ export default function App() {
     };
   }, [updateSettings]);
 
+  const navTheme = useMemo(() => {
+    const base = theme.isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: theme.bgBase,
+        card: theme.surface,
+        text: theme.textPrimary,
+        border: theme.border,
+        primary: theme.primary,
+      },
+    };
+  }, [theme]);
+
+  const handleSelectTab = (tab: RootTabKey) => {
+    if (!navigationRef.isReady()) return;
+    if (activeRoute === tab) return;
+    navigationRef.reset({
+      index: 0,
+      routes: [{ name: tab }],
+    });
+    setActiveRoute(tab);
+  };
+
   if (!ready) {
     return (
       <SafeAreaProvider>
-        <SafeAreaView style={styles.splash} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar style="light" />
-          <ActivityIndicator color={AKColors.cyan} size="large" />
-          <Text style={styles.splashText}>正在初始化音频终端...</Text>
+        <SafeAreaView
+          style={[styles.splash, { backgroundColor: theme.bgBase }]}
+          edges={['top', 'bottom', 'left', 'right']}
+        >
+          <ThemedBackdrop theme={theme} />
+          <StatusBar style={theme.statusBarStyle} />
+          <ActivityIndicator color={theme.primary} size="large" />
+          <Text
+            style={[
+              styles.splashTitle,
+              { color: theme.textPrimary, fontFamily: theme.fontHeading },
+            ]}
+          >
+            Lumina 音乐
+          </Text>
+          <Text style={[styles.splashText, { color: theme.textSecondary }]}>
+            正在准备曲库与音源引擎...
+          </Text>
         </SafeAreaView>
       </SafeAreaProvider>
     );
@@ -149,44 +132,101 @@ export default function App() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar style="light" />
+        <SafeAreaView
+          style={[styles.safe, { backgroundColor: theme.bgBase }]}
+          edges={['top', 'bottom', 'left', 'right']}
+        >
+          <StatusBar style={theme.statusBarStyle} />
           <PlaybackProgressBridge />
-          <NavigationContainer theme={PRTSTheme}>
-            <Stack.Navigator
-              screenOptions={{
-                headerStyle: { backgroundColor: AKColors.bgPanel },
-                headerTintColor: AKColors.textPrimary,
-                headerTitleStyle: { fontFamily: AKFonts.mono, fontSize: 14 },
+
+          <View style={styles.contentArea}>
+            <NavigationContainer
+              ref={navigationRef}
+              theme={navTheme}
+              onReady={() => {
+                const name = navigationRef.getCurrentRoute()?.name;
+                if (name) setActiveRoute(name);
+              }}
+              onStateChange={() => {
+                const name = navigationRef.getCurrentRoute()?.name;
+                if (name) setActiveRoute(name);
               }}
             >
-              <Stack.Screen name="MainTabs" options={{ headerShown: false }}>
-                {() => <MainTabs onTabChange={setActiveTab} />}
-              </Stack.Screen>
-              <Stack.Screen
-                name="PlaylistDetail"
-                component={PlaylistDetailScreen}
-                options={{ title: '歌单详情' }}
-              />
-              <Stack.Screen
-                name="ImportWizard"
-                component={ImportWizardScreen}
-                options={{ title: '歌单导入' }}
-              />
-            </Stack.Navigator>
-          </NavigationContainer>
+              <Stack.Navigator
+                initialRouteName="Home"
+                screenOptions={{
+                  headerStyle: { backgroundColor: theme.surface },
+                  headerTintColor: theme.textPrimary,
+                  headerShadowVisible: false,
+                  headerTitleStyle: {
+                    fontFamily: theme.fontHeading,
+                    fontSize: 16,
+                    fontWeight: '700',
+                  },
+                  animation: 'fade_from_bottom',
+                }}
+              >
+                <Stack.Screen
+                  name="Home"
+                  component={HomeScreen}
+                  options={{ headerShown: false }}
+                />
+                <Stack.Screen
+                  name="Mine"
+                  component={LibraryScreen}
+                  options={{ headerShown: false }}
+                />
+                <Stack.Screen
+                  name="Search"
+                  component={SearchScreen}
+                  options={{ headerShown: false }}
+                />
+                <Stack.Screen
+                  name="PlaylistDetail"
+                  component={PlaylistDetailScreen}
+                  options={{ title: '歌单详情' }}
+                />
+                <Stack.Screen
+                  name="ImportWizard"
+                  component={ImportWizardScreen}
+                  options={{ title: '导入歌单' }}
+                />
+                <Stack.Screen
+                  name="Settings"
+                  component={SettingsScreen}
+                  options={{ title: '设置与风格' }}
+                />
+              </Stack.Navigator>
+            </NavigationContainer>
+          </View>
 
-          {/* Edge-docked floating mascot on non-Home tabs */}
-          <FloatingMascotDock
-            visible={settings.mascotVisible && activeTab !== 'Home'}
-            sprite={mascot.sprite}
-            dialogue={mascot.dialogue}
-            dockSide={settings.mascotDockSide}
-            onChangeDockSide={(side) => updateSettings({ mascotDockSide: side })}
-            onTap={() => triggerMascot('touch_poke')}
+          {/* Always-present bottom dock across all screens (Image 5 red box) */}
+          <PersistentBottomBar
+            activeRoute={activeRoute}
+            onSelectTab={handleSelectTab}
           />
 
+          {/* Fullscreen Vinyl Player Modal */}
           <FullPlayerModal />
+
+          {/* Global Queue Drawer opened from MiniPlayerBar */}
+          <Modal
+            visible={queueDrawerVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setQueueDrawerVisible(false)}
+          >
+            <PlayerQueueDrawer
+              visible={queueDrawerVisible}
+              onClose={() => setQueueDrawerVisible(false)}
+            />
+          </Modal>
+
+          {/* Theme Style Switcher Modal */}
+          <ThemePickerModal
+            visible={themePickerVisible}
+            onClose={() => setThemePickerVisible(false)}
+          />
         </SafeAreaView>
       </SafeAreaProvider>
     </GestureHandlerRootView>
@@ -196,19 +236,23 @@ export default function App() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
+  },
+  contentArea: {
+    flex: 1,
   },
   splash: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 14,
+    gap: 12,
+  },
+  splashTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    marginTop: 4,
   },
   splashText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.cyanBright,
-    letterSpacing: 1.5,
+    fontSize: 13,
   },
 });

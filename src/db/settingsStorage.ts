@@ -1,10 +1,11 @@
 import { AppSettings } from '@/types';
 
 const DEFAULT_SETTINGS: AppSettings = {
+  themeId: 'lavender',
   repeatMode: 'queue',
   lastFmApiKey: '',
   cacheLimitMb: 512,
-  mascotVisible: true,
+  mascotVisible: false,
   mascotMotionEnabled: true,
   mascotDockSide: 'right',
   mscdSiteUrl: 'https://mscdownload.pages.dev/',

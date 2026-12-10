@@ -12,12 +12,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { AKColors, AKFonts, formatDurationMs } from '@/theme/tokens';
-import { MascotView } from '@/mascot/MascotView';
+import { formatDurationMs } from '@/theme/tokens';
+import { useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
+import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
 
@@ -32,20 +33,19 @@ function formatSourceDisplay(pluginId: string): string {
 
 export const FullPlayerModal: React.FC = () => {
   const { width: screenWidth } = useWindowDimensions();
+  const theme = useTheme();
 
   const visible = useAppStore((s) => s.playerModalVisible);
   const setVisible = useAppStore((s) => s.setPlayerModalVisible);
+  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
   const currentTrack = useAppStore((s) => s.currentTrack);
   const isPlaying = useAppStore((s) => s.isPlaying);
   const positionMs = useAppStore((s) => s.positionMs);
   const durationMs = useAppStore((s) => s.durationMs);
   const lyrics = useAppStore((s) => s.lyrics);
-  const accentColor = useAppStore((s) => s.accentColor);
   const repeatMode = useAppStore((s) => s.settings.repeatMode);
   const desktopLyricsEnabled = useAppStore((s) => s.settings.desktopLyricsEnabled);
   const desktopLyricsLocked = useAppStore((s) => s.settings.desktopLyricsLocked);
-  const mascot = useAppStore((s) => s.mascot);
-  const motionEnabled = useAppStore((s) => s.settings.mascotMotionEnabled);
 
   const togglePlayPause = useAppStore((s) => s.togglePlayPause);
   const playNext = useAppStore((s) => s.playNext);
@@ -56,9 +56,8 @@ export const FullPlayerModal: React.FC = () => {
   const toggleDesktopLyricsLock = useAppStore((s) => s.toggleDesktopLyricsLock);
   const toggleFavoriteCurrent = useAppStore((s) => s.toggleFavoriteCurrent);
   const downloadCurrentTrack = useAppStore((s) => s.downloadCurrentTrack);
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
 
-  // 0 = 封面（黑胶唱片）, 1 = 歌词, 2 = 陪听看板娘
+  // 0 = 黑胶唱片封面, 1 = 同步歌词
   const [pageIndex, setPageIndex] = useState(0);
   const [queueVisible, setQueueVisible] = useState(false);
   const [seekBarWidth, setSeekBarWidth] = useState(320);
@@ -85,7 +84,6 @@ export const FullPlayerModal: React.FC = () => {
     };
   }, []);
 
-  // Auto-scroll lyrics to keep active line centered when on the lyrics page
   useEffect(() => {
     if (pageIndex === 1 && activeLyricIndex >= 0 && lyrics.length > 0) {
       try {
@@ -105,17 +103,11 @@ export const FullPlayerModal: React.FC = () => {
   const progress =
     durationMs > 0 ? Math.min(1, Math.max(0, positionMs / durationMs)) : 0;
 
-  const companionSprite = isPlaying
-    ? mascot.sprite === 'hum' || mascot.sprite === 'redhot'
-      ? mascot.sprite
-      : 'listening'
-    : 'idle';
-
   const handlePagerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     if (screenWidth <= 0) return;
     const next = Math.round(x / screenWidth);
-    if (next >= 0 && next <= 2 && next !== pageIndex) {
+    if (next >= 0 && next <= 1 && next !== pageIndex) {
       setPageIndex(next);
     }
   };
@@ -139,6 +131,8 @@ export const FullPlayerModal: React.FC = () => {
         ? 'sync'
         : 'repeat';
 
+  const desktopLyricsSupported = DesktopLyricsBridge.isSupported();
+
   return (
     <Modal
       visible={visible}
@@ -152,41 +146,61 @@ export const FullPlayerModal: React.FC = () => {
         }
       }}
     >
-      <SafeAreaView style={styles.root} edges={['top', 'bottom', 'left', 'right']}>
-        {/* Dark Ambient Cover-Tinted Gradient Background */}
-        <LinearGradient
-          colors={[`${accentColor}42`, '#12151B', '#0A0C10']}
-          locations={[0, 0.48, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+      <SafeAreaView
+        style={[styles.root, { backgroundColor: theme.bgBase }]}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <ThemedBackdrop theme={theme} variant="player" />
 
-        {/* Minimalist Top Bar: Collapse + 3 Translucent Gray Indicator Dots */}
+        {/* Top Bar: Collapse + 2 Translucent Indicator Dots + Theme Switcher */}
         <View style={styles.header}>
           <Pressable
             onPress={() => setVisible(false)}
-            style={styles.headerBtn}
+            style={[styles.headerBtn, { backgroundColor: theme.playerPillBg }]}
             hitSlop={10}
           >
-            <Ionicons name="chevron-down" size={26} color={AKColors.textPrimary} />
+            <Ionicons
+              name="chevron-down"
+              size={22}
+              color={theme.playerTextPrimary}
+            />
           </Pressable>
 
-          {/* 3 Translucent Gray Dots representing 封面 / 歌词 / 陪听 */}
+          {/* 2 Translucent Indicator Dots: 唱片封面 ↔ 同步歌词 */}
           <View style={styles.dotIndicatorRow}>
-            {[0, 1, 2].map((idx) => {
+            {[0, 1].map((idx) => {
               const active = pageIndex === idx;
               return (
                 <View
                   key={idx}
-                  style={[styles.dot, active && styles.dotActive]}
+                  style={[
+                    styles.dot,
+                    {
+                      width: active ? 18 : 6,
+                      backgroundColor: active
+                        ? theme.playerDotActive
+                        : theme.playerDotInactive,
+                    },
+                  ]}
                 />
               );
             })}
           </View>
 
-          <View style={styles.headerBtn} />
+          <Pressable
+            onPress={() => setThemePickerVisible(true)}
+            style={[styles.headerBtn, { backgroundColor: theme.playerPillBg }]}
+            hitSlop={10}
+          >
+            <Ionicons
+              name="color-palette-outline"
+              size={19}
+              color={theme.playerTextPrimary}
+            />
+          </Pressable>
         </View>
 
-        {/* 3-Page Horizontal Swipeable Stage: 封面 ↔ 歌词 ↔ 陪听 */}
+        {/* 2-Page Horizontal Swipeable Body: Vinyl Cover <-> Synced Lyrics */}
         <ScrollView
           ref={pagerRef}
           horizontal
@@ -197,61 +211,151 @@ export const FullPlayerModal: React.FC = () => {
           scrollEventThrottle={32}
           style={styles.pager}
         >
-          {/* Page 0: Classic Black Vinyl Turntable + Track Metadata */}
+          {/* Page 0: Multi-Theme Vinyl Turntable + Track Metadata */}
           <View style={[styles.page, { width: screenWidth }]}>
-            <View style={styles.turntableWrap}>
+            <View style={styles.vinylCenterWrap}>
               <VinylTurntable
                 coverUrl={currentTrack.coverUrl}
                 isPlaying={isPlaying}
-                accentColor={accentColor}
+                theme={theme}
               />
             </View>
 
             <View style={styles.metaBlock}>
-              <Text style={styles.trackTitle} numberOfLines={1}>
-                {currentTrack.title}
-              </Text>
-              <Text style={styles.trackArtist} numberOfLines={1}>
-                {currentTrack.artist}
-                {currentTrack.album ? ` · ${currentTrack.album}` : ''}
-              </Text>
-              <View style={styles.sourcePill}>
-                <Text style={styles.sourcePillText}>
-                  {formatSourceDisplay(currentTrack.pluginId)}
-                  {currentTrack.cachedPath ? ' · 已缓存' : ''}
-                </Text>
+              <View style={styles.metaTitleRow}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.trackTitle,
+                      {
+                        color: theme.playerTextPrimary,
+                        fontFamily: theme.fontHeading,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {currentTrack.title}
+                  </Text>
+                  <View style={styles.artistTagRow}>
+                    <Text
+                      style={[
+                        styles.trackArtist,
+                        { color: theme.playerTextSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {currentTrack.artist}
+                    </Text>
+                    <View
+                      style={[
+                        styles.sourcePill,
+                        { backgroundColor: theme.playerPillBg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sourcePillText,
+                          { color: theme.playerTextSecondary },
+                        ]}
+                      >
+                        {formatSourceDisplay(currentTrack.pluginId)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => void toggleFavoriteCurrent()}
+                  style={styles.heartBtn}
+                  hitSlop={10}
+                >
+                  <Ionicons
+                    name={currentTrack.isFavorite ? 'heart' : 'heart-outline'}
+                    size={26}
+                    color={
+                      currentTrack.isFavorite
+                        ? theme.coral
+                        : theme.playerTextSecondary
+                    }
+                  />
+                </Pressable>
               </View>
+
+              {/* Single-line lyric preview (tap to swipe to full lyrics) */}
+              <Pressable
+                onPress={() => {
+                  pagerRef.current?.scrollTo({ x: screenWidth, animated: true });
+                  setPageIndex(1);
+                }}
+                style={styles.lyricPreviewWrap}
+              >
+                <Text
+                  style={[
+                    styles.lyricPreviewText,
+                    { color: theme.playerTextMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {activeLyricIndex >= 0 && lyrics[activeLyricIndex]
+                    ? lyrics[activeLyricIndex].text
+                    : lyrics.length > 0
+                      ? lyrics[0].text
+                      : '左滑查看同步歌词'}
+                </Text>
+              </Pressable>
             </View>
           </View>
 
-          {/* Page 1: Synchronized LRC Lyrics */}
+          {/* Page 1: Full Synchronized Lyrics */}
           <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.lyricsHeader}>
-              <Text style={styles.lyricsTitle} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.lyricsTrackTitle,
+                  {
+                    color: theme.playerTextPrimary,
+                    fontFamily: theme.fontHeading,
+                  },
+                ]}
+                numberOfLines={1}
+              >
                 {currentTrack.title}
               </Text>
-              <Text style={styles.lyricsArtist} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.lyricsTrackArtist,
+                  { color: theme.playerTextSecondary },
+                ]}
+                numberOfLines={1}
+              >
                 {currentTrack.artist}
               </Text>
             </View>
 
             {lyrics.length === 0 ? (
               <View style={styles.emptyLyrics}>
-                <Text style={styles.emptyLyricsTitle}>暂无同步歌词</Text>
-                <Text style={styles.emptyLyricsSub}>
-                  当前音源未提供歌词，可切换其他音源或在设置中调整优先级。
+                <Ionicons
+                  name="musical-notes-outline"
+                  size={34}
+                  color={theme.playerTextMuted}
+                />
+                <Text
+                  style={[styles.emptyLyricText, { color: theme.playerTextSecondary }]}
+                >
+                  当前音源暂未提供同步歌词
                 </Text>
               </View>
             ) : (
               <FlatList
                 ref={lyricsListRef}
                 data={lyrics}
-                keyExtractor={(item, idx) => `${item.timeMs}_${idx}`}
+                keyExtractor={(_, idx) => String(idx)}
+                style={styles.lyricsList}
+                contentContainerStyle={styles.lyricsContent}
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={styles.lyricsList}
                 onScrollToIndexFailed={() => {}}
                 renderItem={({ item, index }) => {
-                  const isActive = index === activeLyricIndex;
+                  const active = index === activeLyricIndex;
                   return (
                     <Pressable
                       onPress={() => void seekToMs(item.timeMs)}
@@ -259,8 +363,14 @@ export const FullPlayerModal: React.FC = () => {
                     >
                       <Text
                         style={[
-                          styles.lyricText,
-                          isActive && styles.lyricTextActive,
+                          styles.lyricLine,
+                          {
+                            color: active
+                              ? theme.playerTextPrimary
+                              : theme.playerTextMuted,
+                            fontSize: active ? 18.5 : 15,
+                            fontWeight: active ? '800' : '500',
+                          },
                         ]}
                       >
                         {item.text}
@@ -271,241 +381,277 @@ export const FullPlayerModal: React.FC = () => {
               />
             )}
           </View>
-
-          {/* Page 2: Mascot Companion Stage */}
-          <View style={[styles.page, styles.mascotPage, { width: screenWidth }]}>
-            <MascotView
-              sprite={companionSprite}
-              dialogue={
-                isPlaying
-                  ? `♪ 正在陪你聆听《${currentTrack.title}》`
-                  : '暂停中，点击下方播放键继续陪听。'
-              }
-              height={280}
-              motionEnabled={motionEnabled}
-              isPlaying={isPlaying}
-              onPat={() => triggerMascot('touch_pat')}
-              onPoke={() => triggerMascot('play_hum')}
-            />
-          </View>
         </ScrollView>
 
-        {/* Floating Mode Change Toast */}
-        {toastText ? (
-          <View pointerEvents="none" style={styles.toastWrap}>
-            <View style={styles.toastPill}>
-              <Text style={styles.toastText}>{toastText}</Text>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Controls Footer (inspired by Image 3 bottom bar) */}
-        <View style={styles.controls}>
-          {/* Quick Utility Icons Strip: Favorite / Cache / Desktop Lyrics */}
-          <View style={styles.actionRow}>
-            <Pressable
-              onPress={() => void toggleFavoriteCurrent()}
-              style={styles.smallAction}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={currentTrack.isFavorite ? 'heart' : 'heart-outline'}
-                size={22}
-                color={
-                  currentTrack.isFavorite ? AKColors.danger : AKColors.textSecondary
-                }
-              />
-              <Text style={styles.smallActionLabel}>
-                {currentTrack.isFavorite ? '已收藏' : '收藏'}
-              </Text>
-            </Pressable>
-
+        {/* Bottom Dock: Quick Actions + Progress Bar + 5-Button Transport Controls */}
+        <View style={styles.bottomArea}>
+          <View style={styles.quickActionRow}>
             <Pressable
               onPress={() => void downloadCurrentTrack()}
-              style={styles.smallAction}
+              style={styles.quickActionBtn}
               hitSlop={8}
             >
               <Ionicons
-                name={
+                name={currentTrack.cachedPath ? 'cloud-done' : 'cloud-download-outline'}
+                size={20}
+                color={
                   currentTrack.cachedPath
-                    ? 'cloud-done'
-                    : 'cloud-download-outline'
-                }
-                size={22}
-                color={
-                  currentTrack.cachedPath ? AKColors.success : AKColors.textSecondary
-                }
-              />
-              <Text style={styles.smallActionLabel}>
-                {currentTrack.cachedPath ? '已缓存' : '缓存'}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => void toggleDesktopLyrics()}
-              style={styles.smallAction}
-              hitSlop={8}
-            >
-              <Ionicons
-                name={
-                  desktopLyricsEnabled
-                    ? 'chatbox-ellipses'
-                    : 'chatbox-ellipses-outline'
-                }
-                size={22}
-                color={
-                  desktopLyricsEnabled ? AKColors.cyan : AKColors.textSecondary
+                    ? theme.success
+                    : theme.playerTextSecondary
                 }
               />
               <Text
                 style={[
-                  styles.smallActionLabel,
-                  desktopLyricsEnabled && { color: AKColors.cyan },
+                  styles.quickActionLabel,
+                  { color: theme.playerTextSecondary },
                 ]}
               >
-                {desktopLyricsEnabled ? '桌词已开' : '桌面歌词'}
+                {currentTrack.cachedPath ? '已缓存' : '缓存'}
               </Text>
             </Pressable>
 
-            {desktopLyricsEnabled ? (
+            {desktopLyricsSupported ? (
+              <Pressable
+                onPress={() => void toggleDesktopLyrics()}
+                style={styles.quickActionBtn}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name={desktopLyricsEnabled ? 'chatbox-ellipses' : 'chatbox-outline'}
+                  size={20}
+                  color={
+                    desktopLyricsEnabled
+                      ? theme.playerTextPrimary
+                      : theme.playerTextSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.quickActionLabel,
+                    { color: theme.playerTextSecondary },
+                  ]}
+                >
+                  {desktopLyricsEnabled ? '歌词已开' : '桌面歌词'}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {desktopLyricsSupported && desktopLyricsEnabled ? (
               <Pressable
                 onPress={() => void toggleDesktopLyricsLock()}
-                style={styles.smallAction}
+                style={styles.quickActionBtn}
                 hitSlop={8}
               >
                 <Ionicons
                   name={desktopLyricsLocked ? 'lock-closed' : 'lock-open-outline'}
                   size={20}
-                  color={
-                    desktopLyricsLocked ? AKColors.yellow : AKColors.textSecondary
-                  }
+                  color={theme.playerTextSecondary}
                 />
-                <Text style={styles.smallActionLabel}>
-                  {desktopLyricsLocked ? '解锁桌词' : '锁定桌词'}
+                <Text
+                  style={[
+                    styles.quickActionLabel,
+                    { color: theme.playerTextSecondary },
+                  ]}
+                >
+                  {desktopLyricsLocked ? '已锁定' : '锁定词窗'}
                 </Text>
               </Pressable>
             ) : null}
+
+            <Pressable
+              onPress={() => {
+                const targetPage = pageIndex === 0 ? 1 : 0;
+                pagerRef.current?.scrollTo({
+                  x: targetPage * screenWidth,
+                  animated: true,
+                });
+                setPageIndex(targetPage);
+              }}
+              style={styles.quickActionBtn}
+              hitSlop={8}
+            >
+              <Ionicons
+                name={pageIndex === 0 ? 'document-text-outline' : 'disc-outline'}
+                size={20}
+                color={theme.playerTextSecondary}
+              />
+              <Text
+                style={[
+                  styles.quickActionLabel,
+                  { color: theme.playerTextSecondary },
+                ]}
+              >
+                {pageIndex === 0 ? '看歌词' : '看唱片'}
+              </Text>
+            </Pressable>
           </View>
 
-          {/* Progress Bar with Accurate Tap-to-Seek */}
+          {/* Seekable Progress Bar */}
           <View style={styles.progressSection}>
             <Pressable
-              style={styles.seekBarHit}
-              onLayout={(e) => {
-                const w = e.nativeEvent.layout.width;
-                if (w > 0) setSeekBarWidth(w);
-              }}
+              style={styles.seekHitArea}
+              onLayout={(e) => setSeekBarWidth(e.nativeEvent.layout.width)}
               onPress={(e) => {
                 if (durationMs <= 0 || seekBarWidth <= 0) return;
                 const ratio = Math.min(
                   1,
                   Math.max(0, e.nativeEvent.locationX / seekBarWidth)
                 );
-                void seekToMs(ratio * durationMs);
+                void seekToMs(Math.round(ratio * durationMs));
               }}
             >
-              <View style={styles.seekBarBg}>
+              <View
+                style={[
+                  styles.seekTrack,
+                  { backgroundColor: theme.playerProgressTrack },
+                ]}
+              >
                 <View
                   style={[
-                    styles.seekBarFill,
-                    { width: `${progress * 100}%` },
+                    styles.seekFill,
+                    {
+                      width: `${progress * 100}%`,
+                      backgroundColor: theme.playerProgressFill,
+                    },
                   ]}
                 />
                 <View
                   style={[
                     styles.seekThumb,
-                    { left: `${progress * 100}%` },
+                    {
+                      left: `${progress * 100}%`,
+                      backgroundColor: theme.playerProgressThumb,
+                    },
                   ]}
                 />
               </View>
             </Pressable>
+
             <View style={styles.timeRow}>
-              <Text style={styles.timeText}>{formatDurationMs(positionMs)}</Text>
-              <Text style={styles.timeText}>{formatDurationMs(durationMs)}</Text>
+              <Text
+                style={[
+                  styles.timeText,
+                  { color: theme.playerTextMuted, fontFamily: theme.fontMono },
+                ]}
+              >
+                {formatDurationMs(positionMs)}
+              </Text>
+              <Text
+                style={[
+                  styles.timeText,
+                  { color: theme.playerTextMuted, fontFamily: theme.fontMono },
+                ]}
+              >
+                {formatDurationMs(durationMs)}
+              </Text>
             </View>
           </View>
 
-          {/* 5-Button Bottom Transport Bar (Image 3 Bottom Red Box) */}
+          {/* 5-Button Transport Bar (kept consistent with Image 3 & themed) */}
           <View style={styles.transportRow}>
-            {/* 1. Playback Mode Cycle: 顺序 / 单曲 / 真随机 */}
             <Pressable
               onPress={() => void handleCycleMode()}
-              style={styles.sideControlBtn}
+              style={styles.sideCtrlBtn}
               hitSlop={10}
             >
               <View style={styles.modeIconWrap}>
                 <Ionicons
                   name={modeIconName}
                   size={23}
-                  color={
-                    repeatMode === 'shuffle' || repeatMode === 'track'
-                      ? AKColors.yellow
-                      : AKColors.textSecondary
-                  }
+                  color={theme.playerControlIcon}
                 />
                 {repeatMode === 'track' ? (
-                  <View style={styles.singleBadge}>
-                    <Text style={styles.singleBadgeText}>1</Text>
-                  </View>
+                  <Text
+                    style={[
+                      styles.singleBadge,
+                      {
+                        color: theme.playerTextPrimary,
+                        backgroundColor: theme.playerPillBg,
+                      },
+                    ]}
+                  >
+                    1
+                  </Text>
                 ) : null}
               </View>
             </Pressable>
 
-            {/* 2. Previous */}
             <Pressable
               onPress={() => void playPrevious()}
-              style={styles.transportBtn}
+              style={styles.sideCtrlBtn}
               hitSlop={10}
             >
               <Ionicons
                 name="play-skip-back"
                 size={28}
-                color={AKColors.textPrimary}
+                color={theme.playerControlIcon}
               />
             </Pressable>
 
-            {/* 3. Large Circular Play / Pause */}
             <Pressable
               onPress={() => void togglePlayPause()}
-              style={styles.playMainBtn}
+              style={[
+                styles.playMainBtn,
+                {
+                  backgroundColor: theme.playerPlayBtnBg,
+                  shadowColor: theme.shadowColor,
+                },
+              ]}
             >
               <Ionicons
                 name={isPlaying ? 'pause' : 'play'}
                 size={32}
-                color={AKColors.textInverse}
+                color={theme.playerPlayBtnIcon}
                 style={!isPlaying ? { marginLeft: 3 } : undefined}
               />
             </Pressable>
 
-            {/* 4. Next */}
             <Pressable
               onPress={() => void playNext(true)}
-              style={styles.transportBtn}
+              style={styles.sideCtrlBtn}
               hitSlop={10}
             >
               <Ionicons
                 name="play-skip-forward"
                 size={28}
-                color={AKColors.textPrimary}
+                color={theme.playerControlIcon}
               />
             </Pressable>
 
-            {/* 5. Playlist & Queue Drawer Trigger (Image 4) */}
             <Pressable
               onPress={() => setQueueVisible(true)}
-              style={styles.sideControlBtn}
+              style={styles.sideCtrlBtn}
               hitSlop={10}
             >
               <Ionicons
                 name="list"
                 size={25}
-                color={AKColors.textSecondary}
+                color={theme.playerControlIcon}
               />
             </Pressable>
           </View>
         </View>
 
-        {/* 3-Tab Bottom Playlist & Queue Drawer */}
+        {/* Mode Toast */}
+        {toastText ? (
+          <View pointerEvents="none" style={styles.toastWrap}>
+            <View
+              style={[
+                styles.toastPill,
+                {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.borderStrong,
+                },
+              ]}
+            >
+              <Text style={[styles.toastText, { color: theme.textPrimary }]}>
+                {toastText}
+              </Text>
+            </View>
+          </View>
+        ) : null}
+
+        {/* 3-Tab Queue / Playlists / Recent Drawer */}
         <PlayerQueueDrawer
           visible={queueVisible}
           onClose={() => setQueueVisible(false)}
@@ -519,222 +665,182 @@ export const FullPlayerModal: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#0A0C10',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingTop: 6,
-    paddingBottom: 6,
+    paddingBottom: 8,
   },
   headerBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotIndicatorRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 7,
   },
   dot: {
-    width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(203, 213, 225, 0.28)',
-  },
-  dotActive: {
-    width: 18,
-    backgroundColor: 'rgba(226, 232, 240, 0.72)',
   },
   pager: {
     flex: 1,
   },
   page: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
   },
-  turntableWrap: {
+  vinylCenterWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   metaBlock: {
+    paddingTop: 6,
+    paddingBottom: 8,
+  },
+  metaTitleRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: 14,
-    paddingHorizontal: 8,
+    gap: 12,
   },
   trackTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 21,
+    fontSize: 22,
     fontWeight: '800',
-    textAlign: 'center',
+    letterSpacing: 0.2,
+  },
+  artistTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 5,
   },
   trackArtist: {
-    color: AKColors.textSecondary,
-    fontSize: 13,
-    marginTop: 6,
-    textAlign: 'center',
+    fontSize: 13.5,
+    flexShrink: 1,
   },
   sourcePill: {
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
   },
   sourcePillText: {
     fontSize: 10,
-    color: AKColors.textMuted,
+    fontWeight: '600',
+  },
+  heartBtn: {
+    padding: 6,
+  },
+  lyricPreviewWrap: {
+    marginTop: 10,
+    paddingVertical: 4,
+  },
+  lyricPreviewText: {
+    fontSize: 13,
   },
   lyricsHeader: {
     alignItems: 'center',
     paddingTop: 6,
-    paddingBottom: 10,
+    paddingBottom: 14,
   },
-  lyricsTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
+  lyricsTrackTitle: {
+    fontSize: 18,
+    fontWeight: '800',
   },
-  lyricsArtist: {
-    color: AKColors.textMuted,
-    fontSize: 12,
+  lyricsTrackArtist: {
+    fontSize: 12.5,
     marginTop: 3,
   },
   lyricsList: {
-    paddingVertical: 80,
+    flex: 1,
+  },
+  lyricsContent: {
+    paddingVertical: 90,
   },
   lyricRow: {
-    paddingVertical: 10,
+    paddingVertical: 11,
     alignItems: 'center',
   },
-  lyricText: {
-    color: 'rgba(203, 213, 225, 0.5)',
-    fontSize: 15,
+  lyricLine: {
     textAlign: 'center',
-    lineHeight: 24,
-  },
-  lyricTextActive: {
-    color: AKColors.yellow,
-    fontWeight: '800',
-    fontSize: 18,
+    lineHeight: 26,
   },
   emptyLyrics: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
+    gap: 10,
   },
-  emptyLyricsTitle: {
-    color: AKColors.textSecondary,
-    fontSize: 15,
-    fontWeight: '700',
+  emptyLyricText: {
+    fontSize: 14,
   },
-  emptyLyricsSub: {
-    color: AKColors.textMuted,
-    fontSize: 12,
-    marginTop: 8,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  mascotPage: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toastWrap: {
-    position: 'absolute',
-    bottom: 196,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-    zIndex: 40,
-  },
-  toastPill: {
-    backgroundColor: 'rgba(23, 26, 31, 0.92)',
-    borderWidth: 1,
-    borderColor: 'rgba(250, 204, 21, 0.45)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  toastText: {
-    color: AKColors.yellow,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  controls: {
+  bottomArea: {
     paddingHorizontal: 22,
     paddingBottom: 18,
-    gap: 12,
   },
-  actionRow: {
+  quickActionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
+    paddingVertical: 6,
   },
-  smallAction: {
+  quickActionBtn: {
     alignItems: 'center',
-    gap: 3,
-    minWidth: 56,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
-  smallActionLabel: {
-    fontSize: 10,
-    color: AKColors.textMuted,
+  quickActionLabel: {
+    fontSize: 11,
   },
   progressSection: {
-    gap: 6,
+    marginTop: 4,
   },
-  seekBarHit: {
+  seekHitArea: {
     paddingVertical: 10,
     justifyContent: 'center',
   },
-  seekBarBg: {
-    height: 3,
+  seekTrack: {
+    height: 3.5,
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.18)',
     position: 'relative',
-    justifyContent: 'center',
   },
-  seekBarFill: {
-    height: 3,
+  seekFill: {
+    height: 3.5,
     borderRadius: 2,
-    backgroundColor: AKColors.yellow,
   },
   seekThumb: {
     position: 'absolute',
-    width: 11,
-    height: 11,
+    top: -4.5,
+    width: 12,
+    height: 12,
     borderRadius: 6,
-    marginLeft: -5.5,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 3,
-    elevation: 4,
+    marginLeft: -6,
   },
   timeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginTop: 2,
   },
   timeText: {
-    fontFamily: AKFonts.mono,
     fontSize: 11,
-    color: AKColors.textMuted,
   },
   transportRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: 12,
     paddingHorizontal: 6,
-    paddingTop: 2,
   },
-  sideControlBtn: {
+  sideCtrlBtn: {
     width: 44,
     height: 44,
     alignItems: 'center',
@@ -747,37 +853,39 @@ const styles = StyleSheet.create({
   },
   singleBadge: {
     position: 'absolute',
-    right: -6,
-    top: -4,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: AKColors.yellow,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  singleBadgeText: {
-    color: AKColors.textInverse,
     fontSize: 9,
     fontWeight: '900',
-  },
-  transportBtn: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: 2.5,
+    borderRadius: 4,
+    overflow: 'hidden',
   },
   playMainBtn: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#EAB308',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#EAB308',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
     elevation: 8,
+  },
+  toastWrap: {
+    position: 'absolute',
+    bottom: 132,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 30,
+  },
+  toastPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  toastText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

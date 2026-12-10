@@ -11,7 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LocalTrack, Playlist } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
-import { AKColors } from '@/theme/tokens';
+import { useTheme } from '@/theme/themes';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
 
@@ -26,6 +26,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   onClose,
   onModeToast,
 }) => {
+  const theme = useTheme();
   const queue = useAppStore((s) => s.queue);
   const queueIndex = useAppStore((s) => s.queueIndex);
   const currentTrack = useAppStore((s) => s.currentTrack);
@@ -42,7 +43,6 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   const [recentTracks, setRecentTracks] = useState<LocalTrack[]>([]);
   const [loadingRecent, setLoadingRecent] = useState(false);
 
-  // Drill-down inside "我的歌单"
   const [openedPlaylist, setOpenedPlaylist] = useState<{
     id: string;
     name: string;
@@ -111,12 +111,24 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
     <View style={styles.overlay}>
       <Pressable style={styles.backdrop} onPress={onClose} />
 
-      <View style={styles.sheet}>
-        {/* Drag handle */}
-        <View style={styles.handleBar} />
+      <View
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: theme.surfaceElevated,
+            borderTopColor: theme.borderStrong,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.handleBar,
+            { backgroundColor: theme.borderStrong },
+          ]}
+        />
 
-        {/* 3-Tab Header (inspired by Image 4) */}
-        <View style={styles.tabHeader}>
+        {/* 3-Tab Header */}
+        <View style={[styles.tabHeader, { borderBottomColor: theme.border }]}>
           {(
             [
               { key: 'queue' as DrawerTab, label: '正在播放', count: queue.length },
@@ -139,29 +151,52 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 style={styles.tabBtn}
               >
                 <View style={styles.tabLabelRow}>
-                  <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  <Text
+                    style={[
+                      styles.tabText,
+                      {
+                        color: active ? theme.textPrimary : theme.textSecondary,
+                        fontWeight: active ? '800' : '600',
+                      },
+                    ]}
+                  >
                     {tab.label}
                   </Text>
-                  <Text style={[styles.tabCount, active && styles.tabCountActive]}>
+                  <Text
+                    style={[
+                      styles.tabCount,
+                      { color: active ? theme.primary : theme.textMuted },
+                    ]}
+                  >
                     {tab.count}
                   </Text>
                 </View>
-                <View style={[styles.tabUnderline, active && styles.tabUnderlineActive]} />
+                <View
+                  style={[
+                    styles.tabUnderline,
+                    { backgroundColor: active ? theme.primary : 'transparent' },
+                  ]}
+                />
               </Pressable>
             );
           })}
         </View>
 
-        {/* Tab 1: Current Playback Queue */}
+        {/* Tab 1: Queue */}
         {activeTab === 'queue' ? (
           <View style={styles.tabBody}>
             <View style={styles.subBar}>
-              <Pressable onPress={() => void handleCycleMode()} style={styles.modeSwitchBtn}>
-                <Ionicons name={modeMeta.icon} size={16} color={AKColors.textSecondary} />
-                <Text style={styles.modeSwitchText}>{modeMeta.label}</Text>
+              <Pressable
+                onPress={() => void handleCycleMode()}
+                style={[styles.modeSwitchBtn, { backgroundColor: theme.surfaceSoft }]}
+              >
+                <Ionicons name={modeMeta.icon} size={15} color={theme.primary} />
+                <Text style={[styles.modeSwitchText, { color: theme.textPrimary }]}>
+                  {modeMeta.label}
+                </Text>
               </Pressable>
               <Pressable onPress={onClose} hitSlop={8}>
-                <Ionicons name="close" size={20} color={AKColors.textMuted} />
+                <Ionicons name="close" size={20} color={theme.textMuted} />
               </Pressable>
             </View>
 
@@ -171,38 +206,48 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <View style={styles.emptyBox}>
-                  <Text style={styles.emptyText}>当前播放队列为空</Text>
+                  <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+                    当前播放队列为空
+                  </Text>
                 </View>
               }
               renderItem={({ item, index }) => {
-                const isActive =
-                  index === queueIndex || currentTrack?.id === item.id;
+                const isActive = index === queueIndex || currentTrack?.id === item.id;
+                const isFav =
+                  item.isFavorite || favorites.some((f) => f.id === item.id);
                 return (
-                  <View style={styles.trackRow}>
+                  <View
+                    style={[
+                      styles.trackRow,
+                      isActive && { backgroundColor: theme.primarySoft },
+                    ]}
+                  >
                     <Pressable
                       style={styles.trackMain}
-                      onPress={() => void playTrack(item)}
+                      onPress={() => {
+                        void playTrack(item, queue);
+                      }}
                     >
                       {isActive ? (
                         <Ionicons
                           name="stats-chart"
                           size={14}
-                          color={AKColors.yellow}
+                          color={theme.primary}
                           style={{ marginRight: 8 }}
                         />
                       ) : null}
                       <Text
                         style={[
                           styles.trackTitle,
-                          isActive && styles.trackTitleActive,
+                          { color: isActive ? theme.primary : theme.textPrimary },
                         ]}
                         numberOfLines={1}
                       >
                         {item.title}
                         <Text
                           style={[
-                            styles.trackArtistInline,
-                            isActive && styles.trackArtistActive,
+                            styles.trackArtist,
+                            { color: isActive ? theme.primary : theme.textSecondary },
                           ]}
                         >
                           {' '}
@@ -211,32 +256,25 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       </Text>
                     </Pressable>
 
-                    <View style={styles.rowActions}>
-                      <Pressable
-                        onPress={() => void toggleFavoriteTrack(item)}
-                        hitSlop={8}
-                        style={styles.actionIconBtn}
-                      >
-                        <Ionicons
-                          name={item.isFavorite ? 'heart' : 'heart-outline'}
-                          size={18}
-                          color={
-                            item.isFavorite ? AKColors.danger : AKColors.textMuted
-                          }
-                        />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => removeFromQueue(index)}
-                        hitSlop={8}
-                        style={styles.actionIconBtn}
-                      >
-                        <Ionicons
-                          name="close"
-                          size={18}
-                          color={AKColors.textMuted}
-                        />
-                      </Pressable>
-                    </View>
+                    <Pressable
+                      onPress={() => void toggleFavoriteTrack(item)}
+                      style={styles.rowIconBtn}
+                      hitSlop={6}
+                    >
+                      <Ionicons
+                        name={isFav ? 'heart' : 'heart-outline'}
+                        size={17}
+                        color={isFav ? theme.coral : theme.textMuted}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => removeFromQueue(index)}
+                      style={styles.rowIconBtn}
+                      hitSlop={6}
+                    >
+                      <Ionicons name="close" size={17} color={theme.textMuted} />
+                    </Pressable>
                   </View>
                 );
               }}
@@ -244,7 +282,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           </View>
         ) : null}
 
-        {/* Tab 2: My Playlists (with inline song browser) */}
+        {/* Tab 2: My Playlists */}
         {activeTab === 'playlists' ? (
           <View style={styles.tabBody}>
             {openedPlaylist ? (
@@ -252,30 +290,34 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 <View style={styles.subBar}>
                   <Pressable
                     onPress={() => setOpenedPlaylist(null)}
-                    style={styles.modeSwitchBtn}
+                    style={styles.backBtn}
+                    hitSlop={8}
                   >
-                    <Ionicons
-                      name="chevron-back"
-                      size={18}
-                      color={AKColors.textPrimary}
-                    />
-                    <Text style={styles.playlistDrillTitle} numberOfLines={1}>
-                      {openedPlaylist.name}（{openedPlaylist.tracks.length}首）
+                    <Ionicons name="chevron-back" size={18} color={theme.textPrimary} />
+                    <Text
+                      style={[styles.openedTitle, { color: theme.textPrimary }]}
+                      numberOfLines={1}
+                    >
+                      {openedPlaylist.name}（{openedPlaylist.tracks.length}）
                     </Text>
                   </Pressable>
                   {openedPlaylist.tracks.length > 0 ? (
                     <Pressable
                       onPress={() => {
-                        void playTrack(
-                          openedPlaylist.tracks[0],
-                          openedPlaylist.tracks
-                        );
+                        void playTrack(openedPlaylist.tracks[0], openedPlaylist.tracks);
                         onClose();
                       }}
-                      style={styles.playAllChip}
+                      style={[
+                        styles.playAllChip,
+                        { backgroundColor: theme.primary },
+                      ]}
                     >
-                      <Ionicons name="play" size={12} color={AKColors.textInverse} />
-                      <Text style={styles.playAllChipText}>播放全部</Text>
+                      <Ionicons name="play" size={12} color={theme.textOnPrimary} />
+                      <Text
+                        style={[styles.playAllText, { color: theme.textOnPrimary }]}
+                      >
+                        播放全部
+                      </Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -286,13 +328,20 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                   showsVerticalScrollIndicator={false}
                   ListEmptyComponent={
                     <View style={styles.emptyBox}>
-                      <Text style={styles.emptyText}>该歌单暂无可播曲目</Text>
+                      <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+                        该歌单暂无可播放曲目
+                      </Text>
                     </View>
                   }
                   renderItem={({ item }) => {
                     const isActive = currentTrack?.id === item.id;
                     return (
-                      <View style={styles.trackRow}>
+                      <View
+                        style={[
+                          styles.trackRow,
+                          isActive && { backgroundColor: theme.primarySoft },
+                        ]}
+                      >
                         <Pressable
                           style={styles.trackMain}
                           onPress={() => {
@@ -304,41 +353,28 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                             <Ionicons
                               name="stats-chart"
                               size={14}
-                              color={AKColors.yellow}
+                              color={theme.primary}
                               style={{ marginRight: 8 }}
                             />
                           ) : null}
                           <Text
                             style={[
                               styles.trackTitle,
-                              isActive && styles.trackTitleActive,
+                              { color: isActive ? theme.primary : theme.textPrimary },
                             ]}
                             numberOfLines={1}
                           >
                             {item.title}
                             <Text
                               style={[
-                                styles.trackArtistInline,
-                                isActive && styles.trackArtistActive,
+                                styles.trackArtist,
+                                { color: theme.textSecondary },
                               ]}
                             >
                               {' '}
                               - {item.artist}
                             </Text>
                           </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => void toggleFavoriteTrack(item)}
-                          hitSlop={8}
-                          style={styles.actionIconBtn}
-                        >
-                          <Ionicons
-                            name={item.isFavorite ? 'heart' : 'heart-outline'}
-                            size={18}
-                            color={
-                              item.isFavorite ? AKColors.danger : AKColors.textMuted
-                            }
-                          />
                         </Pressable>
                       </View>
                     );
@@ -347,7 +383,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               </>
             ) : loadingPlaylist ? (
               <View style={styles.emptyBox}>
-                <ActivityIndicator color={AKColors.cyan} />
+                <ActivityIndicator color={theme.primary} />
               </View>
             ) : (
               <FlatList
@@ -356,76 +392,109 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 showsVerticalScrollIndicator={false}
                 ListHeaderComponent={
                   favorites.length > 0 ? (
-                    <View style={styles.playlistRow}>
-                      <Pressable
-                        style={styles.playlistMain}
-                        onPress={() =>
-                          setOpenedPlaylist({
-                            id: '__favorites__',
-                            name: '我喜欢的音乐',
-                            tracks: favorites,
-                          })
-                        }
+                    <Pressable
+                      style={[
+                        styles.playlistCard,
+                        {
+                          backgroundColor: theme.surfaceSoft,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                      onPress={() =>
+                        setOpenedPlaylist({
+                          id: '__favorites__',
+                          name: '我喜欢的音乐',
+                          tracks: favorites,
+                        })
+                      }
+                    >
+                      <View
+                        style={[
+                          styles.plIconBox,
+                          { backgroundColor: theme.coralSoft },
+                        ]}
                       >
-                        <View style={[styles.playlistIconBox, { borderColor: AKColors.danger }]}>
-                          <Ionicons name="heart" size={18} color={AKColors.danger} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.playlistName}>我喜欢的音乐</Text>
-                          <Text style={styles.playlistMeta}>{favorites.length} 首红心曲目</Text>
-                        </View>
-                      </Pressable>
+                        <Ionicons name="heart" size={18} color={theme.coral} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.plName, { color: theme.textPrimary }]}>
+                          我喜欢的音乐
+                        </Text>
+                        <Text style={[styles.plMeta, { color: theme.textSecondary }]}>
+                          {favorites.length} 首收藏曲目
+                        </Text>
+                      </View>
                       <Pressable
                         onPress={() => {
                           void playTrack(favorites[0], favorites);
                           onClose();
                         }}
-                        style={styles.playlistPlayBtn}
+                        style={[
+                          styles.plPlayCircle,
+                          { backgroundColor: theme.primarySoft },
+                        ]}
                         hitSlop={8}
                       >
-                        <Ionicons name="play-circle" size={26} color={AKColors.yellow} />
+                        <Ionicons name="play" size={14} color={theme.primary} />
                       </Pressable>
-                    </View>
+                    </Pressable>
                   ) : null
                 }
                 ListEmptyComponent={
                   favorites.length === 0 ? (
                     <View style={styles.emptyBox}>
-                      <Text style={styles.emptyText}>暂无歌单，可在「歌单」页创建或导入</Text>
+                      <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+                        暂无歌单，可在「我的」页面创建或导入歌单
+                      </Text>
                     </View>
                   ) : null
                 }
                 renderItem={({ item }) => (
-                  <View style={styles.playlistRow}>
-                    <Pressable
-                      style={styles.playlistMain}
-                      onPress={() => void openPlaylistTracks(item)}
+                  <Pressable
+                    style={[
+                      styles.playlistCard,
+                      {
+                        backgroundColor: theme.surfaceSoft,
+                        borderColor: theme.border,
+                      },
+                    ]}
+                    onPress={() => void openPlaylistTracks(item)}
+                  >
+                    <View
+                      style={[
+                        styles.plIconBox,
+                        { backgroundColor: theme.primarySoft },
+                      ]}
                     >
-                      <View style={styles.playlistIconBox}>
-                        <Ionicons name="albums-outline" size={18} color={AKColors.cyan} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.playlistName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                        <Text style={styles.playlistMeta}>
-                          {item.trackCount ?? 0} 首 ·{' '}
-                          {item.originPlatform === 'qq'
-                            ? 'QQ 音乐'
-                            : item.originPlatform === 'kugou'
-                              ? '酷狗音乐'
-                              : '本地歌单'}
-                        </Text>
-                      </View>
-                    </Pressable>
+                      <Ionicons name="musical-notes" size={18} color={theme.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[styles.plName, { color: theme.textPrimary }]}
+                        numberOfLines={1}
+                      >
+                        {item.name}
+                      </Text>
+                      <Text style={[styles.plMeta, { color: theme.textSecondary }]}>
+                        {item.trackCount ?? 0} 首 ·{' '}
+                        {item.originPlatform === 'qq'
+                          ? 'QQ音乐导入'
+                          : item.originPlatform === 'kugou'
+                            ? '酷狗导入'
+                            : '本地歌单'}
+                      </Text>
+                    </View>
                     <Pressable
                       onPress={() => void playWholePlaylist(item)}
-                      style={styles.playlistPlayBtn}
+                      style={[
+                        styles.plPlayCircle,
+                        { backgroundColor: theme.primarySoft },
+                      ]}
                       hitSlop={8}
                     >
-                      <Ionicons name="play-circle" size={26} color={AKColors.cyan} />
+                      <Ionicons name="play" size={14} color={theme.primary} />
                     </Pressable>
-                  </View>
+                  </Pressable>
                 )}
               />
             )}
@@ -437,7 +506,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           <View style={styles.tabBody}>
             {loadingRecent ? (
               <View style={styles.emptyBox}>
-                <ActivityIndicator color={AKColors.cyan} />
+                <ActivityIndicator color={theme.primary} />
               </View>
             ) : (
               <FlatList
@@ -446,13 +515,22 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 showsVerticalScrollIndicator={false}
                 ListEmptyComponent={
                   <View style={styles.emptyBox}>
-                    <Text style={styles.emptyText}>暂无最近播放记录</Text>
+                    <Text style={[styles.emptyText, { color: theme.textMuted }]}>
+                      还没有播放记录
+                    </Text>
                   </View>
                 }
                 renderItem={({ item }) => {
                   const isActive = currentTrack?.id === item.id;
+                  const isFav =
+                    item.isFavorite || favorites.some((f) => f.id === item.id);
                   return (
-                    <View style={styles.trackRow}>
+                    <View
+                      style={[
+                        styles.trackRow,
+                        isActive && { backgroundColor: theme.primarySoft },
+                      ]}
+                    >
                       <Pressable
                         style={styles.trackMain}
                         onPress={() => {
@@ -464,22 +542,22 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                           <Ionicons
                             name="stats-chart"
                             size={14}
-                            color={AKColors.yellow}
+                            color={theme.primary}
                             style={{ marginRight: 8 }}
                           />
                         ) : null}
                         <Text
                           style={[
                             styles.trackTitle,
-                            isActive && styles.trackTitleActive,
+                            { color: isActive ? theme.primary : theme.textPrimary },
                           ]}
                           numberOfLines={1}
                         >
                           {item.title}
                           <Text
                             style={[
-                              styles.trackArtistInline,
-                              isActive && styles.trackArtistActive,
+                              styles.trackArtist,
+                              { color: theme.textSecondary },
                             ]}
                           >
                             {' '}
@@ -489,15 +567,13 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       </Pressable>
                       <Pressable
                         onPress={() => void toggleFavoriteTrack(item)}
-                        hitSlop={8}
-                        style={styles.actionIconBtn}
+                        style={styles.rowIconBtn}
+                        hitSlop={6}
                       >
                         <Ionicons
-                          name={item.isFavorite ? 'heart' : 'heart-outline'}
-                          size={18}
-                          color={
-                            item.isFavorite ? AKColors.danger : AKColors.textMuted
-                          }
+                          name={isFav ? 'heart' : 'heart-outline'}
+                          size={17}
+                          color={isFav ? theme.coral : theme.textMuted}
                         />
                       </Pressable>
                     </View>
@@ -515,42 +591,38 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
+    zIndex: 40,
     justifyContent: 'flex-end',
-    zIndex: 50,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.58)',
+    backgroundColor: 'rgba(12, 10, 22, 0.5)',
   },
   sheet: {
     height: '64%',
-    backgroundColor: '#171A1F',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderTopWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
     paddingHorizontal: 18,
     paddingTop: 10,
-    paddingBottom: 18,
+    paddingBottom: 16,
   },
   handleBar: {
     alignSelf: 'center',
-    width: 38,
+    width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.2)',
     marginBottom: 12,
   },
   tabHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 22,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-    paddingBottom: 10,
+    gap: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 8,
   },
   tabBtn: {
-    alignItems: 'flex-start',
+    paddingVertical: 4,
   },
   tabLabelRow: {
     flexDirection: 'row',
@@ -559,77 +631,45 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 15,
-    fontWeight: '600',
-    color: AKColors.textMuted,
-  },
-  tabTextActive: {
-    color: AKColors.textPrimary,
-    fontWeight: '800',
   },
   tabCount: {
     fontSize: 11,
-    color: AKColors.textMuted,
-  },
-  tabCountActive: {
-    color: AKColors.textSecondary,
+    fontWeight: '700',
   },
   tabUnderline: {
-    marginTop: 6,
-    height: 2.5,
-    width: '100%',
+    height: 3,
     borderRadius: 2,
-    backgroundColor: 'transparent',
-  },
-  tabUnderlineActive: {
-    backgroundColor: AKColors.yellow,
+    marginTop: 6,
   },
   tabBody: {
     flex: 1,
-    paddingTop: 10,
+    marginTop: 10,
   },
   subBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 10,
+    marginBottom: 8,
   },
   modeSwitchBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    flex: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
   },
   modeSwitchText: {
-    color: AKColors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  playlistDrillTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '700',
-    flex: 1,
-  },
-  playAllChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: AKColors.yellow,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
-  },
-  playAllChipText: {
-    color: AKColors.textInverse,
-    fontSize: 11,
-    fontWeight: '800',
   },
   trackRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    marginBottom: 2,
   },
   trackMain: {
     flex: 1,
@@ -638,73 +678,78 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   trackTitle: {
-    color: AKColors.textPrimary,
     fontSize: 14,
     fontWeight: '600',
     flexShrink: 1,
   },
-  trackTitleActive: {
-    color: AKColors.yellow,
-    fontWeight: '800',
-  },
-  trackArtistInline: {
-    color: AKColors.textMuted,
+  trackArtist: {
     fontSize: 12,
     fontWeight: '400',
   },
-  trackArtistActive: {
-    color: AKColors.cyan,
+  rowIconBtn: {
+    padding: 6,
   },
-  rowActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  actionIconBtn: {
-    padding: 4,
-  },
-  playlistRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
-  },
-  playlistMain: {
+  backBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 4,
   },
-  playlistIconBox: {
+  openedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  playAllChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  playAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  playlistCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  plIconBox: {
     width: 40,
     height: 40,
-    borderRadius: 8,
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.borderStrong,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  playlistName: {
-    color: AKColors.textPrimary,
+  plName: {
     fontSize: 14,
     fontWeight: '700',
   },
-  playlistMeta: {
-    color: AKColors.textMuted,
+  plMeta: {
     fontSize: 11,
     marginTop: 2,
   },
-  playlistPlayBtn: {
-    padding: 4,
+  plPlayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyBox: {
-    paddingTop: 48,
+    paddingVertical: 48,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyText: {
-    color: AKColors.textMuted,
     fontSize: 13,
   },
 });

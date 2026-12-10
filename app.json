@@ -1,25 +1,40 @@
 {
   "expo": {
-    "name": "PRTS Audio Terminal",
-    "slug": "prts-audio-terminal",
-    "version": "1.0.0",
+    "name": "LuminaMusic",
+    "slug": "lumina-music",
+    "version": "1.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#0D0F12",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#F7F3FB",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1A1C1F"
+    },
     "newArchEnabled": false,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.prts.audioterminal",
+      "bundleIdentifier": "com.lumina.musicplayer",
+      "buildNumber": "2",
       "infoPlist": {
+        "CFBundleDisplayName": "Lumina 音乐",
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        },
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.prts.audioterminal",
       "adaptiveIcon": {
-        "backgroundColor": "#0D0F12"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1A1C1F"
       },
       "permissions": [
         "android.permission.FOREGROUND_SERVICE",
@@ -28,7 +43,8 @@
       ]
     },
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/withIosLxSandbox"
     ]
   }
 }

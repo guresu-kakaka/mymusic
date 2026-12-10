@@ -1,0 +1,329 @@
+import { Platform } from 'react-native';
+import { ThemeId } from '@/types';
+import { useAppStore } from '@/store/useAppStore';
+
+export interface AppTheme {
+  id: ThemeId;
+  name: string;
+  subtitle: string;
+  isDark: boolean;
+  statusBarStyle: 'light' | 'dark';
+  decorKind: 'clay' | 'hex';
+  vinylStyle: 'lavender' | 'ivoryGold' | 'obsidianGold';
+
+  // Core surface palette
+  bgBase: string;
+  bgGradient: [string, string, string];
+  surface: string;
+  surfaceElevated: string;
+  surfaceSoft: string;
+  surfaceGlass: string;
+
+  // Brand & accents
+  primary: string;
+  primaryLight: string;
+  primarySoft: string;
+  primaryGradient: [string, string, string];
+  secondary: string;
+  secondarySoft: string;
+  coral: string;
+  coralSoft: string;
+  success: string;
+  successSoft: string;
+  danger: string;
+  dangerSoft: string;
+
+  // Typography colors
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  textOnPrimary: string;
+
+  // Lines & elevation
+  border: string;
+  borderStrong: string;
+  shadowColor: string;
+  radiusCard: number;
+  radiusButton: number;
+  radiusPill: number;
+
+  // Bottom persistent bar
+  dockBg: string;
+  dockBorder: string;
+  dockActive: string;
+  dockInactive: string;
+
+  // Fullscreen Player palette
+  playerBgGradient: [string, string, string];
+  playerTextPrimary: string;
+  playerTextSecondary: string;
+  playerTextMuted: string;
+  playerProgressTrack: string;
+  playerProgressFill: string;
+  playerProgressThumb: string;
+  playerPlayBtnBg: string;
+  playerPlayBtnIcon: string;
+  playerDotActive: string;
+  playerDotInactive: string;
+  playerPillBg: string;
+  playerControlIcon: string;
+
+  // Font families
+  fontHeading: string | undefined;
+  fontBody: string | undefined;
+  fontMono: string | undefined;
+
+  // Swatch preview for theme picker
+  previewSwatches: [string, string, string, string];
+}
+
+const SANS = Platform.select({ ios: 'System', android: 'sans-serif', default: 'System' });
+const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'serif' });
+const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
+
+export const THEMES: Record<ThemeId, AppTheme> = {
+  lavender: {
+    id: 'lavender',
+    name: '柔雾薰衣草',
+    subtitle: '轻盈 3D 粘土 · 奶油柔紫玻璃感',
+    isDark: false,
+    statusBarStyle: 'dark',
+    decorKind: 'clay',
+    vinylStyle: 'lavender',
+
+    bgBase: '#F7F3FB',
+    bgGradient: ['#F5EEFF', '#FAF7F5', '#F1E9FF'],
+    surface: '#FFFFFF',
+    surfaceElevated: '#FFFFFF',
+    surfaceSoft: '#EFEAF8',
+    surfaceGlass: 'rgba(255, 255, 255, 0.88)',
+
+    primary: '#7D5CF6',
+    primaryLight: '#B79DFF',
+    primarySoft: 'rgba(125, 92, 246, 0.12)',
+    primaryGradient: ['#7A58F5', '#A586FF', '#CDB9FF'],
+    secondary: '#5DD3B6',
+    secondarySoft: 'rgba(93, 211, 182, 0.18)',
+    coral: '#FF7E79',
+    coralSoft: 'rgba(255, 126, 121, 0.15)',
+    success: '#42C7A2',
+    successSoft: 'rgba(66, 199, 162, 0.16)',
+    danger: '#F06464',
+    dangerSoft: 'rgba(240, 100, 100, 0.14)',
+
+    textPrimary: '#1F1A30',
+    textSecondary: '#6F6887',
+    textMuted: '#A199B8',
+    textOnPrimary: '#FFFFFF',
+
+    border: 'rgba(125, 92, 246, 0.10)',
+    borderStrong: 'rgba(125, 92, 246, 0.22)',
+    shadowColor: '#7B61D6',
+    radiusCard: 24,
+    radiusButton: 18,
+    radiusPill: 999,
+
+    dockBg: 'rgba(255, 255, 255, 0.96)',
+    dockBorder: 'rgba(125, 92, 246, 0.12)',
+    dockActive: '#7D5CF6',
+    dockInactive: '#9B94B2',
+
+    playerBgGradient: ['#B8A0FF', '#9279F4', '#7256E6'],
+    playerTextPrimary: '#FFFFFF',
+    playerTextSecondary: 'rgba(255, 255, 255, 0.84)',
+    playerTextMuted: 'rgba(255, 255, 255, 0.56)',
+    playerProgressTrack: 'rgba(255, 255, 255, 0.28)',
+    playerProgressFill: '#FFFFFF',
+    playerProgressThumb: '#FFFFFF',
+    playerPlayBtnBg: '#FFFFFF',
+    playerPlayBtnIcon: '#7657EA',
+    playerDotActive: 'rgba(255, 255, 255, 0.94)',
+    playerDotInactive: 'rgba(255, 255, 255, 0.36)',
+    playerPillBg: 'rgba(255, 255, 255, 0.18)',
+    playerControlIcon: '#FFFFFF',
+
+    fontHeading: SANS,
+    fontBody: SANS,
+    fontMono: MONO,
+
+    previewSwatches: ['#F7F3FB', '#FFFFFF', '#7D5CF6', '#5DD3B6'],
+  },
+
+  ivoryGold: {
+    id: 'ivoryGold',
+    name: '象牙鎏金',
+    subtitle: '象牙暖白 · 鎏金绯红精密几何',
+    isDark: false,
+    statusBarStyle: 'dark',
+    decorKind: 'hex',
+    vinylStyle: 'ivoryGold',
+
+    bgBase: '#FCFBF7',
+    bgGradient: ['#FFFFFF', '#FCFBF7', '#F5EFE3'],
+    surface: '#FFFFFF',
+    surfaceElevated: '#FFFDF9',
+    surfaceSoft: '#F5EFE3',
+    surfaceGlass: 'rgba(252, 251, 247, 0.94)',
+
+    primary: '#C29640',
+    primaryLight: '#E3C376',
+    primarySoft: 'rgba(194, 150, 64, 0.13)',
+    primaryGradient: ['#D7AF5A', '#B88930', '#E5C67B'],
+    secondary: '#BA3A32',
+    secondarySoft: 'rgba(186, 58, 50, 0.12)',
+    coral: '#C63D34',
+    coralSoft: 'rgba(198, 61, 52, 0.12)',
+    success: '#4B9B6F',
+    successSoft: 'rgba(75, 155, 111, 0.14)',
+    danger: '#BA3A32',
+    dangerSoft: 'rgba(186, 58, 50, 0.13)',
+
+    textPrimary: '#1E1A16',
+    textSecondary: '#706557',
+    textMuted: '#A89B89',
+    textOnPrimary: '#FFFFFF',
+
+    border: 'rgba(194, 150, 64, 0.22)',
+    borderStrong: 'rgba(194, 150, 64, 0.42)',
+    shadowColor: '#9C7F44',
+    radiusCard: 16,
+    radiusButton: 14,
+    radiusPill: 999,
+
+    dockBg: 'rgba(255, 253, 249, 0.97)',
+    dockBorder: 'rgba(194, 150, 64, 0.24)',
+    dockActive: '#B83A32',
+    dockInactive: '#9E9280',
+
+    playerBgGradient: ['#FFFFFF', '#FCF9F2', '#F3EBD9'],
+    playerTextPrimary: '#1E1A16',
+    playerTextSecondary: '#726657',
+    playerTextMuted: '#A69A87',
+    playerProgressTrack: 'rgba(194, 150, 64, 0.22)',
+    playerProgressFill: '#C23B32',
+    playerProgressThumb: '#C29640',
+    playerPlayBtnBg: '#C89E4A',
+    playerPlayBtnIcon: '#FFFFFF',
+    playerDotActive: 'rgba(194, 150, 64, 0.92)',
+    playerDotInactive: 'rgba(155, 139, 114, 0.34)',
+    playerPillBg: 'rgba(194, 150, 64, 0.11)',
+    playerControlIcon: '#6E5A36',
+
+    fontHeading: SERIF,
+    fontBody: SANS,
+    fontMono: MONO,
+
+    previewSwatches: ['#FCFBF7', '#FFFFFF', '#C29640', '#BA3A32'],
+  },
+
+  obsidianGold: {
+    id: 'obsidianGold',
+    name: '暗夜鎏金',
+    subtitle: '极夜黑底 · 鎏金绯红沉浸典藏',
+    isDark: true,
+    statusBarStyle: 'light',
+    decorKind: 'hex',
+    vinylStyle: 'obsidianGold',
+
+    bgBase: '#0A0A0C',
+    bgGradient: ['#13110E', '#0A0A0C', '#060608'],
+    surface: '#151412',
+    surfaceElevated: '#1D1B17',
+    surfaceSoft: '#1E1C18',
+    surfaceGlass: 'rgba(18, 17, 15, 0.94)',
+
+    primary: '#D7AF5A',
+    primaryLight: '#F0CF82',
+    primarySoft: 'rgba(215, 175, 90, 0.16)',
+    primaryGradient: ['#E5BE6A', '#BA8D36', '#D9B15E'],
+    secondary: '#D6453A',
+    secondarySoft: 'rgba(214, 69, 58, 0.16)',
+    coral: '#E04D42',
+    coralSoft: 'rgba(224, 77, 66, 0.16)',
+    success: '#59C186',
+    successSoft: 'rgba(89, 193, 134, 0.16)',
+    danger: '#E04D42',
+    dangerSoft: 'rgba(224, 77, 66, 0.16)',
+
+    textPrimary: '#F5EFE2',
+    textSecondary: '#A89D88',
+    textMuted: '#6A6254',
+    textOnPrimary: '#14110B',
+
+    border: 'rgba(215, 175, 90, 0.18)',
+    borderStrong: 'rgba(215, 175, 90, 0.36)',
+    shadowColor: '#000000',
+    radiusCard: 16,
+    radiusButton: 14,
+    radiusPill: 999,
+
+    dockBg: 'rgba(18, 17, 15, 0.97)',
+    dockBorder: 'rgba(215, 175, 90, 0.18)',
+    dockActive: '#D7AF5A',
+    dockInactive: '#756C5C',
+
+    playerBgGradient: ['#1A1610', '#0D0C0B', '#070709'],
+    playerTextPrimary: '#F5EFE2',
+    playerTextSecondary: '#ADA18B',
+    playerTextMuted: '#6C6455',
+    playerProgressTrack: 'rgba(215, 175, 90, 0.20)',
+    playerProgressFill: '#D6453A',
+    playerProgressThumb: '#E4BC66',
+    playerPlayBtnBg: '#D7AF5A',
+    playerPlayBtnIcon: '#14110B',
+    playerDotActive: 'rgba(235, 200, 118, 0.92)',
+    playerDotInactive: 'rgba(195, 177, 140, 0.32)',
+    playerPillBg: 'rgba(215, 175, 90, 0.12)',
+    playerControlIcon: '#D7AF5A',
+
+    fontHeading: SERIF,
+    fontBody: SANS,
+    fontMono: MONO,
+
+    previewSwatches: ['#0A0A0C', '#1A1815', '#D7AF5A', '#D6453A'],
+  },
+};
+
+export const THEME_LIST: AppTheme[] = [
+  THEMES.lavender,
+  THEMES.ivoryGold,
+  THEMES.obsidianGold,
+];
+
+export function getTheme(id?: ThemeId): AppTheme {
+  if (id && THEMES[id]) return THEMES[id];
+  return THEMES.lavender;
+}
+
+export function useTheme(): AppTheme {
+  const themeId = useAppStore((s) => s.settings.themeId);
+  return getTheme(themeId);
+}
+
+export function getCardShadow(theme: AppTheme) {
+  if (theme.id === 'lavender') {
+    return {
+      shadowColor: theme.shadowColor,
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.12,
+      shadowRadius: 20,
+      elevation: 4,
+    };
+  }
+  if (theme.id === 'ivoryGold') {
+    return {
+      shadowColor: theme.shadowColor,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.1,
+      shadowRadius: 14,
+      elevation: 3,
+    };
+  }
+  return {
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 4,
+  };
+}

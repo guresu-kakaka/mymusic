@@ -1,275 +1,638 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { AKColors, AKFonts, AKSpacing } from '@/theme/tokens';
+import { getCardShadow, useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
+import { TrackMeta } from '@/types';
 import {
-  ChamferCard,
-  GridBackdrop,
-  HazardBar,
-  SectionHeader,
-  StatusDot,
-  TacticalBadge,
-  TacticalButton,
-} from '@/theme/ArknightsComponents';
-import { MascotView } from '@/mascot/MascotView';
-import { generateDailyRecommendations } from '@/services/recommendation/recommendationEngine';
+  DISCOVERY_CATEGORIES,
+  DiscoveryCard,
+  DiscoveryCategoryId,
+  fetchDiscoveryPage,
+} from '@/services/discovery/discoveryFeed';
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const settings = useAppStore((s) => s.settings);
-  const mascot = useAppStore((s) => s.mascot);
-  const mascotBubbleVisible = useAppStore((s) => s.mascotBubbleVisible);
-  const isPlaying = useAppStore((s) => s.isPlaying);
-  const playlists = useAppStore((s) => s.playlists);
-  const recommendations = useAppStore((s) => s.recommendations);
-  const plugins = useAppStore((s) => s.plugins);
-  const statusBanner = useAppStore((s) => s.statusBanner);
+  const theme = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
 
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
-  const dismissMascotBubble = useAppStore((s) => s.dismissMascotBubble);
   const playTrack = useAppStore((s) => s.playTrack);
-  const setRecommendations = useAppStore((s) => s.setRecommendations);
+  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
+  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
+  const statusBanner = useAppStore((s) => s.statusBanner);
   const clearStatusBanner = useAppStore((s) => s.clearStatusBanner);
 
-  const [loadingRec, setLoadingRec] = useState(false);
+  const [categoryId, setCategoryId] = useState<DiscoveryCategoryId>('recommend');
+  const [cards, setCards] = useState<DiscoveryCard[]>([]);
+  const [poolTracks, setPoolTracks] = useState<TrackMeta[]>([]);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const [loadingInitial, setLoadingInitial] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const runRecommendations = async (forceRefresh = false, playlistId?: string) => {
-    setLoadingRec(true);
-    triggerMascot('recommend_compute');
+  const seenRef = useRef<Set<string>>(new Set());
+  const seedRef = useRef<number>(Math.floor(Math.random() * 8));
+  const loadingGuardRef = useRef<boolean>(false);
+  const activeCatRef = useRef<DiscoveryCategoryId>('recommend');
+
+  const loadCategory = useCallback(
+    async (catId: DiscoveryCategoryId, isRefresh = false) => {
+      activeCatRef.current = catId;
+      loadingGuardRef.current = true;
+      seenRef.current = new Set();
+      if (isRefresh) {
+        seedRef.current = (seedRef.current + 3) % 14;
+        setRefreshing(true);
+      } else {
+        setLoadingInitial(true);
+        setCards([]);
+      }
+      setPage(0);
+      setHasMore(true);
+
+      try {
+        const res = await fetchDiscoveryPage({
+          categoryId: catId,
+          page: 0,
+          seedOffset: seedRef.current,
+          seenTrackKeys: seenRef.current,
+        });
+        if (activeCatRef.current !== catId) return;
+        setCards(res.cards);
+        setPoolTracks(res.tracks);
+        setPage(1);
+        setHasMore(res.hasMore);
+      } finally {
+        if (activeCatRef.current === catId) {
+          setLoadingInitial(false);
+          setRefreshing(false);
+        }
+        loadingGuardRef.current = false;
+      }
+    },
+    []
+  );
+
+  const loadMore = useCallback(async () => {
+    if (loadingGuardRef.current || !hasMore || loadingInitial) return;
+    loadingGuardRef.current = true;
+    setLoadingMore(true);
+    const catId = activeCatRef.current;
+
     try {
-      const items = await generateDailyRecommendations({
-        lastFmApiKey: settings.lastFmApiKey,
-        forceRefresh,
-        playlistId,
-        targetCount: 20,
+      const res = await fetchDiscoveryPage({
+        categoryId: catId,
+        page,
+        seedOffset: seedRef.current,
+        seenTrackKeys: seenRef.current,
       });
-      setRecommendations(items);
-      triggerMascot(
-        'recommend_ready',
-        `PRTS // 已为你匹配 ${items.length} 首可播推荐曲目。`
-      );
-    } catch {
-      triggerMascot('network_timeout');
+      if (activeCatRef.current !== catId) return;
+      if (res.cards.length > 0) {
+        setCards((prev) => [...prev, ...res.cards]);
+        setPoolTracks((prev) => [...prev, ...res.tracks]);
+        setPage((p) => p + 1);
+      }
+      setHasMore(res.hasMore && res.cards.length > 0);
     } finally {
-      setLoadingRec(false);
+      if (activeCatRef.current === catId) {
+        setLoadingMore(false);
+      }
+      loadingGuardRef.current = false;
+    }
+  }, [hasMore, loadingInitial, page]);
+
+  useEffect(() => {
+    void loadCategory(categoryId, false);
+  }, [categoryId, loadCategory]);
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+    const distanceToBottom =
+      contentSize.height - (layoutMeasurement.height + contentOffset.y);
+    if (distanceToBottom < 420) {
+      void loadMore();
     }
   };
 
-  useEffect(() => {
-    if (recommendations.length === 0) {
-      void runRecommendations(false);
+  const handlePlaySingle = (track: TrackMeta, customQueue?: TrackMeta[]) => {
+    const queue = customQueue && customQueue.length > 0 ? customQueue : poolTracks;
+    void playTrack(track, queue.length > 0 ? queue : [track]);
+    setPlayerModalVisible(true);
+  };
+
+  // Split cards into balanced left & right masonry columns
+  const { leftCol, rightCol } = useMemo(() => {
+    const left: DiscoveryCard[] = [];
+    const right: DiscoveryCard[] = [];
+    let leftWeight = 0;
+    let rightWeight = 0;
+    for (const c of cards) {
+      const w =
+        c.kind === 'trio' ? 1.15 : c.kind === 'collection' ? 1.25 : c.aspect === 'tall' ? 1.2 : 1.0;
+      if (leftWeight <= rightWeight) {
+        left.push(c);
+        leftWeight += w;
+      } else {
+        right.push(c);
+        rightWeight += w;
+      }
     }
-  }, []);
+    return { leftCol: left, rightCol: right };
+  }, [cards]);
 
-  const enabledPluginCount = plugins.filter((p) => p.record.enabled).length;
+  const colWidth = Math.max(140, Math.floor((screenWidth - 16 * 2 - 12) / 2));
+  const cardShadow = getCardShadow(theme);
 
-  return (
-    <View style={styles.root}>
-      <GridBackdrop />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Top PRTS Status Bar */}
-        <View style={styles.topBar}>
-          <View>
-            <Text style={styles.brandSub}>罗德岛音频终端 · 纯本地单机</Text>
-            <Text style={styles.brandTitle}>PRTS 音乐终端</Text>
-          </View>
-          <View style={styles.statusCluster}>
-            <StatusDot active={enabledPluginCount > 0} color={AKColors.cyan} />
-            <Text style={styles.statusMono}>
-              音源 {enabledPluginCount} · 歌单 {playlists.length}
+  const renderCard = (card: DiscoveryCard) => {
+    if (card.kind === 'trio') {
+      return (
+        <View
+          key={card.id}
+          style={[
+            styles.cardBase,
+            styles.trioCard,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusCard,
+            },
+            cardShadow,
+          ]}
+        >
+          <View style={styles.trioHeader}>
+            <Text
+              style={[
+                styles.trioTitle,
+                { color: theme.textPrimary, fontFamily: theme.fontHeading },
+              ]}
+              numberOfLines={1}
+            >
+              {card.title}
+            </Text>
+            <Text style={[styles.trioSub, { color: theme.textMuted }]} numberOfLines={1}>
+              {card.subtitle}
             </Text>
           </View>
-        </View>
 
-        <HazardBar height={5} color={AKColors.yellow} style={{ marginBottom: 12 }} />
-
-        {statusBanner ? (
-          <Pressable onPress={clearStatusBanner} style={styles.banner}>
-            <Text style={styles.bannerText}>{statusBanner}</Text>
-            <Ionicons name="close" size={16} color={AKColors.yellow} />
-          </Pressable>
-        ) : null}
-
-        {/* Arknights Lobby Main Stage: Mascot (Left) + Tactical Command Cards (Right) */}
-        <View style={styles.lobbyRow}>
-          {settings.mascotVisible ? (
-            <View style={styles.mascotCol}>
-              <MascotView
-                sprite={mascot.sprite}
-                dialogue={mascot.dialogue}
-                height={230}
-                motionEnabled={settings.mascotMotionEnabled}
-                isPlaying={isPlaying}
-                showBubble={mascotBubbleVisible}
-                onPat={() => triggerMascot('touch_pat')}
-                onPoke={() => triggerMascot('touch_poke')}
-                onDismissBubble={dismissMascotBubble}
-              />
-            </View>
-          ) : null}
-
-          <View style={styles.commandCol}>
-            <ChamferCard
-              accentColor={AKColors.yellow}
-              backgroundColor={AKColors.bgPanel}
-              onPress={() => {
-                const tracks = recommendations
-                  .map((r) => r.track)
-                  .filter((t): t is NonNullable<typeof t> => Boolean(t));
-                if (tracks.length > 0) {
-                  void playTrack(tracks[0], tracks);
-                } else {
-                  void runRecommendations(true);
-                }
-              }}
-            >
-              <Text style={styles.cardCode}>每日信号</Text>
-              <Text style={styles.cardTitle}>每日推荐</Text>
-              <Text style={styles.cardMeta}>
-                {recommendations.length} 首可播曲目 · 一键启播
-              </Text>
-            </ChamferCard>
-
-            <ChamferCard
-              accentColor={AKColors.cyan}
-              backgroundColor={AKColors.bgPanel}
-              onPress={() => {
-                const tracks = recommendations
-                  .map((r) => r.track)
-                  .filter((t): t is NonNullable<typeof t> => Boolean(t));
-                if (tracks.length > 0) {
-                  const shuffled = [...tracks].sort(() => Math.random() - 0.5);
-                  void playTrack(shuffled[0], shuffled);
-                  triggerMascot('play_hum', '相似风格漫游电台已启动。');
-                }
-              }}
-            >
-              <Text style={styles.cardCode}>随心漫游</Text>
-              <Text style={styles.cardTitle}>相似漫游</Text>
-              <Text style={styles.cardMeta}>基于歌单画像流式随机</Text>
-            </ChamferCard>
-
-            <ChamferCard
-              accentColor={AKColors.orange}
-              backgroundColor={AKColors.bgPanel}
-              onPress={() => navigation.navigate('ImportWizard')}
-            >
-              <Text style={styles.cardCode}>歌单迁移</Text>
-              <Text style={styles.cardTitle}>导入 QQ / 酷狗歌单</Text>
-              <Text style={styles.cardMeta}>链接解析 · 文本批量兜底</Text>
-            </ChamferCard>
-          </View>
-        </View>
-
-        {/* Per-Playlist Quick Recommendation Strip */}
-        {playlists.length > 0 ? (
-          <View style={styles.section}>
-            <SectionHeader
-              code="歌单驱动"
-              title="按歌单生成相似推荐"
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.playlistChipRow}
-            >
-              {playlists.map((pl) => (
-                <Pressable
-                  key={pl.id}
-                  style={styles.playlistChip}
-                  onPress={() => void runRecommendations(true, pl.id)}
+          <View style={styles.trioList}>
+            {card.tracks.map((t, idx) => (
+              <Pressable
+                key={`${card.id}_${idx}`}
+                style={({ pressed }) => [
+                  styles.trioRow,
+                  {
+                    backgroundColor: pressed ? theme.primarySoft : 'transparent',
+                    borderRadius: 12,
+                  },
+                ]}
+                onPress={() => handlePlaySingle(t, card.tracks)}
+              >
+                <View
+                  style={[
+                    styles.trioThumbWrap,
+                    { backgroundColor: theme.surfaceSoft },
+                  ]}
                 >
-                  <TacticalBadge
-                    label={
-                      pl.originPlatform === 'qq'
-                        ? 'QQ'
-                        : pl.originPlatform === 'kugou'
-                          ? '酷狗'
-                          : '本地'
-                    }
-                    tone={pl.originPlatform === 'local' ? 'neutral' : 'cyan'}
-                  />
-                  <Text style={styles.playlistChipTitle} numberOfLines={1}>
-                    {pl.name}
+                  {t.coverUrl ? (
+                    <Image
+                      source={{ uri: t.coverUrl }}
+                      style={styles.fillImg}
+                      contentFit="cover"
+                      transition={150}
+                    />
+                  ) : (
+                    <Ionicons name="musical-note" size={16} color={theme.primary} />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.trioSong, { color: theme.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {t.title}
                   </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+                  <Text
+                    style={[styles.trioArtist, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {t.artist}
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
           </View>
-        ) : null}
+        </View>
+      );
+    }
 
-        {/* Recommendation List */}
-        <View style={styles.section}>
-          <SectionHeader
-            code="个性推荐"
-            title="为你推荐"
-            rightElement={
-              <TacticalButton
-                label={loadingRec ? '计算中...' : '换一批'}
-                variant="outline"
-                disabled={loadingRec}
-                onPress={() => void runRecommendations(true)}
-              />
+    if (card.kind === 'collection') {
+      const imgHeight = Math.round(colWidth * 1.08);
+      return (
+        <Pressable
+          key={card.id}
+          style={({ pressed }) => [
+            styles.cardBase,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusCard,
+              opacity: pressed ? 0.92 : 1,
+            },
+            cardShadow,
+          ]}
+          onPress={() => {
+            if (card.tracks[0]) {
+              handlePlaySingle(card.tracks[0], card.tracks);
             }
-          />
+          }}
+        >
+          <View
+            style={[
+              styles.coverWrap,
+              {
+                height: imgHeight,
+                backgroundColor: theme.surfaceSoft,
+              },
+            ]}
+          >
+            {card.coverUrl ? (
+              <Image
+                source={{ uri: card.coverUrl }}
+                style={styles.fillImg}
+                contentFit="cover"
+                transition={180}
+              />
+            ) : (
+              <LinearGradient
+                colors={theme.primaryGradient}
+                style={styles.fillPlaceholder}
+              >
+                <Ionicons name="albums" size={34} color={theme.textOnPrimary} />
+              </LinearGradient>
+            )}
 
-          {loadingRec && recommendations.length === 0 ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator color={AKColors.cyan} />
-              <Text style={styles.loadingText}>
-                PRTS // 正在分析歌单画像并匹配可播免费音源...
+            <View
+              style={[
+                styles.collectionBadge,
+                {
+                  backgroundColor:
+                    theme.id === 'lavender'
+                      ? 'rgba(125, 92, 246, 0.86)'
+                      : 'rgba(20, 18, 14, 0.72)',
+                },
+              ]}
+            >
+              <Text style={styles.collectionBadgeText}>{card.badge}</Text>
+            </View>
+
+            <View style={styles.playOverlayBtn}>
+              <Ionicons name="play" size={14} color="#FFFFFF" style={{ marginLeft: 1.5 }} />
+            </View>
+          </View>
+
+          <View style={styles.cardBody}>
+            <Text
+              style={[
+                styles.cardTitle,
+                { color: theme.textPrimary, fontFamily: theme.fontHeading },
+              ]}
+              numberOfLines={2}
+            >
+              {card.title}
+            </Text>
+            <Text
+              style={[styles.cardSub, { color: theme.textSecondary }]}
+              numberOfLines={2}
+            >
+              {card.subtitle}
+            </Text>
+            <View style={styles.metaRow}>
+              <View style={[styles.metaChip, { backgroundColor: theme.surfaceSoft }]}>
+                <Text
+                  style={[styles.metaChipText, { color: theme.textSecondary }]}
+                  numberOfLines={1}
+                >
+                  {card.playsLabel}
+                </Text>
+              </View>
+              <View style={styles.likePill}>
+                <Ionicons name="sparkles" size={11} color={theme.primary} />
+                <Text style={[styles.likeText, { color: theme.textMuted }]}>
+                  {card.tracks.length}首
+                </Text>
+              </View>
+            </View>
+          </View>
+        </Pressable>
+      );
+    }
+
+    // Single track visual card
+    const imgHeight =
+      card.aspect === 'tall' ? Math.round(colWidth * 1.14) : Math.round(colWidth * 0.96);
+
+    return (
+      <Pressable
+        key={card.id}
+        style={({ pressed }) => [
+          styles.cardBase,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            borderRadius: theme.radiusCard,
+            opacity: pressed ? 0.92 : 1,
+          },
+          cardShadow,
+        ]}
+        onPress={() => handlePlaySingle(card.track)}
+      >
+        <View
+          style={[
+            styles.coverWrap,
+            { height: imgHeight, backgroundColor: theme.surfaceSoft },
+          ]}
+        >
+          {card.track.coverUrl ? (
+            <Image
+              source={{ uri: card.track.coverUrl }}
+              style={styles.fillImg}
+              contentFit="cover"
+              transition={180}
+            />
+          ) : (
+            <LinearGradient
+              colors={theme.primaryGradient}
+              style={styles.fillPlaceholder}
+            >
+              <Ionicons name="musical-notes" size={32} color={theme.textOnPrimary} />
+            </LinearGradient>
+          )}
+
+          <View style={styles.playOverlayBtn}>
+            <Ionicons name="play" size={14} color="#FFFFFF" style={{ marginLeft: 1.5 }} />
+          </View>
+        </View>
+
+        <View style={styles.cardBody}>
+          <Text
+            style={[
+              styles.cardTitle,
+              { color: theme.textPrimary, fontFamily: theme.fontHeading },
+            ]}
+            numberOfLines={2}
+          >
+            {card.track.title}
+          </Text>
+          <Text
+            style={[styles.cardSub, { color: theme.textSecondary }]}
+            numberOfLines={1}
+          >
+            {card.tagline}
+          </Text>
+          <View style={styles.metaRow}>
+            <View
+              style={[
+                styles.metaChip,
+                { backgroundColor: theme.surfaceSoft, flexShrink: 1 },
+              ]}
+            >
+              <Text
+                style={[styles.metaChipText, { color: theme.textSecondary }]}
+                numberOfLines={1}
+              >
+                {card.track.artist}
               </Text>
             </View>
-          ) : (
-            recommendations.map((item, idx) => {
-              const track = item.track;
-              if (!track) return null;
-              return (
-                <Pressable
-                  key={`${item.trackId}_${idx}`}
-                  style={styles.recRow}
-                  onPress={() => {
-                    const all = recommendations
-                      .map((r) => r.track)
-                      .filter((t): t is NonNullable<typeof t> => Boolean(t));
-                    void playTrack(track, all);
-                  }}
-                >
-                  <Text style={styles.recIndex}>
-                    {String(idx + 1).padStart(2, '0')}
-                  </Text>
-                  <View style={styles.recInfo}>
-                    <Text style={styles.recTitle} numberOfLines={1}>
-                      {track.title}
-                    </Text>
-                    <Text style={styles.recArtist} numberOfLines={1}>
-                      {track.artist}
-                    </Text>
-                    <Text style={styles.recReason} numberOfLines={1}>
-                      ▸ {item.reason}
-                    </Text>
-                  </View>
-                  <TacticalBadge
-                    label={track.pluginId.replace('builtin_', '').slice(0, 8).toUpperCase()}
-                    tone="cyan"
-                  />
-                </Pressable>
-              );
-            })
-          )}
+            <View style={styles.likePill}>
+              <Ionicons name="heart-outline" size={12} color={theme.textMuted} />
+              <Text style={[styles.likeText, { color: theme.textMuted }]}>
+                {card.likesLabel}
+              </Text>
+            </View>
+          </View>
         </View>
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
+      <ThemedBackdrop theme={theme} />
+
+      {/* Top Capsule Search Header + Theme Switch & Settings */}
+      <View style={styles.topHeader}>
+        <Pressable
+          style={[
+            styles.searchCapsule,
+            {
+              backgroundColor: theme.surfaceGlass,
+              borderColor: theme.border,
+            },
+            theme.id === 'lavender' ? cardShadow : undefined,
+          ]}
+          onPress={() => navigation.navigate('Search')}
+        >
+          <View
+            style={[styles.searchBadge, { backgroundColor: theme.primarySoft }]}
+          >
+            <Ionicons name="search" size={15} color={theme.primary} />
+          </View>
+          <Text
+            style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
+            numberOfLines={1}
+          >
+            搜索歌曲、歌手或专辑...
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[
+            styles.topIconBtn,
+            {
+              backgroundColor: theme.surfaceGlass,
+              borderColor: theme.border,
+            },
+          ]}
+          onPress={() => setThemePickerVisible(true)}
+          hitSlop={6}
+        >
+          <Ionicons name="color-palette-outline" size={20} color={theme.primary} />
+        </Pressable>
+
+        <Pressable
+          style={[
+            styles.topIconBtn,
+            {
+              backgroundColor: theme.surfaceGlass,
+              borderColor: theme.border,
+            },
+          ]}
+          onPress={() => navigation.navigate('Settings')}
+          hitSlop={6}
+        >
+          <Ionicons name="settings-outline" size={20} color={theme.textPrimary} />
+        </Pressable>
+      </View>
+
+      {/* Horizontal Category Tabs (Image 4 style pills) */}
+      <View style={styles.catBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.catBarContent}
+        >
+          {DISCOVERY_CATEGORIES.map((cat) => {
+            const active = cat.id === categoryId;
+            return (
+              <Pressable
+                key={cat.id}
+                onPress={() => setCategoryId(cat.id)}
+                style={[
+                  styles.catPill,
+                  {
+                    backgroundColor: active ? theme.primary : 'transparent',
+                    borderColor: active ? theme.primary : 'transparent',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.catPillText,
+                    {
+                      color: active ? theme.textOnPrimary : theme.textSecondary,
+                      fontWeight: active ? '800' : '600',
+                    },
+                  ]}
+                >
+                  {cat.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Status Toast Banner */}
+      {statusBanner ? (
+        <Pressable
+          onPress={clearStatusBanner}
+          style={[
+            styles.banner,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.borderStrong,
+            },
+          ]}
+        >
+          <Ionicons name="information-circle" size={16} color={theme.primary} />
+          <Text
+            style={[styles.bannerText, { color: theme.textPrimary }]}
+            numberOfLines={2}
+          >
+            {statusBanner}
+          </Text>
+          <Ionicons name="close" size={16} color={theme.textMuted} />
+        </Pressable>
+      ) : null}
+
+      {/* Infinite 2-Column Masonry Waterfall Feed */}
+      <ScrollView
+        style={styles.feedScroll}
+        contentContainerStyle={styles.feedContent}
+        showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={200}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadCategory(categoryId, true)}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
+      >
+        {loadingInitial ? (
+          <View style={styles.loadingStage}>
+            <ActivityIndicator size="large" color={theme.primary} />
+            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+              正在加载「
+              {DISCOVERY_CATEGORIES.find((c) => c.id === categoryId)?.label}
+              」精选曲目...
+            </Text>
+          </View>
+        ) : cards.length === 0 ? (
+          <View style={styles.loadingStage}>
+            <Ionicons name="cloud-offline-outline" size={38} color={theme.textMuted} />
+            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+              暂时没有拉取到歌曲，下拉重试或切换音源
+            </Text>
+            <Pressable
+              style={[
+                styles.retryBtn,
+                { backgroundColor: theme.primary, borderRadius: theme.radiusPill },
+              ]}
+              onPress={() => void loadCategory(categoryId, true)}
+            >
+              <Text style={[styles.retryBtnText, { color: theme.textOnPrimary }]}>
+                重新加载
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View style={styles.masonryRow}>
+              <View style={styles.masonryCol}>{leftCol.map(renderCard)}</View>
+              <View style={styles.masonryCol}>{rightCol.map(renderCard)}</View>
+            </View>
+
+            {/* Infinite scroll footer */}
+            <View style={styles.footerWrap}>
+              {loadingMore ? (
+                <View style={styles.footerLoadingRow}>
+                  <ActivityIndicator size="small" color={theme.primary} />
+                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
+                    正在发现更多好歌...
+                  </Text>
+                </View>
+              ) : hasMore ? (
+                <Pressable
+                  onPress={() => void loadMore()}
+                  style={[
+                    styles.loadMorePill,
+                    {
+                      backgroundColor: theme.surfaceGlass,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
+                    继续下滑或点此加载更多卡片
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={[styles.footerText, { color: theme.textMuted }]}>
+                  已浏览完本批精选，下拉可换一批新卡片
+                </Text>
+              )}
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -278,162 +641,251 @@ export const HomeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
   },
-  scrollContent: {
-    padding: AKSpacing.lg,
-    paddingBottom: 110,
-  },
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 8,
-  },
-  brandSub: {
-    fontFamily: AKFonts.mono,
-    fontSize: 9,
-    color: AKColors.cyanBright,
-    letterSpacing: 1.4,
-  },
-  brandTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: AKColors.textPrimary,
-    letterSpacing: 1.5,
-  },
-  statusCluster: {
+  topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 8,
+    gap: 10,
   },
-  statusMono: {
-    fontFamily: AKFonts.mono,
-    fontSize: 10,
-    color: AKColors.textSecondary,
+  searchCapsule: {
+    flex: 1,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    gap: 8,
+  },
+  searchBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchPlaceholder: {
+    flex: 1,
+    fontSize: 13.5,
+  },
+  topIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catBarWrap: {
+    height: 44,
+    justifyContent: 'center',
+  },
+  catBarContent: {
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 8,
+  },
+  catPill: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  catPillText: {
+    fontSize: 14,
   },
   banner: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bannerText: {
+    flex: 1,
+    fontSize: 12,
+  },
+  feedScroll: {
+    flex: 1,
+  },
+  feedContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  masonryRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'flex-start',
+  },
+  masonryCol: {
+    flex: 1,
+    gap: 12,
+  },
+  cardBase: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  coverWrap: {
+    width: '100%',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  fillImg: {
+    width: '100%',
+    height: '100%',
+  },
+  fillPlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectionBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  collectionBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  playOverlayBtn: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(18, 16, 28, 0.54)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardBody: {
+    padding: 11,
+    gap: 5,
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    lineHeight: 19,
+  },
+  cardSub: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: AKColors.yellowDim,
-    borderWidth: 1,
-    borderColor: AKColors.yellow,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 12,
+    gap: 6,
+    marginTop: 4,
   },
-  bannerText: {
-    color: AKColors.yellow,
-    fontSize: 12,
-    flex: 1,
+  metaChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    maxWidth: '68%',
   },
-  lobbyRow: {
+  metaChipText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  likePill: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 10,
-    marginBottom: 20,
-  },
-  mascotCol: {
-    flex: 1,
     alignItems: 'center',
+    gap: 3,
   },
-  commandCol: {
-    flex: 1.15,
-    gap: 10,
+  likeText: {
+    fontSize: 10.5,
   },
-  cardCode: {
-    fontFamily: AKFonts.mono,
-    fontSize: 9,
-    color: AKColors.textMuted,
-    letterSpacing: 1,
+  // 3-track mini private card
+  trioCard: {
+    padding: 12,
   },
-  cardTitle: {
-    fontSize: 15,
+  trioHeader: {
+    marginBottom: 10,
+  },
+  trioTitle: {
+    fontSize: 14,
     fontWeight: '800',
-    color: AKColors.textPrimary,
+  },
+  trioSub: {
+    fontSize: 10.5,
     marginTop: 2,
   },
-  cardMeta: {
-    fontSize: 11,
-    color: AKColors.textSecondary,
-    marginTop: 3,
+  trioList: {
+    gap: 8,
   },
-  section: {
-    marginBottom: 20,
+  trioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
   },
-  playlistChipRow: {
-    gap: 10,
-    paddingVertical: 4,
+  trioThumbWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  playlistChip: {
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    width: 148,
-    gap: 6,
-  },
-  playlistChipTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 13,
+  trioSong: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
-  loadingBox: {
-    padding: 28,
+  trioArtist: {
+    fontSize: 10.5,
+    marginTop: 1,
+  },
+  loadingStage: {
+    paddingVertical: 84,
     alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    backgroundColor: AKColors.bgPanel,
+    justifyContent: 'center',
+    gap: 12,
   },
   loadingText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.textSecondary,
-    textAlign: 'center',
+    fontSize: 13,
   },
-  recRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 11,
-    paddingHorizontal: 10,
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    marginBottom: 8,
+  retryBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    marginTop: 4,
   },
-  recIndex: {
-    fontFamily: AKFonts.mono,
+  retryBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: AKColors.cyan,
-    width: 24,
   },
-  recInfo: {
-    flex: 1,
+  footerWrap: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  recTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
+  footerLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
-  recArtist: {
-    color: AKColors.textSecondary,
+  loadMorePill: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  footerText: {
     fontSize: 12,
-    marginTop: 2,
-  },
-  recReason: {
-    fontFamily: AKFonts.mono,
-    color: AKColors.yellow,
-    fontSize: 10,
-    marginTop: 3,
   },
 });

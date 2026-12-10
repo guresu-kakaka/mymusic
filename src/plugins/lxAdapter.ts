@@ -25,7 +25,9 @@ function getNativeLxSandbox(): NativeLxSandbox | undefined {
       Platform?: { OS?: string };
       NativeModules?: { LxSandbox?: NativeLxSandbox };
     };
-    if (RN?.Platform?.OS !== 'android') return undefined;
+    if (RN?.Platform?.OS !== 'android' && RN?.Platform?.OS !== 'ios') {
+      return undefined;
+    }
     return RN.NativeModules?.LxSandbox;
   } catch {
     return undefined;

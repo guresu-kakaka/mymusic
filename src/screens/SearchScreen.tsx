@@ -9,24 +9,26 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { TrackMeta } from '@/types';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
-import { AKColors, AKFonts, AKSpacing, formatDurationMs } from '@/theme/tokens';
-import {
-  GridBackdrop,
-  SectionHeader,
-  TacticalBadge,
-  TacticalButton,
-} from '@/theme/ArknightsComponents';
+import { formatDurationMs } from '@/theme/tokens';
+import { getCardShadow, useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
 export const SearchScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
+  const theme = useTheme();
+  const cardShadow = getCardShadow(theme);
+
   const plugins = useAppStore((s) => s.plugins);
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchHistory = useAppStore((s) => s.addSearchHistory);
   const playTrack = useAppStore((s) => s.playTrack);
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
+  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
 
   const [query, setQuery] = useState('');
   const [selectedPluginId, setSelectedPluginId] = useState<string>('ALL');
@@ -48,7 +50,6 @@ export const SearchScreen: React.FC = () => {
     setStillScanning(true);
     setErrors({});
     addSearchHistory(q);
-    triggerMascot('search_start', `PRTS // 正在检索关键词「${q}」...`);
 
     try {
       const res = await PluginManager.searchAll(q, {
@@ -66,15 +67,6 @@ export const SearchScreen: React.FC = () => {
       if (seq !== searchSeqRef.current) return;
       setResults(res.items);
       setErrors(res.errors);
-      triggerMascot(
-        res.items.length > 0 ? 'search_done' : 'source_error',
-        res.items.length > 0
-          ? `PRTS // 检索完成，捕获 ${res.items.length} 条可用音轨。`
-          : 'PRTS // 未命中匹配结果，可尝试更换关键词或检查音源网络。'
-      );
-    } catch {
-      if (seq !== searchSeqRef.current) return;
-      triggerMascot('network_timeout');
     } finally {
       if (seq === searchSeqRef.current) {
         setLoading(false);
@@ -84,32 +76,68 @@ export const SearchScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.root}>
-      <GridBackdrop />
-      <View style={styles.container}>
-        <SectionHeader code="多源检索" title="音乐搜索" />
+    <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
+      <ThemedBackdrop theme={theme} />
 
-        {/* Sharp Industrial Search Input */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search" size={18} color={AKColors.cyan} />
-          <TextInput
-            style={styles.input}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="输入歌名、歌手或风格关键词..."
-            placeholderTextColor={AKColors.textMuted}
-            returnKeyType="search"
-            onSubmitEditing={() => void runSearch()}
-          />
-          {query.length > 0 ? (
-            <Pressable onPress={() => setQuery('')}>
-              <Ionicons name="close-circle" size={18} color={AKColors.textMuted} />
-            </Pressable>
-          ) : null}
-          <TacticalButton label="检索" onPress={() => void runSearch()} />
+      <View style={styles.container}>
+        {/* Top Search Bar with Back Button */}
+        <View style={styles.topRow}>
+          <Pressable
+            onPress={() => navigation.goBack()}
+            style={[
+              styles.backBtn,
+              {
+                backgroundColor: theme.surfaceGlass,
+                borderColor: theme.border,
+              },
+            ]}
+            hitSlop={8}
+          >
+            <Ionicons name="chevron-back" size={22} color={theme.textPrimary} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.searchBar,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.borderStrong,
+              },
+              theme.id === 'lavender' ? cardShadow : undefined,
+            ]}
+          >
+            <Ionicons name="search" size={18} color={theme.primary} />
+            <TextInput
+              style={[styles.input, { color: theme.textPrimary }]}
+              value={query}
+              onChangeText={setQuery}
+              placeholder="输入歌名、歌手或专辑..."
+              placeholderTextColor={theme.textMuted}
+              returnKeyType="search"
+              autoFocus
+              onSubmitEditing={() => void runSearch()}
+            />
+            {query.length > 0 ? (
+              <Pressable onPress={() => setQuery('')} hitSlop={6}>
+                <Ionicons name="close-circle" size={18} color={theme.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
+
+          <Pressable
+            onPress={() => void runSearch()}
+            style={[
+              styles.searchSubmitBtn,
+              { backgroundColor: theme.primary },
+            ]}
+          >
+            <Text style={[styles.searchSubmitText, { color: theme.textOnPrimary }]}>
+              搜索
+            </Text>
+          </Pressable>
         </View>
 
-        {/* Source Filter Tabs (fixed-height wrapper prevents Android flex clipping) */}
+        {/* Source Filter Tabs (fixed height prevents clipping) */}
         <View style={styles.tabBarWrap}>
           <ScrollView
             horizontal
@@ -123,14 +151,24 @@ export const SearchScreen: React.FC = () => {
               }}
               style={[
                 styles.sourceTab,
-                selectedPluginId === 'ALL' && styles.sourceTabActive,
+                {
+                  backgroundColor:
+                    selectedPluginId === 'ALL' ? theme.primary : theme.surfaceGlass,
+                  borderColor:
+                    selectedPluginId === 'ALL' ? theme.primary : theme.border,
+                },
               ]}
             >
               <Text
                 numberOfLines={1}
                 style={[
                   styles.sourceTabText,
-                  selectedPluginId === 'ALL' && styles.sourceTabTextActive,
+                  {
+                    color:
+                      selectedPluginId === 'ALL'
+                        ? theme.textOnPrimary
+                        : theme.textSecondary,
+                  },
                 ]}
               >
                 全部音源 ({enabledPlugins.length})
@@ -146,13 +184,21 @@ export const SearchScreen: React.FC = () => {
                     setSelectedPluginId(plugin.id);
                     if (query.trim()) void runSearch(query, plugin.id);
                   }}
-                  style={[styles.sourceTab, active && styles.sourceTabActive]}
+                  style={[
+                    styles.sourceTab,
+                    {
+                      backgroundColor: active ? theme.primary : theme.surfaceGlass,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}
                 >
                   <Text
                     numberOfLines={1}
                     style={[
                       styles.sourceTabText,
-                      active && styles.sourceTabTextActive,
+                      {
+                        color: active ? theme.textOnPrimary : theme.textSecondary,
+                      },
                     ]}
                   >
                     {plugin.name}
@@ -166,18 +212,28 @@ export const SearchScreen: React.FC = () => {
         {/* Search History Chips */}
         {results.length === 0 && !loading && searchHistory.length > 0 ? (
           <View style={styles.historyBlock}>
-            <Text style={styles.historyTitle}>最近搜索</Text>
+            <Text style={[styles.historyTitle, { color: theme.textSecondary }]}>
+              最近搜索
+            </Text>
             <View style={styles.historyWrap}>
               {searchHistory.map((h) => (
                 <Pressable
                   key={h}
-                  style={styles.historyChip}
+                  style={[
+                    styles.historyChip,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                    },
+                  ]}
                   onPress={() => {
                     setQuery(h);
                     void runSearch(h);
                   }}
                 >
-                  <Text style={styles.historyChipText}>{h}</Text>
+                  <Text style={[styles.historyChipText, { color: theme.textPrimary }]}>
+                    {h}
+                  </Text>
                 </Pressable>
               ))}
             </View>
@@ -186,8 +242,16 @@ export const SearchScreen: React.FC = () => {
 
         {/* Plugin Error Notices */}
         {Object.keys(errors).length > 0 && results.length === 0 ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>
+          <View
+            style={[
+              styles.errorBox,
+              {
+                backgroundColor: theme.dangerSoft,
+                borderColor: theme.danger,
+              },
+            ]}
+          >
+            <Text style={[styles.errorText, { color: theme.danger }]}>
               {Object.entries(errors)
                 .map(([id, msg]) => `${id.replace('builtin_', '').toUpperCase()}: ${msg}`)
                 .join('\n')}
@@ -196,63 +260,114 @@ export const SearchScreen: React.FC = () => {
         ) : null}
 
         {stillScanning && results.length > 0 ? (
-          <Text style={styles.scanningHint}>正在补充检索其他音源...</Text>
+          <Text style={[styles.scanningHint, { color: theme.textMuted }]}>
+            正在补充检索更多音源...
+          </Text>
         ) : null}
 
         {/* Results */}
         {loading ? (
           <View style={styles.loadingWrap}>
-            <ActivityIndicator color={AKColors.cyan} size="large" />
-            <Text style={styles.loadingText}>正在检索可用音源...</Text>
+            <ActivityIndicator color={theme.primary} size="large" />
+            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+              正在检索可用音源...
+            </Text>
           </View>
         ) : (
           <FlatList
             data={results}
             keyExtractor={(item, idx) => `${item.pluginId}_${item.id}_${idx}`}
-            contentContainerStyle={{ paddingBottom: 110 }}
+            contentContainerStyle={styles.resultsContent}
+            showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
-                <Text style={styles.emptyCode}>等待输入搜索关键词</Text>
-                <Text style={styles.emptySub}>
-                  已内置 Fish、HelloWorld 与 MSCD 音源，可在「设置」调整优先级或导入更多自定义音源。
+                <Ionicons name="musical-notes-outline" size={34} color={theme.textMuted} />
+                <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
+                  输入关键词搜索全网曲库
+                </Text>
+                <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
+                  已内置 Fish、HelloWorld 与 MSCD 音源，可在设置中调整优先级或导入更多插件
                 </Text>
               </View>
             }
             renderItem={({ item, index }) => (
               <Pressable
-                style={styles.trackRow}
-                onPress={() => void playTrack(item, results)}
+                style={({ pressed }) => [
+                  styles.resultCard,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                    borderRadius: Math.min(20, theme.radiusCard),
+                    opacity: pressed ? 0.9 : 1,
+                  },
+                  cardShadow,
+                ]}
+                onPress={() => {
+                  void playTrack(item, results);
+                  setPlayerModalVisible(true);
+                }}
               >
-                <Text style={styles.indexText}>
-                  {String(index + 1).padStart(2, '0')}
-                </Text>
-                <View style={styles.trackInfo}>
-                  <Text style={styles.trackTitle} numberOfLines={1}>
+                <View
+                  style={[
+                    styles.thumbBox,
+                    { backgroundColor: theme.surfaceSoft },
+                  ]}
+                >
+                  {item.coverUrl ? (
+                    <Image
+                      source={{ uri: item.coverUrl }}
+                      style={styles.thumbImg}
+                      contentFit="cover"
+                      transition={150}
+                    />
+                  ) : (
+                    <Text style={[styles.idxText, { color: theme.textMuted }]}>
+                      {String(index + 1).padStart(2, '0')}
+                    </Text>
+                  )}
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.trackTitle, { color: theme.textPrimary }]}
+                    numberOfLines={1}
+                  >
                     {item.title}
                   </Text>
-                  <Text style={styles.trackArtist} numberOfLines={1}>
+                  <Text
+                    style={[styles.trackSub, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
                     {item.artist}
                     {item.album ? ` · ${item.album}` : ''}
                   </Text>
                 </View>
-                <View style={styles.trackRight}>
-                  <TacticalBadge
-                    label={
-                      item.pluginId === 'builtin_mscd'
+
+                <View style={styles.resultRight}>
+                  <View
+                    style={[
+                      styles.sourceTag,
+                      { backgroundColor: theme.primarySoft },
+                    ]}
+                  >
+                    <Text style={[styles.sourceTagText, { color: theme.primary }]}>
+                      {item.pluginId === 'builtin_mscd'
                         ? 'MSCD'
                         : item.pluginId.startsWith('lx_fish')
-                          ? 'FISH'
+                          ? 'Fish'
                           : item.pluginId.startsWith('lx_')
-                            ? '洛雪源'
-                            : item.pluginId.replace('builtin_', '').slice(0, 6)
-                    }
-                    tone="cyan"
-                  />
-                  {item.durationMs ? (
-                    <Text style={styles.durationText}>
-                      {formatDurationMs(item.durationMs)}
+                            ? '洛雪'
+                            : item.pluginId.replace('builtin_', '').slice(0, 6)}
                     </Text>
-                  ) : null}
+                  </View>
+                  <Text
+                    style={[
+                      styles.durationText,
+                      { color: theme.textMuted, fontFamily: theme.fontMono },
+                    ]}
+                  >
+                    {formatDurationMs(item.durationMs)}
+                  </Text>
                 </View>
               </Pressable>
             )}
@@ -266,70 +381,81 @@ export const SearchScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
   },
   container: {
     flex: 1,
-    padding: AKSpacing.lg,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
-  searchBar: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: AKColors.bgPanel,
+    gap: 8,
+    marginBottom: 10,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: AKColors.borderStrong,
-    paddingLeft: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchBar: {
+    flex: 1,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
     gap: 8,
   },
   input: {
     flex: 1,
-    color: AKColors.textPrimary,
     fontSize: 14,
-    paddingVertical: 10,
+    paddingVertical: 0,
+  },
+  searchSubmitBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchSubmitText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
   tabBarWrap: {
-    height: 40,
-    flexShrink: 0,
-    marginTop: 10,
+    height: 44,
     marginBottom: 8,
     justifyContent: 'center',
   },
   tabRow: {
-    gap: 8,
     alignItems: 'center',
-    paddingRight: 12,
+    gap: 8,
+    paddingRight: 8,
   },
   sourceTab: {
     height: 34,
-    paddingHorizontal: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: AKColors.bgPanel,
+    paddingHorizontal: 14,
+    borderRadius: 17,
     borderWidth: 1,
-    borderColor: AKColors.border,
-  },
-  sourceTabActive: {
-    backgroundColor: AKColors.cyanDim,
-    borderColor: AKColors.cyan,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sourceTabText: {
-    fontSize: 12,
-    lineHeight: 16,
-    includeFontPadding: false,
-    color: AKColors.textSecondary,
+    fontSize: 12.5,
     fontWeight: '700',
   },
-  sourceTabTextActive: {
-    color: AKColors.cyanBright,
-  },
   historyBlock: {
-    marginTop: 10,
-    marginBottom: 14,
+    marginTop: 4,
+    marginBottom: 12,
   },
   historyTitle: {
-    fontFamily: AKFonts.mono,
-    fontSize: 10,
-    color: AKColors.textMuted,
+    fontSize: 12,
+    fontWeight: '700',
     marginBottom: 8,
   },
   historyWrap: {
@@ -338,99 +464,99 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   historyChip: {
-    backgroundColor: AKColors.bgSurface,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: AKColors.border,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
   },
   historyChipText: {
-    color: AKColors.textSecondary,
-    fontSize: 12,
+    fontSize: 12.5,
   },
   errorBox: {
-    backgroundColor: AKColors.dangerDim,
     borderWidth: 1,
-    borderColor: AKColors.danger,
-    padding: 8,
-    marginBottom: 8,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
   },
   errorText: {
-    color: AKColors.danger,
-    fontSize: 11,
-    fontFamily: AKFonts.mono,
+    fontSize: 12,
   },
   scanningHint: {
-    fontFamily: AKFonts.mono,
-    fontSize: 10,
-    color: AKColors.cyan,
+    fontSize: 11.5,
     marginBottom: 6,
   },
   loadingWrap: {
-    flex: 1,
+    paddingVertical: 60,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 12,
   },
   loadingText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.cyan,
+    fontSize: 13,
+  },
+  resultsContent: {
+    paddingBottom: 24,
+    gap: 9,
   },
   emptyWrap: {
-    paddingTop: 48,
+    paddingVertical: 64,
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
+    gap: 8,
   },
-  emptyCode: {
-    fontFamily: AKFonts.mono,
-    fontSize: 13,
-    color: AKColors.textSecondary,
-    letterSpacing: 1.5,
-  },
-  emptySub: {
-    color: AKColors.textMuted,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 10,
-    lineHeight: 19,
-  },
-  trackRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    padding: 11,
-    marginBottom: 8,
-    gap: 10,
-  },
-  indexText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 12,
-    color: AKColors.textMuted,
-    width: 22,
-  },
-  trackInfo: {
-    flex: 1,
-  },
-  trackTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 14,
+  emptyTitle: {
+    fontSize: 15,
     fontWeight: '700',
   },
-  trackArtist: {
-    color: AKColors.textSecondary,
+  emptySub: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  resultCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 10,
+    borderWidth: 1,
+    gap: 11,
+  },
+  thumbBox: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  idxText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  trackTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  trackSub: {
     fontSize: 12,
     marginTop: 2,
   },
-  trackRight: {
+  resultRight: {
     alignItems: 'flex-end',
     gap: 4,
   },
-  durationText: {
-    fontFamily: AKFonts.mono,
+  sourceTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  sourceTagText: {
     fontSize: 10,
-    color: AKColors.textMuted,
+    fontWeight: '700',
+  },
+  durationText: {
+    fontSize: 10.5,
   },
 });

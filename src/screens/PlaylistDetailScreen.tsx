@@ -10,33 +10,29 @@ import {
   View,
 } from 'react-native';
 import { useRoute } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { Playlist, PlaylistTrackItem, TrackMeta } from '@/types';
 import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
-import { AKColors, AKFonts, AKSpacing, formatDurationMs } from '@/theme/tokens';
-import {
-  GridBackdrop,
-  HazardBar,
-  TacticalBadge,
-  TacticalButton,
-} from '@/theme/ArknightsComponents';
-import { MiniPlayerBar } from '@/components/MiniPlayerBar';
+import { formatDurationMs } from '@/theme/tokens';
+import { getCardShadow, useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
 export const PlaylistDetailScreen: React.FC = () => {
   const route = useRoute<any>();
   const playlistId = route.params?.playlistId as string;
+  const theme = useTheme();
+  const cardShadow = getCardShadow(theme);
 
   const playTrack = useAppStore((s) => s.playTrack);
   const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [items, setItems] = useState<PlaylistTrackItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Manual source switch modal state
   const [rematchItem, setRematchItem] = useState<PlaylistTrackItem | null>(null);
   const [rematchQuery, setRematchQuery] = useState('');
   const [rematchCandidates, setRematchCandidates] = useState<TrackMeta[]>([]);
@@ -68,7 +64,6 @@ export const PlaylistDetailScreen: React.FC = () => {
     setRematchItem(item);
     const q = `${item.rawTitle} ${item.rawArtist}`.trim();
     setRematchQuery(q);
-    triggerMascot('need_user_input', `PRTS // 请为《${item.rawTitle}》选择目标音源。`);
     setSearchingRematch(true);
     try {
       const res = await PluginManager.searchAll(q, { limit: 10 });
@@ -94,47 +89,70 @@ export const PlaylistDetailScreen: React.FC = () => {
     const saved = await TrackRepo.upsertFromMeta(candidate);
     await PlaylistRepo.updateItemMatch(rematchItem.id, saved.id, 'manual');
     setRematchItem(null);
-    triggerMascot('import_done', `PRTS // 已手动换源绑定《${saved.title}》！`);
     await loadData();
   };
 
   return (
-    <View style={styles.root}>
-      <GridBackdrop />
+    <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
+      <ThemedBackdrop theme={theme} />
+
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator color={AKColors.cyan} />
+          <ActivityIndicator color={theme.primary} />
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(it) => String(it.id)}
           contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={styles.headerBox}>
+            <View
+              style={[
+                styles.headerCard,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                  borderRadius: theme.radiusCard,
+                },
+                cardShadow,
+              ]}
+            >
               <View style={styles.headerTop}>
-                <TacticalBadge
-                  label={
-                    playlist?.originPlatform === 'qq'
-                      ? 'QQ音乐'
+                <View
+                  style={[
+                    styles.platformPill,
+                    { backgroundColor: theme.primarySoft },
+                  ]}
+                >
+                  <Text style={[styles.platformText, { color: theme.primary }]}>
+                    {playlist?.originPlatform === 'qq'
+                      ? 'QQ音乐导入'
                       : playlist?.originPlatform === 'kugou'
-                        ? '酷狗'
-                        : '本地'
-                  }
-                  tone="cyan"
-                />
-                <Text style={styles.matchRateText}>
+                        ? '酷狗导入'
+                        : '本地歌单'}
+                  </Text>
+                </View>
+                <Text style={[styles.matchRateText, { color: theme.textSecondary }]}>
                   匹配率 {matchRate}%（{playableTracks.length}/{items.length}）
                 </Text>
               </View>
-              <Text style={styles.title}>{playlist?.name ?? '歌单详情'}</Text>
+
+              <Text
+                style={[
+                  styles.title,
+                  { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                ]}
+              >
+                {playlist?.name ?? '歌单详情'}
+              </Text>
               {playlist?.description ? (
-                <Text style={styles.desc}>{playlist.description}</Text>
+                <Text style={[styles.desc, { color: theme.textSecondary }]}>
+                  {playlist.description}
+                </Text>
               ) : null}
-              <HazardBar height={4} color={AKColors.cyan} style={{ marginVertical: 12 }} />
-              <TacticalButton
-                label={`播放全部可播曲目 (${playableTracks.length})`}
-                variant="primary"
+
+              <Pressable
                 disabled={playableTracks.length === 0}
                 onPress={() => {
                   if (playableTracks.length > 0) {
@@ -142,15 +160,54 @@ export const PlaylistDetailScreen: React.FC = () => {
                     setPlayerModalVisible(true);
                   }
                 }}
-              />
+                style={{ opacity: playableTracks.length === 0 ? 0.45 : 1, marginTop: 14 }}
+              >
+                <LinearGradient
+                  colors={theme.primaryGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[
+                    styles.playAllBtn,
+                    { borderRadius: theme.radiusPill },
+                  ]}
+                >
+                  <Ionicons name="play" size={16} color={theme.textOnPrimary} />
+                  <Text style={[styles.playAllText, { color: theme.textOnPrimary }]}>
+                    播放全部可播曲目（{playableTracks.length}）
+                  </Text>
+                </LinearGradient>
+              </Pressable>
             </View>
           }
           renderItem={({ item, index }) => {
             const matched = Boolean(item.track);
+            const badgeBg =
+              item.matchStatus === 'manual'
+                ? theme.primarySoft
+                : matched
+                  ? theme.successSoft
+                  : theme.dangerSoft;
+            const badgeColor =
+              item.matchStatus === 'manual'
+                ? theme.primary
+                : matched
+                  ? theme.success
+                  : theme.danger;
+
             return (
-              <View style={styles.row}>
+              <View
+                style={[
+                  styles.row,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                    borderRadius: Math.min(18, theme.radiusCard),
+                  },
+                  cardShadow,
+                ]}
+              >
                 <Pressable
-                  style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+                  style={styles.rowMain}
                   onPress={() => {
                     if (item.track) {
                       void playTrack(item.track, playableTracks);
@@ -160,42 +217,58 @@ export const PlaylistDetailScreen: React.FC = () => {
                     }
                   }}
                 >
-                  <Text style={styles.idx}>{String(index + 1).padStart(2, '0')}</Text>
+                  <Text
+                    style={[
+                      styles.idx,
+                      { color: theme.textMuted, fontFamily: theme.fontMono },
+                    ]}
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </Text>
                   <View style={{ flex: 1 }}>
                     <Text
-                      style={[styles.trackTitle, !matched && { color: AKColors.textMuted }]}
+                      style={[
+                        styles.trackTitle,
+                        { color: matched ? theme.textPrimary : theme.textMuted },
+                      ]}
                       numberOfLines={1}
                     >
                       {item.track?.title ?? item.rawTitle}
                     </Text>
-                    <Text style={styles.trackArtist} numberOfLines={1}>
+                    <Text
+                      style={[styles.trackArtist, { color: theme.textSecondary }]}
+                      numberOfLines={1}
+                    >
                       {item.track?.artist ?? item.rawArtist}
                     </Text>
                   </View>
                 </Pressable>
 
                 <View style={styles.rowRight}>
-                  <TacticalBadge
-                    label={
-                      item.matchStatus === 'manual'
+                  <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
+                    <Text style={[styles.statusBadgeText, { color: badgeColor }]}>
+                      {item.matchStatus === 'manual'
                         ? '已换源'
                         : matched
                           ? '已匹配'
-                          : '未匹配'
-                    }
-                    tone={
-                      item.matchStatus === 'manual'
-                        ? 'yellow'
-                        : matched
-                          ? 'success'
-                          : 'danger'
-                    }
-                  />
+                          : '未匹配'}
+                    </Text>
+                  </View>
                   <Pressable
                     onPress={() => void openRematch(item)}
-                    style={styles.switchBtn}
+                    style={[
+                      styles.switchBtn,
+                      {
+                        backgroundColor: theme.surfaceSoft,
+                        borderColor: theme.border,
+                      },
+                    ]}
                   >
-                    <Text style={styles.switchBtnText}>换源</Text>
+                    <Text
+                      style={[styles.switchBtnText, { color: theme.textSecondary }]}
+                    >
+                      换源
+                    </Text>
                   </Pressable>
                 </View>
               </View>
@@ -203,9 +276,6 @@ export const PlaylistDetailScreen: React.FC = () => {
           }}
         />
       )}
-
-      {/* Persistent Mini Player Bar for quick return to FullPlayerModal */}
-      <MiniPlayerBar />
 
       {/* Manual Source Switch Modal */}
       <Modal
@@ -215,49 +285,97 @@ export const PlaylistDetailScreen: React.FC = () => {
         onRequestClose={() => setRematchItem(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setRematchItem(null)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderTopColor: theme.borderStrong,
+              },
+            ]}
+          >
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>手动搜索换源</Text>
-              <Pressable onPress={() => setRematchItem(null)}>
-                <Ionicons name="close" size={22} color={AKColors.textPrimary} />
+              <Text
+                style={[
+                  styles.modalTitle,
+                  { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                ]}
+              >
+                手动搜索换源
+              </Text>
+              <Pressable onPress={() => setRematchItem(null)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={theme.textPrimary} />
               </Pressable>
             </View>
 
             <View style={styles.modalSearchRow}>
               <TextInput
-                style={styles.modalInput}
+                style={[
+                  styles.modalInput,
+                  {
+                    backgroundColor: theme.surfaceSoft,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  },
+                ]}
                 value={rematchQuery}
                 onChangeText={setRematchQuery}
                 placeholder="输入关键词重新匹配..."
-                placeholderTextColor={AKColors.textMuted}
+                placeholderTextColor={theme.textMuted}
                 onSubmitEditing={() => void runRematchSearch()}
               />
-              <TacticalButton label="搜索" onPress={() => void runRematchSearch()} />
+              <Pressable
+                onPress={() => void runRematchSearch()}
+                style={[
+                  styles.modalSearchBtn,
+                  { backgroundColor: theme.primary },
+                ]}
+              >
+                <Text style={{ color: theme.textOnPrimary, fontWeight: '700' }}>
+                  搜索
+                </Text>
+              </Pressable>
             </View>
 
             {searchingRematch ? (
-              <ActivityIndicator color={AKColors.cyan} style={{ marginTop: 24 }} />
+              <ActivityIndicator color={theme.primary} style={{ marginTop: 28 }} />
             ) : (
               <FlatList
                 data={rematchCandidates}
                 keyExtractor={(c, i) => `${c.pluginId}_${c.id}_${i}`}
+                style={{ marginTop: 12 }}
                 renderItem={({ item }) => (
                   <Pressable
-                    style={styles.candRow}
+                    style={[
+                      styles.candRow,
+                      {
+                        backgroundColor: theme.surfaceSoft,
+                        borderColor: theme.border,
+                      },
+                    ]}
                     onPress={() => void bindCandidate(item)}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.candTitle} numberOfLines={1}>
+                      <Text
+                        style={[styles.candTitle, { color: theme.textPrimary }]}
+                        numberOfLines={1}
+                      >
                         {item.title}
                       </Text>
-                      <Text style={styles.candArtist} numberOfLines={1}>
+                      <Text
+                        style={[styles.candSub, { color: theme.textSecondary }]}
+                        numberOfLines={1}
+                      >
                         {item.artist} · {formatDurationMs(item.durationMs)}
                       </Text>
                     </View>
-                    <TacticalBadge
-                      label={item.pluginId.replace('builtin_', '').slice(0, 8).toUpperCase()}
-                      tone="cyan"
-                    />
+                    <Text style={[styles.candBind, { color: theme.primary }]}>
+                      绑定
+                    </Text>
                   </Pressable>
                 )}
               />
@@ -272,7 +390,6 @@ export const PlaylistDetailScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
   },
   center: {
     flex: 1,
@@ -280,133 +397,162 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
-    padding: AKSpacing.lg,
-    paddingBottom: 110,
+    padding: 16,
+    paddingBottom: 28,
+    gap: 10,
   },
-  headerBox: {
-    backgroundColor: AKColors.bgPanel,
+  headerCard: {
+    padding: 18,
     borderWidth: 1,
-    borderColor: AKColors.borderStrong,
-    padding: 14,
-    marginBottom: 14,
+    marginBottom: 6,
   },
   headerTop: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
-  matchRateText: {
-    fontFamily: AKFonts.mono,
+  platformPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  platformText: {
     fontSize: 11,
-    color: AKColors.cyanBright,
     fontWeight: '700',
   },
+  matchRateText: {
+    fontSize: 11.5,
+  },
   title: {
-    color: AKColors.textPrimary,
-    fontSize: 19,
-    fontWeight: '900',
-    marginTop: 8,
+    fontSize: 20,
+    fontWeight: '800',
   },
   desc: {
-    color: AKColors.textSecondary,
-    fontSize: 12,
-    marginTop: 4,
+    fontSize: 12.5,
+    marginTop: 5,
+    lineHeight: 18,
+  },
+  playAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  playAllText: {
+    fontSize: 14,
+    fontWeight: '800',
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: AKColors.bgPanel,
+    padding: 12,
     borderWidth: 1,
-    borderColor: AKColors.border,
-    padding: 10,
-    marginBottom: 8,
-    gap: 8,
+    gap: 10,
+  },
+  rowMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   idx: {
-    fontFamily: AKFonts.mono,
+    width: 24,
     fontSize: 12,
-    color: AKColors.textMuted,
-    width: 22,
+    fontWeight: '700',
   },
   trackTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '700',
   },
   trackArtist: {
-    color: AKColors.textSecondary,
     fontSize: 12,
     marginTop: 2,
   },
   rowRight: {
-    alignItems: 'flex-end',
-    gap: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  switchBtn: {
-    borderWidth: 1,
-    borderColor: AKColors.borderStrong,
+  statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
+    borderRadius: 8,
+  },
+  statusBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  switchBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   switchBtnText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 10,
-    color: AKColors.cyanBright,
+    fontSize: 11,
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: 'rgba(15, 14, 24, 0.48)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
     height: '72%',
-    backgroundColor: AKColors.bgPanel,
-    borderTopWidth: 2,
-    borderTopColor: AKColors.yellow,
-    padding: 16,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 1,
+    padding: 18,
   },
   modalHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
   modalTitle: {
-    fontFamily: AKFonts.mono,
-    color: AKColors.yellow,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 17,
+    fontWeight: '800',
   },
   modalSearchRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 12,
   },
   modalInput: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
     borderWidth: 1,
-    borderColor: AKColors.borderStrong,
-    color: AKColors.textPrimary,
-    paddingHorizontal: 10,
-    fontSize: 13,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  modalSearchBtn: {
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   candRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: AKColors.border,
-    gap: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 8,
+    gap: 10,
   },
   candTitle: {
-    color: AKColors.textPrimary,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
   },
-  candArtist: {
-    color: AKColors.textSecondary,
-    fontSize: 11,
+  candSub: {
+    fontSize: 11.5,
     marginTop: 2,
+  },
+  candBind: {
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

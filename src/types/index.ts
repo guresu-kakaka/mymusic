@@ -221,7 +221,10 @@ export type MascotContextEvent =
 
 export type MscdBitrate = 128 | 192 | 320 | 2000;
 
+export type ThemeId = 'lavender' | 'ivoryGold' | 'obsidianGold';
+
 export interface AppSettings {
+  themeId: ThemeId;
   repeatMode: RepeatMode;
   lastFmApiKey: string;
   cacheLimitMb: number;

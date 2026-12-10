@@ -11,26 +11,21 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { fetchExternalPlaylist, RawImportTrack } from '@/services/importer/urlParser';
 import { parseBatchPlaylistText, TextLineOrder } from '@/services/importer/textParser';
 import { importAndMatchPlaylist } from '@/services/importer/importService';
-import { AKColors, AKFonts, AKSpacing } from '@/theme/tokens';
-import {
-  GridBackdrop,
-  HazardBar,
-  SectionHeader,
-  TacticalBadge,
-  TacticalButton,
-} from '@/theme/ArknightsComponents';
-import { MascotView } from '@/mascot/MascotView';
+import { getCardShadow, useTheme } from '@/theme/themes';
+import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
 type ImportMode = 'url' | 'text';
 
 export const ImportWizardScreen: React.FC = () => {
   const navigation = useNavigation<any>();
-  const mascot = useAppStore((s) => s.mascot);
-  const triggerMascot = useAppStore((s) => s.triggerMascot);
+  const theme = useTheme();
+  const cardShadow = getCardShadow(theme);
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
 
   const [mode, setMode] = useState<ImportMode>('url');
@@ -60,13 +55,11 @@ export const ImportWizardScreen: React.FC = () => {
     if (!urlInput.trim()) return;
     setBusy(true);
     setNotice(null);
-    triggerMascot('import_parse');
 
     try {
       const meta = await fetchExternalPlaylist(urlInput, platformHint);
       if (meta.blockedByPlatform) {
         setNotice(meta.blockReason ?? '链接读取受限，请切换文本批量导入。');
-        triggerMascot('need_user_input', meta.blockReason);
         setMode('text');
         return;
       }
@@ -79,14 +72,9 @@ export const ImportWizardScreen: React.FC = () => {
         coverUrl: meta.coverUrl,
         description: meta.description,
       });
-      triggerMascot(
-        'search_done',
-        `PRTS // 已解析「${meta.name}」，共 ${meta.tracks.length} 首曲目。`
-      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : '链接解析失败';
       setNotice(msg);
-      triggerMascot('source_error', `PRTS // ${msg}`);
     } finally {
       setBusy(false);
     }
@@ -103,7 +91,6 @@ export const ImportWizardScreen: React.FC = () => {
       setPlaylistName(`批量导入歌单 (${parsed.length}首)`);
     }
     setOriginMeta({ platform: platformHint });
-    triggerMascot('search_done', `PRTS // 文本解析完成，共 ${parsed.length} 首待匹配曲目。`);
   };
 
   const handlePickTextFile = async () => {
@@ -127,7 +114,6 @@ export const ImportWizardScreen: React.FC = () => {
     if (previewTracks.length === 0) return;
     setBusy(true);
     setProgress({ done: 0, total: previewTracks.length });
-    triggerMascot(previewTracks.length > 60 ? 'import_swamped' : 'import_matching');
 
     try {
       const result = await importAndMatchPlaylist({
@@ -140,25 +126,13 @@ export const ImportWizardScreen: React.FC = () => {
         rawTracks: previewTracks,
         onProgress: (done, total) => {
           setProgress({ done, total });
-          if (done > 0 && done % 8 === 0) {
-            triggerMascot(
-              total > 60 ? 'import_swamped' : 'import_matching',
-              `PRTS // 跨源匹配进度 ${done} / ${total}`
-            );
-          }
         },
       });
-
-      triggerMascot(
-        'import_done',
-        `PRTS // 导入完成！成功匹配 ${result.matchedCount} / ${result.totalCount} 首。`
-      );
       await refreshLibrary();
       navigation.replace('PlaylistDetail', { playlistId: result.playlist.id });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入匹配失败';
       Alert.alert('导入失败', msg);
-      triggerMascot('source_error', `PRTS // ${msg}`);
     } finally {
       setBusy(false);
     }
@@ -168,175 +142,378 @@ export const ImportWizardScreen: React.FC = () => {
     progress.total > 0 ? Math.min(1, progress.done / progress.total) : 0;
 
   return (
-    <View style={styles.root}>
-      <GridBackdrop />
-      <ScrollView contentContainerStyle={styles.content}>
-        <SectionHeader
-          code="歌单导入"
-          title="QQ / 酷狗歌单导入向导"
-        />
+    <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
+      <ThemedBackdrop theme={theme} />
 
-        <View style={styles.mascotRow}>
-          <MascotView
-            sprite={mascot.sprite}
-            dialogue={mascot.dialogue}
-            height={130}
-            motionEnabled
-            showBubble
-          />
-        </View>
-
-        {/* Mode Switch */}
-        <View style={styles.modeRow}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Mode Switcher */}
+        <View
+          style={[
+            styles.modeWrap,
+            {
+              backgroundColor: theme.surfaceSoft,
+              borderColor: theme.border,
+            },
+          ]}
+        >
           <Pressable
             onPress={() => setMode('url')}
-            style={[styles.modeTab, mode === 'url' && styles.modeTabActive]}
+            style={[
+              styles.modeTab,
+              mode === 'url' && { backgroundColor: theme.surface },
+              mode === 'url' && cardShadow,
+            ]}
           >
-            <Text style={[styles.modeText, mode === 'url' && styles.modeTextActive]}>
+            <Text
+              style={[
+                styles.modeText,
+                {
+                  color: mode === 'url' ? theme.primary : theme.textSecondary,
+                  fontWeight: mode === 'url' ? '800' : '600',
+                },
+              ]}
+            >
               链接 / ID 解析
             </Text>
           </Pressable>
           <Pressable
             onPress={() => setMode('text')}
-            style={[styles.modeTab, mode === 'text' && styles.modeTabActive]}
+            style={[
+              styles.modeTab,
+              mode === 'text' && { backgroundColor: theme.surface },
+              mode === 'text' && cardShadow,
+            ]}
           >
-            <Text style={[styles.modeText, mode === 'text' && styles.modeTextActive]}>
+            <Text
+              style={[
+                styles.modeText,
+                {
+                  color: mode === 'text' ? theme.primary : theme.textSecondary,
+                  fontWeight: mode === 'text' ? '800' : '600',
+                },
+              ]}
+            >
               文本批量导入
             </Text>
           </Pressable>
         </View>
 
-        {/* Platform Hint Selector */}
-        <View style={styles.platformRow}>
-          <Text style={styles.label}>来源平台：</Text>
-          <Pressable
-            onPress={() => setPlatformHint('qq')}
-            style={[styles.chip, platformHint === 'qq' && styles.chipActive]}
-          >
-            <Text style={styles.chipText}>QQ 音乐</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setPlatformHint('kugou')}
-            style={[styles.chip, platformHint === 'kugou' && styles.chipActive]}
-          >
-            <Text style={styles.chipText}>酷狗音乐</Text>
-          </Pressable>
+        {/* Source Platform Hint */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusCard,
+            },
+            cardShadow,
+          ]}
+        >
+          <View style={styles.platformRow}>
+            <Text style={[styles.label, { color: theme.textSecondary }]}>
+              来源平台
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(
+                [
+                  { id: 'qq', label: 'QQ 音乐' },
+                  { id: 'kugou', label: '酷狗音乐' },
+                ] as const
+              ).map((p) => {
+                const active = platformHint === p.id;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => setPlatformHint(p.id)}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: active
+                          ? theme.primarySoft
+                          : theme.surfaceSoft,
+                        borderColor: active ? theme.primary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: active ? theme.primary : theme.textSecondary },
+                      ]}
+                    >
+                      {p.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {notice ? (
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: theme.coralSoft,
+                  borderColor: theme.coral,
+                },
+              ]}
+            >
+              <Ionicons name="alert-circle-outline" size={16} color={theme.coral} />
+              <Text style={[styles.noticeText, { color: theme.textPrimary }]}>
+                {notice}
+              </Text>
+            </View>
+          ) : null}
+
+          {mode === 'url' ? (
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>
+                粘贴歌单分享链接或歌单 ID
+              </Text>
+              <TextInput
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.surfaceSoft,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  },
+                ]}
+                value={urlInput}
+                onChangeText={setUrlInput}
+                placeholder="例如：https://y.qq.com/n/ryqq/playlist/..."
+                placeholderTextColor={theme.textMuted}
+                autoCapitalize="none"
+              />
+              <Pressable
+                disabled={busy}
+                onPress={() => void handleParseUrl()}
+                style={[
+                  styles.actionBtn,
+                  {
+                    backgroundColor: theme.primary,
+                    borderRadius: theme.radiusPill,
+                    opacity: busy ? 0.55 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.actionBtnText, { color: theme.textOnPrimary }]}>
+                  {busy ? '正在解析...' : '解析歌单曲目'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.fieldGroup}>
+              <View style={styles.orderRow}>
+                <Text style={[styles.label, { color: theme.textSecondary }]}>
+                  文本格式
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {(
+                    [
+                      { id: 'title-artist', label: '歌名 - 歌手' },
+                      { id: 'artist-title', label: '歌手 - 歌名' },
+                    ] as const
+                  ).map((o) => {
+                    const active = lineOrder === o.id;
+                    return (
+                      <Pressable
+                        key={o.id}
+                        onPress={() => setLineOrder(o.id)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active
+                              ? theme.primarySoft
+                              : theme.surfaceSoft,
+                            borderColor: active ? theme.primary : theme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            {
+                              color: active ? theme.primary : theme.textSecondary,
+                            },
+                          ]}
+                        >
+                          {o.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <TextInput
+                style={[
+                  styles.input,
+                  styles.multiline,
+                  {
+                    backgroundColor: theme.surfaceSoft,
+                    borderColor: theme.border,
+                    color: theme.textPrimary,
+                  },
+                ]}
+                value={textInput}
+                onChangeText={setTextInput}
+                placeholder={'晴天 - 周杰伦\n夜曲 - 周杰伦\n也支持粘贴 M3U / CSV / JSON'}
+                placeholderTextColor={theme.textMuted}
+                multiline
+                textAlignVertical="top"
+              />
+
+              <View style={styles.btnPair}>
+                <Pressable
+                  onPress={() => void handlePickTextFile()}
+                  style={[
+                    styles.outlineBtn,
+                    {
+                      backgroundColor: theme.surfaceSoft,
+                      borderColor: theme.border,
+                      borderRadius: theme.radiusPill,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
+                    选择文本文件
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={handleParseText}
+                  style={[
+                    styles.actionBtn,
+                    {
+                      flex: 1,
+                      backgroundColor: theme.primary,
+                      borderRadius: theme.radiusPill,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.actionBtnText, { color: theme.textOnPrimary }]}
+                  >
+                    识别曲目
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
 
-        {notice ? (
-          <View style={styles.noticeBox}>
-            <Text style={styles.noticeText}>{notice}</Text>
-          </View>
-        ) : null}
-
-        {mode === 'url' ? (
-          <View style={styles.card}>
-            <Text style={styles.fieldLabel}>粘贴 QQ 音乐 / 酷狗公开歌单链接或 ID</Text>
-            <TextInput
-              style={styles.input}
-              value={urlInput}
-              onChangeText={setUrlInput}
-              placeholder="例如：https://y.qq.com/n/ryqq/playlist/1234567890"
-              placeholderTextColor={AKColors.textMuted}
-              multiline
-            />
-            <TacticalButton
-              label={busy ? '解析中...' : '解析歌单元数据'}
-              variant="accent"
-              disabled={busy}
-              onPress={() => void handleParseUrl()}
-            />
-          </View>
-        ) : (
-          <View style={styles.card}>
-            <View style={styles.textHeader}>
-              <Text style={styles.fieldLabel}>粘贴曲目列表 / CSV / M3U / JSON</Text>
-              <Pressable onPress={() => void handlePickTextFile()}>
-                <Text style={styles.linkText}>选择本地文件</Text>
-              </Pressable>
-            </View>
-            <View style={styles.orderRow}>
-              <Pressable
-                onPress={() => setLineOrder('title-artist')}
-                style={[styles.chip, lineOrder === 'title-artist' && styles.chipActive]}
-              >
-                <Text style={styles.chipText}>歌名 - 歌手</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setLineOrder('artist-title')}
-                style={[styles.chip, lineOrder === 'artist-title' && styles.chipActive]}
-              >
-                <Text style={styles.chipText}>歌手 - 歌名</Text>
-              </Pressable>
-            </View>
-            <TextInput
-              style={[styles.input, { minHeight: 130, textAlignVertical: 'top' }]}
-              value={textInput}
-              onChangeText={setTextInput}
-              placeholder={'晴天 - 周杰伦\n夜曲 - 周杰伦\n起风了 - 买辣椒也用券'}
-              placeholderTextColor={AKColors.textMuted}
-              multiline
-            />
-            <TacticalButton
-              label="解析文本列表"
-              variant="accent"
-              onPress={handleParseText}
-            />
-          </View>
-        )}
-
-        {/* Preview & Start Matching */}
+        {/* Preview & Cross-Source Matching */}
         {previewTracks.length > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.previewHeader}>
-              <Text style={styles.fieldLabel}>导入预览</Text>
-              <TacticalBadge label={`${previewTracks.length} TRACKS`} tone="yellow" />
-            </View>
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                borderRadius: theme.radiusCard,
+              },
+              cardShadow,
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: theme.textPrimary, fontFamily: theme.fontHeading },
+              ]}
+            >
+              已识别 {previewTracks.length} 首曲目
+            </Text>
 
             <TextInput
-              style={styles.input}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                  color: theme.textPrimary,
+                },
+              ]}
               value={playlistName}
               onChangeText={setPlaylistName}
               placeholder="歌单名称"
-              placeholderTextColor={AKColors.textMuted}
+              placeholderTextColor={theme.textMuted}
             />
 
-            {previewTracks.slice(0, 6).map((t, i) => (
-              <Text key={`${t.title}_${i}`} style={styles.previewLine} numberOfLines={1}>
-                {String(i + 1).padStart(2, '0')} · {t.title} — {t.artist}
-              </Text>
-            ))}
-            {previewTracks.length > 6 ? (
-              <Text style={styles.previewMore}>
-                ... 另有 {previewTracks.length - 6} 首曲目
-              </Text>
-            ) : null}
-
             {busy && progress.total > 0 ? (
-              <View style={{ gap: 6, marginVertical: 8 }}>
-                <Text style={styles.progressText}>
-                  MATCHING // {progress.done} / {progress.total} (
-                  {Math.round(progressRatio * 100)}%)
-                </Text>
-                <View style={styles.progressBg}>
+              <View style={styles.progressBox}>
+                <View
+                  style={[
+                    styles.progressTrack,
+                    { backgroundColor: theme.surfaceSoft },
+                  ]}
+                >
                   <View
                     style={[
                       styles.progressFill,
-                      { width: `${progressRatio * 100}%` },
+                      {
+                        width: `${progressRatio * 100}%`,
+                        backgroundColor: theme.primary,
+                      },
                     ]}
                   />
                 </View>
+                <Text style={[styles.progressText, { color: theme.textSecondary }]}>
+                  正在跨源匹配 {progress.done} / {progress.total}
+                </Text>
               </View>
             ) : null}
 
-            <HazardBar height={4} color={AKColors.yellow} style={{ marginVertical: 8 }} />
+            <View style={styles.previewList}>
+              {previewTracks.slice(0, 8).map((t, i) => (
+                <View
+                  key={`${t.title}_${i}`}
+                  style={[
+                    styles.previewRow,
+                    { borderBottomColor: theme.border },
+                  ]}
+                >
+                  <Text
+                    style={[styles.previewTitle, { color: theme.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {i + 1}. {t.title}
+                  </Text>
+                  <Text
+                    style={[styles.previewArtist, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {t.artist}
+                  </Text>
+                </View>
+              ))}
+              {previewTracks.length > 8 ? (
+                <Text style={[styles.moreHint, { color: theme.textMuted }]}>
+                  …… 还有 {previewTracks.length - 8} 首曲目
+                </Text>
+              ) : null}
+            </View>
 
-            <TacticalButton
-              label={busy ? '跨源匹配中...' : '开始跨源匹配并写入本地歌单'}
-              variant="primary"
+            <Pressable
               disabled={busy}
               onPress={() => void handleStartMatching()}
-            />
+              style={{ opacity: busy ? 0.55 : 1 }}
+            >
+              <LinearGradient
+                colors={theme.primaryGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[styles.actionBtn, { borderRadius: theme.radiusPill }]}
+              >
+                <Text style={[styles.actionBtnText, { color: theme.textOnPrimary }]}>
+                  {busy ? '正在匹配并导入...' : '开始跨源匹配并导入歌单'}
+                </Text>
+              </LinearGradient>
+            </Pressable>
           </View>
         ) : null}
       </ScrollView>
@@ -347,138 +524,148 @@ export const ImportWizardScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: AKColors.bgDeep,
   },
   content: {
-    padding: AKSpacing.lg,
-    paddingBottom: 90,
-    gap: 12,
+    padding: 16,
+    paddingBottom: 28,
+    gap: 14,
   },
-  mascotRow: {
-    alignItems: 'center',
-  },
-  modeRow: {
+  modeWrap: {
     flexDirection: 'row',
-    gap: 8,
+    padding: 4,
+    borderRadius: 18,
+    borderWidth: 1,
   },
   modeTab: {
     flex: 1,
-    paddingVertical: 9,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    backgroundColor: AKColors.bgPanel,
+    paddingVertical: 10,
+    borderRadius: 14,
     alignItems: 'center',
   },
-  modeTabActive: {
-    borderColor: AKColors.cyan,
-    backgroundColor: AKColors.cyanDim,
-  },
   modeText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.textSecondary,
-    fontWeight: '700',
+    fontSize: 13.5,
   },
-  modeTextActive: {
-    color: AKColors.cyanBright,
+  card: {
+    padding: 16,
+    borderWidth: 1,
+    gap: 12,
   },
   platformRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  label: {
-    color: AKColors.textSecondary,
-    fontSize: 12,
-  },
-  chip: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: AKColors.border,
-    backgroundColor: AKColors.bgPanel,
-  },
-  chipActive: {
-    borderColor: AKColors.yellow,
-    backgroundColor: AKColors.yellowDim,
-  },
-  chipText: {
-    color: AKColors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  noticeBox: {
-    backgroundColor: AKColors.dangerDim,
-    borderWidth: 1,
-    borderColor: AKColors.danger,
-    padding: 10,
-  },
-  noticeText: {
-    color: AKColors.danger,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  card: {
-    backgroundColor: AKColors.bgPanel,
-    borderWidth: 1,
-    borderColor: AKColors.borderStrong,
-    padding: 14,
-    gap: 10,
-  },
-  textHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  fieldLabel: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.cyanBright,
-    fontWeight: '700',
-  },
-  linkText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.yellow,
   },
   orderRow: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  label: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  noticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  noticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  fieldGroup: {
+    gap: 10,
   },
   input: {
-    backgroundColor: AKColors.bgDeep,
     borderWidth: 1,
-    borderColor: AKColors.borderStrong,
-    color: AKColors.textPrimary,
-    padding: 10,
-    fontSize: 13,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    fontSize: 13.5,
   },
-  previewHeader: {
+  multiline: {
+    minHeight: 130,
+  },
+  btnPair: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: 10,
+  },
+  actionBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 18,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  previewLine: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.textSecondary,
+  actionBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
   },
-  previewMore: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.textMuted,
+  outlineBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  progressText: {
-    fontFamily: AKFonts.mono,
-    fontSize: 11,
-    color: AKColors.yellow,
+  outlineBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
   },
-  progressBg: {
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  progressBox: {
+    gap: 6,
+  },
+  progressTrack: {
     height: 6,
-    backgroundColor: AKColors.bgElevated,
+    borderRadius: 3,
+    overflow: 'hidden',
   },
   progressFill: {
     height: 6,
-    backgroundColor: AKColors.yellow,
+    borderRadius: 3,
+  },
+  progressText: {
+    fontSize: 12,
+  },
+  previewList: {
+    gap: 4,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
+  previewTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  previewArtist: {
+    fontSize: 12,
+    maxWidth: '40%',
+  },
+  moreHint: {
+    fontSize: 11.5,
+    marginTop: 4,
+    textAlign: 'center',
   },
 });
