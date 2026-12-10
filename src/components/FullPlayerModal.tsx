@@ -25,14 +25,7 @@ import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 import { SubtitleDisplayMode } from '@/types';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
-import {
-  LiquidGlassContentTransition,
-  LiquidGlassModalShell,
-  LiquidGlassSegmented,
-  LiquidGlassSwipePage,
-} from './LiquidGlassControls';
-import { LiquidSlider } from './LiquidSlider';
-import { LiquidPressable } from './LiquidButton';
+import { StaticSegmented } from './StaticTabs';
 
 const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -226,11 +219,11 @@ export const FullPlayerModal: React.FC = () => {
     activeBilingualIndex >= 0 ? bilingualSubtitles[activeBilingualIndex] : null;
 
   return (
-    <LiquidGlassModalShell
+    <Modal
       visible={visible}
-      variant="fullscreen"
-      theme={theme}
-      onClose={() => {
+      animationType="none"
+      presentationStyle="fullScreen"
+      onRequestClose={() => {
         if (queueVisible) {
           setQueueVisible(false);
         } else {
@@ -248,7 +241,7 @@ export const FullPlayerModal: React.FC = () => {
         <View style={styles.header}>
           <Pressable
             onPress={() => setVisible(false)}
-            style={[styles.headerBtn, { backgroundColor: theme.playerPillBg }]}
+            style={styles.headerBtn}
             hitSlop={10}
           >
             <Ionicons
@@ -280,12 +273,12 @@ export const FullPlayerModal: React.FC = () => {
 
           <Pressable
             onPress={() => setThemePickerVisible(true)}
-            style={[styles.headerBtn, { backgroundColor: theme.playerPillBg }]}
+            style={styles.headerBtn}
             hitSlop={10}
           >
             <Ionicons
               name="color-palette-outline"
-              size={19}
+              size={20}
               color={theme.playerTextPrimary}
             />
           </Pressable>
@@ -305,7 +298,7 @@ export const FullPlayerModal: React.FC = () => {
             style={styles.pager}
           >
             {/* Page 0: Multi-Theme Vinyl Turntable + Track Metadata */}
-            <LiquidGlassSwipePage index={0} progress={pagerProgress} width={screenWidth} theme={theme}>
+            <View style={{ width: screenWidth, flex: 1 }}>
               <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.vinylCenterWrap}>
               <VinylTurntable
@@ -470,10 +463,10 @@ export const FullPlayerModal: React.FC = () => {
               )}
             </View>
               </View>
-            </LiquidGlassSwipePage>
+            </View>
 
             {/* Page 1: Full Synchronized Lyrics OR Bilingual Podcast Study View */}
-            <LiquidGlassSwipePage index={1} progress={pagerProgress} width={screenWidth} theme={theme}>
+            <View style={{ width: screenWidth, flex: 1 }}>
               <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.lyricsHeader}>
               <Text
@@ -501,9 +494,9 @@ export const FullPlayerModal: React.FC = () => {
 
             {isPodcast ? (
               <View style={{ flex: 1 }}>
-                {/* AndroidLiquidGlass Draggable/Tappable Bilingual Mode Switch + Translate Trigger */}
+                {/* Clean Static Bilingual Mode Switch + Translate Trigger */}
                 <View style={styles.bilingualToolbar}>
-                  <LiquidGlassSegmented<SubtitleDisplayMode>
+                  <StaticSegmented<SubtitleDisplayMode>
                     options={[
                       { id: 'bilingual', label: bilingualPairLabel },
                       {
@@ -634,11 +627,7 @@ export const FullPlayerModal: React.FC = () => {
                       </View>
                     ) : null}
 
-                    <LiquidGlassContentTransition
-                      transitionKey={subtitleDisplayMode}
-                      direction={subSlideDir}
-                      theme={theme}
-                    >
+                    <View style={{ flex: 1 }}>
                       <FlatList
                         ref={bilingualListRef}
                         data={bilingualSubtitles}
@@ -708,7 +697,7 @@ export const FullPlayerModal: React.FC = () => {
                           );
                         }}
                       />
-                    </LiquidGlassContentTransition>
+                    </View>
                   </>
                 )}
               </View>
@@ -761,7 +750,7 @@ export const FullPlayerModal: React.FC = () => {
               />
             )}
               </View>
-            </LiquidGlassSwipePage>
+            </View>
           </ScrollView>
         </View>
 
@@ -961,21 +950,46 @@ export const FullPlayerModal: React.FC = () => {
             ) : null}
           </View>
 
-          {/* Kyant0 AndroidLiquidGlass Seekable Droplet Slider */}
+          {/* Clean Seekable Progress Bar */}
           <View style={styles.progressSection}>
-            <LiquidSlider
-              value={progress}
-              onCommit={(ratio) => {
-                if (durationMs > 0) {
-                  void seekToMs(Math.round(ratio * durationMs));
-                }
+            <Pressable
+              style={styles.seekHitArea}
+              onLayout={(e) => setSeekBarWidth(e.nativeEvent.layout.width)}
+              onPress={(e) => {
+                if (durationMs <= 0 || seekBarWidth <= 0) return;
+                const ratio = Math.min(
+                  1,
+                  Math.max(0, e.nativeEvent.locationX / seekBarWidth)
+                );
+                void seekToMs(Math.round(ratio * durationMs));
               }}
-              trackColor={theme.playerProgressTrack}
-              fillColor={theme.playerProgressFill}
-              thumbColor={theme.playerProgressThumb}
-              isDark={theme.isDark}
-              squareTrack={isEndfieldTheme(theme)}
-            />
+            >
+              <View
+                style={[
+                  styles.seekTrack,
+                  { backgroundColor: theme.playerProgressTrack },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.seekFill,
+                    {
+                      width: `${progress * 100}%`,
+                      backgroundColor: theme.playerProgressFill,
+                    },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.seekThumb,
+                    {
+                      left: `${progress * 100}%`,
+                      backgroundColor: theme.playerProgressThumb,
+                    },
+                  ]}
+                />
+              </View>
+            </Pressable>
 
             <View style={styles.timeRow}>
               <Text
@@ -997,9 +1011,9 @@ export const FullPlayerModal: React.FC = () => {
             </View>
           </View>
 
-          {/* 5-Button Transport Bar (Kyant0 LiquidPressable + AGSL Glass Play Lens) */}
+          {/* 5-Button Transport Bar (Exact original positions, clean no-animation buttons) */}
           <View style={styles.transportRow}>
-            <LiquidPressable
+            <Pressable
               onPress={() => void handleCycleMode()}
               style={styles.sideCtrlBtn}
               hitSlop={10}
@@ -1024,9 +1038,9 @@ export const FullPlayerModal: React.FC = () => {
                   </Text>
                 ) : null}
               </View>
-            </LiquidPressable>
+            </Pressable>
 
-            <LiquidPressable
+            <Pressable
               onPress={() => void playPrevious()}
               style={styles.sideCtrlBtn}
               hitSlop={10}
@@ -1036,19 +1050,14 @@ export const FullPlayerModal: React.FC = () => {
                 size={28}
                 color={theme.playerControlIcon}
               />
-            </LiquidPressable>
+            </Pressable>
 
-            <LiquidPressable
+            <Pressable
               onPress={() => void togglePlayPause()}
-              glass
-              cornerRadius={isEndfieldTheme(theme) ? 16 : 33}
-              isDark={theme.isDark}
-              tintColor={theme.playerPlayBtnBg}
-              surfaceColor={theme.playerPlayBtnBg}
               style={[
                 styles.playMainBtn,
                 {
-                  borderRadius: isEndfieldTheme(theme) ? 16 : 33,
+                  backgroundColor: theme.playerPlayBtnBg,
                   shadowColor: theme.shadowColor,
                 },
               ]}
@@ -1059,9 +1068,9 @@ export const FullPlayerModal: React.FC = () => {
                 color={theme.playerPlayBtnIcon}
                 style={!isPlaying ? { marginLeft: 3 } : undefined}
               />
-            </LiquidPressable>
+            </Pressable>
 
-            <LiquidPressable
+            <Pressable
               onPress={() => void playNext(true)}
               style={styles.sideCtrlBtn}
               hitSlop={10}
@@ -1071,9 +1080,9 @@ export const FullPlayerModal: React.FC = () => {
                 size={28}
                 color={theme.playerControlIcon}
               />
-            </LiquidPressable>
+            </Pressable>
 
-            <LiquidPressable
+            <Pressable
               onPress={() => setQueueVisible(true)}
               style={styles.sideCtrlBtn}
               hitSlop={10}
@@ -1083,7 +1092,7 @@ export const FullPlayerModal: React.FC = () => {
                 size={25}
                 color={theme.playerControlIcon}
               />
-            </LiquidPressable>
+            </Pressable>
           </View>
         </View>
 
@@ -1111,7 +1120,7 @@ export const FullPlayerModal: React.FC = () => {
           onModeToast={showToast}
         />
       </SafeAreaView>
-    </LiquidGlassModalShell>
+    </Modal>
   );
 };
 

@@ -1,15 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
-import { LiquidPressable } from './LiquidButton';
 
 /**
- * Always-present MiniPlayerBar wrapped in AndroidLiquidGlass AGSL surface
- * with tactile Kyant0 LiquidPressable controls and Endfield industrial styling.
+ * Clean, zero-animation persistent MiniPlayerBar matching the original 19:45 layout:
+ * [Cover] [Track Title / Artist] [Heart] [Play/Pause] [Queue]
  */
 export const MiniPlayerBar: React.FC = () => {
   const theme = useTheme();
@@ -52,7 +51,7 @@ export const MiniPlayerBar: React.FC = () => {
         },
       ]}
     >
-      {/* Top 2px progress trace */}
+      {/* Subtle 2px top progress bar */}
       <View
         style={[
           styles.progressTrack,
@@ -81,127 +80,107 @@ export const MiniPlayerBar: React.FC = () => {
       </View>
 
       <View style={styles.row}>
-          {/* Cover + Track Title */}
-          <LiquidPressable
-            onPress={handleOpenPlayer}
-            intensity={0.45}
-            style={styles.trackTouch}
+        {/* Cover + Track Title */}
+        <Pressable style={styles.trackTouch} onPress={handleOpenPlayer}>
+          <View
+            style={[
+              styles.coverBox,
+              {
+                borderColor: endfield ? theme.borderStrong : theme.border,
+                borderRadius: endfield ? 0 : 12,
+                backgroundColor: theme.surfaceSoft,
+              },
+            ]}
           >
-            <View
-              style={[
-                styles.coverBox,
-                {
-                  borderColor: endfield ? theme.borderStrong : theme.border,
-                  borderRadius: endfield ? 0 : 12,
-                  backgroundColor: theme.surfaceSoft,
-                },
-              ]}
-            >
-              {currentTrack?.coverUrl ? (
-                <Image
-                  source={{ uri: currentTrack.coverUrl }}
-                  style={styles.cover}
-                  contentFit="cover"
-                  transition={160}
+            {currentTrack?.coverUrl ? (
+              <Image
+                source={{ uri: currentTrack.coverUrl }}
+                style={styles.cover}
+                contentFit="cover"
+              />
+            ) : (
+              <LinearGradient
+                colors={theme.primaryGradient}
+                style={styles.coverPlaceholder}
+              >
+                <Ionicons
+                  name="musical-notes"
+                  size={18}
+                  color={theme.textOnPrimary}
                 />
-              ) : (
-                <LinearGradient
-                  colors={theme.primaryGradient}
-                  style={styles.coverPlaceholder}
-                >
-                  <Ionicons
-                    name="musical-notes"
-                    size={18}
-                    color={theme.textOnPrimary}
-                  />
-                </LinearGradient>
-              )}
-            </View>
+              </LinearGradient>
+            )}
+          </View>
 
-            <View style={styles.info}>
-              <Text
-                style={[
-                  styles.title,
-                  { color: theme.textPrimary, fontFamily: theme.fontBody },
-                ]}
-                numberOfLines={1}
-              >
-                {currentTrack ? currentTrack.title : '音響再生装置 〇一'}
-              </Text>
-              <Text
-                style={[
-                  styles.subtitle,
-                  {
-                    color: theme.textSecondary,
-                    fontFamily: endfield ? theme.fontDisplay : theme.fontBody,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {currentTrack
-                  ? currentTrack.artist
-                  : endfield
-                    ? '// READY · SELECT TRACK'
-                    : '下滑首页发现喜欢的旋律'}
-              </Text>
-            </View>
-          </LiquidPressable>
+          <View style={styles.info}>
+            <Text
+              style={[
+                styles.title,
+                { color: theme.textPrimary, fontFamily: theme.fontBody },
+              ]}
+              numberOfLines={1}
+            >
+              {currentTrack ? currentTrack.title : '音響再生装置 〇一'}
+            </Text>
+            <Text
+              style={[styles.subtitle, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              {currentTrack ? currentTrack.artist : '下滑首页发现喜欢的旋律'}
+            </Text>
+          </View>
+        </Pressable>
 
-          {/* Action buttons: [Favorite] [Play/Pause] [Queue] */}
-          <LiquidPressable
-            onPress={() => {
-              if (currentTrack) {
-                void toggleFavoriteCurrent();
-              }
-            }}
-            style={styles.iconBtn}
-            hitSlop={8}
-          >
-            <Ionicons
-              name={isFav ? 'heart' : 'heart-outline'}
-              size={20}
-              color={
-                isFav
-                  ? endfield
-                    ? theme.danger
-                    : theme.coral
-                  : theme.textSecondary
-              }
-            />
-          </LiquidPressable>
+        {/* Original action buttons: [Favorite] [Play/Pause] [Queue], no extra backgrounds */}
+        <Pressable
+          onPress={() => {
+            if (currentTrack) {
+              void toggleFavoriteCurrent();
+            }
+          }}
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
+          <Ionicons
+            name={isFav ? 'heart' : 'heart-outline'}
+            size={21}
+            color={
+              isFav
+                ? endfield
+                  ? theme.danger
+                  : theme.coral
+                : theme.textSecondary
+            }
+          />
+        </Pressable>
 
-          <LiquidPressable
-            onPress={() => {
-              if (currentTrack) {
-                void togglePlayPause();
-              } else {
-                setQueueDrawerVisible(true);
-              }
-            }}
-            glass
-            cornerRadius={endfield ? 8 : 17}
-            isDark={theme.isDark}
-            tintColor={theme.primary}
-            surfaceColor={endfield ? '#FFFA00' : theme.primarySoft}
-            style={styles.playBtn}
-            hitSlop={6}
-          >
-            <Ionicons
-              name={isPlaying ? 'pause' : 'play'}
-              size={18}
-              color={endfield ? '#161616' : theme.primary}
-              style={!isPlaying ? { marginLeft: 2 } : undefined}
-            />
-          </LiquidPressable>
+        <Pressable
+          onPress={() => {
+            if (currentTrack) {
+              void togglePlayPause();
+            } else {
+              setQueueDrawerVisible(true);
+            }
+          }}
+          style={styles.iconBtn}
+          hitSlop={6}
+        >
+          <Ionicons
+            name={isPlaying ? 'pause' : 'play'}
+            size={21}
+            color={endfield ? theme.textPrimary : theme.primary}
+            style={!isPlaying ? { marginLeft: 2 } : undefined}
+          />
+        </Pressable>
 
-          <LiquidPressable
-            onPress={() => setQueueDrawerVisible(true)}
-            style={styles.iconBtn}
-            hitSlop={8}
-          >
-            <Ionicons name="list" size={21} color={theme.textPrimary} />
-          </LiquidPressable>
-        </View>
+        <Pressable
+          onPress={() => setQueueDrawerVisible(true)}
+          style={styles.iconBtn}
+          hitSlop={8}
+        >
+          <Ionicons name="list" size={22} color={theme.textPrimary} />
+        </Pressable>
+      </View>
     </View>
   );
 };
@@ -228,11 +207,11 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 11,
   },
   coverBox: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -255,15 +234,9 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 11,
-    marginTop: 1,
+    marginTop: 2,
   },
   iconBtn: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playBtn: {
     width: 34,
     height: 34,
     alignItems: 'center',

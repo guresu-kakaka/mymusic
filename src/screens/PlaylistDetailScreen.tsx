@@ -17,8 +17,6 @@ import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
-import { LiquidGlassModalShell } from '@/components/LiquidGlassControls';
-import { LiquidPressable } from '@/components/LiquidButton';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
@@ -155,7 +153,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 </Text>
               ) : null}
 
-              <LiquidPressable
+              <Pressable
                 disabled={playableTracks.length === 0}
                 onPress={() => {
                   if (playableTracks.length > 0) {
@@ -163,11 +161,6 @@ export const PlaylistDetailScreen: React.FC = () => {
                     setPlayerModalVisible(true);
                   }
                 }}
-                glass
-                cornerRadius={isEndfieldTheme(theme) ? 8 : 999}
-                isDark={theme.isDark}
-                tintColor={theme.primary}
-                surfaceColor={isEndfieldTheme(theme) ? '#FFFA00' : theme.primary}
                 style={{ opacity: playableTracks.length === 0 ? 0.45 : 1, marginTop: 14 }}
               >
                 <LinearGradient
@@ -176,7 +169,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   end={{ x: 1, y: 0 }}
                   style={[
                     styles.playAllBtn,
-                    { borderRadius: isEndfieldTheme(theme) ? 8 : theme.radiusPill },
+                    { borderRadius: theme.radiusPill },
                   ]}
                 >
                   <Ionicons name="play" size={16} color={theme.textOnPrimary} />
@@ -184,7 +177,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                     播放全部可播曲目（{playableTracks.length}）
                   </Text>
                 </LinearGradient>
-              </LiquidPressable>
+              </Pressable>
             </View>
           }
           renderItem={({ item, index }) => {
@@ -285,21 +278,27 @@ export const PlaylistDetailScreen: React.FC = () => {
         />
       )}
 
-      {/* Manual Source Switch Modal (AndroidLiquidGlass Sheet Transition) */}
-      <LiquidGlassModalShell
+      {/* Manual Source Switch Modal */}
+      <Modal
         visible={Boolean(rematchItem)}
-        onClose={() => setRematchItem(null)}
-        variant="sheet"
-        theme={theme}
-        contentStyle={[
-          styles.modalSheet,
-          {
-            backgroundColor: theme.surfaceElevated,
-            borderTopColor: theme.borderStrong,
-          },
-        ]}
+        transparent
+        animationType="none"
+        onRequestClose={() => setRematchItem(null)}
       >
-        <View style={{ flex: 1 }}>
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setRematchItem(null)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderTopColor: theme.borderStrong,
+              },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text
                 style={[
@@ -382,8 +381,9 @@ export const PlaylistDetailScreen: React.FC = () => {
                 )}
               />
             )}
+          </View>
         </View>
-      </LiquidGlassModalShell>
+      </Modal>
     </View>
   );
 };

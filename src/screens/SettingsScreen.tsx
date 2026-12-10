@@ -24,10 +24,8 @@ import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 import { RecommendationRepo } from '@/db/repositories';
 import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
 import { formatBytes } from '@/theme/tokens';
-import { getCardShadow, isEndfieldTheme, THEME_LIST, useTheme } from '@/theme/themes';
+import { getCardShadow, THEME_LIST, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
-import { LiquidToggle } from '@/components/LiquidToggle';
-import { LiquidPressable } from '@/components/LiquidButton';
 
 export const SettingsScreen: React.FC = () => {
   const theme = useTheme();
@@ -286,13 +284,13 @@ export const SettingsScreen: React.FC = () => {
                 <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
                   开启桌面悬浮歌词
                 </Text>
-                <LiquidToggle
+                <Switch
                   value={settings.desktopLyricsEnabled}
                   onValueChange={() => void toggleDesktopLyrics()}
-                  activeColor={isEndfieldTheme(theme) ? '#FFFA00' : theme.primary}
-                  inactiveColor={theme.surfaceSoft}
-                  thumbColor={isEndfieldTheme(theme) ? '#161616' : '#FFFFFF'}
-                  isDark={theme.isDark}
+                  trackColor={{ false: theme.surfaceSoft, true: theme.primarySoft }}
+                  thumbColor={
+                    settings.desktopLyricsEnabled ? theme.primary : theme.textMuted
+                  }
                 />
               </View>
               {settings.desktopLyricsEnabled ? (
@@ -300,13 +298,13 @@ export const SettingsScreen: React.FC = () => {
                   <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
                     锁定悬浮窗（不遮挡其他应用操作）
                   </Text>
-                  <LiquidToggle
+                  <Switch
                     value={settings.desktopLyricsLocked}
                     onValueChange={() => void toggleDesktopLyricsLock()}
-                    activeColor={isEndfieldTheme(theme) ? '#FFFA00' : theme.primary}
-                    inactiveColor={theme.surfaceSoft}
-                    thumbColor={isEndfieldTheme(theme) ? '#161616' : '#FFFFFF'}
-                    isDark={theme.isDark}
+                    trackColor={{ false: theme.surfaceSoft, true: theme.primarySoft }}
+                    thumbColor={
+                      settings.desktopLyricsLocked ? theme.primary : theme.textMuted
+                    }
                   />
                 </View>
               ) : null}
@@ -827,16 +825,14 @@ export const SettingsScreen: React.FC = () => {
                       color={theme.textSecondary}
                     />
                   </Pressable>
-                  <LiquidToggle
+                  <Switch
                     value={record.enabled}
                     onValueChange={async (val) => {
                       await PluginManager.setEnabled(record.id, val);
                       await refreshPlugins();
                     }}
-                    activeColor={isEndfieldTheme(theme) ? '#FFFA00' : theme.primary}
-                    inactiveColor={theme.border}
-                    thumbColor={isEndfieldTheme(theme) ? '#161616' : '#FFFFFF'}
-                    isDark={theme.isDark}
+                    trackColor={{ false: theme.border, true: theme.primarySoft }}
+                    thumbColor={record.enabled ? theme.primary : theme.textMuted}
                   />
                   {!record.isBuiltin ? (
                     <Pressable

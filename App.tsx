@@ -146,7 +146,7 @@ export default function App() {
                         fontSize: 16,
                         fontWeight: '700',
                       },
-                      animation: 'fade_from_bottom',
+                      animation: 'none',
                     }}
                   >
                     <Stack.Screen
@@ -196,7 +196,7 @@ export default function App() {
               <Modal
                 visible={queueDrawerVisible}
                 transparent
-                animationType="fade"
+                animationType="none"
                 onRequestClose={() => setQueueDrawerVisible(false)}
               >
                 <PlayerQueueDrawer

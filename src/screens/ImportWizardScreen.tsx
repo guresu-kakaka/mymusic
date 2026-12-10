@@ -22,7 +22,7 @@ import {
 } from '@/services/importer/urlParser';
 import { parseBatchPlaylistText, TextLineOrder } from '@/services/importer/textParser';
 import { importAndMatchPlaylist } from '@/services/importer/importService';
-import { LiquidGlassSegmented } from '@/components/LiquidGlassControls';
+import { StaticSegmented } from '@/components/StaticTabs';
 import { PlaylistOriginPlatform } from '@/types';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -200,8 +200,8 @@ export const ImportWizardScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Mode Switcher (AndroidLiquidGlass Segmented Control) */}
-        <LiquidGlassSegmented<ImportMode>
+        {/* Mode Switcher */}
+        <StaticSegmented<ImportMode>
           options={[
             { id: 'url', label: '链接 / ID 解析' },
             { id: 'text', label: '文本批量导入' },

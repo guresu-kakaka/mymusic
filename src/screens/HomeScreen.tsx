@@ -27,11 +27,7 @@ import {
   fetchDiscoveryPage,
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
-import {
-  LiquidGlassSwipePage,
-  LiquidGlassTabStrip,
-} from '@/components/LiquidGlassControls';
-import { LiquidPressable } from '@/components/LiquidButton';
+import { StaticTabStrip } from '@/components/StaticTabs';
 import { EndfieldChamferBox } from '@/components/EndfieldPrimitives';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
@@ -269,9 +265,8 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
       if (card.kind === 'collection') {
         const imgHeight = Math.round(colWidth * 1.08);
         return (
-          <LiquidPressable
+          <Pressable
             key={card.id}
-            intensity={0.55}
             style={[
               styles.cardBase,
               {
@@ -372,7 +367,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
                 </View>
               </View>
             </View>
-          </LiquidPressable>
+          </Pressable>
         );
       }
 
@@ -382,9 +377,8 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
           : Math.round(colWidth * 0.96);
 
       return (
-        <LiquidPressable
+        <Pressable
           key={card.id}
-          intensity={0.55}
           style={[
             styles.cardBase,
             {
@@ -466,7 +460,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
               </View>
             </View>
           </View>
-        </LiquidPressable>
+        </Pressable>
       );
     };
 
@@ -640,7 +634,7 @@ export const HomeScreen: React.FC = () => {
               // AUDIO.01 │ 音響再生装置
             </Text>
           </View>
-          <LiquidPressable
+          <Pressable
             onPress={() =>
               useAppStore.getState().updateSettings({
                 themeId: theme.isDark ? 'endfieldLight' : 'endfieldDark',
@@ -659,102 +653,75 @@ export const HomeScreen: React.FC = () => {
                 {theme.isDark ? 'NIGHT' : 'PAPER'}
               </Text>
             </EndfieldChamferBox>
-          </LiquidPressable>
+          </Pressable>
         </View>
       ) : null}
 
-      {/* Top Capsule Search Header + Theme Switch & Settings */}
+      {/* Top Capsule Search Header + Theme Switch & Settings (Exact original 19:45 layout) */}
       <View style={styles.topHeader}>
-        <View style={{ flex: 1 }}>
-          <LiquidPressable
-            glass
-            cornerRadius={isEndfieldTheme(theme) ? 10 : 999}
-            isDark={theme.isDark}
-            surfaceColor={
-              isEndfieldTheme(theme)
-                ? theme.surface
-                : theme.surfaceGlass
-            }
-            intensity={0.5}
+        <Pressable
+          style={[
+            styles.searchCapsule,
+            {
+              backgroundColor: theme.surfaceGlass,
+              borderColor: theme.border,
+              borderRadius: isEndfieldTheme(theme) ? 0 : 20,
+            },
+            theme.id === 'lavender' ? cardShadow : undefined,
+          ]}
+          onPress={() => navigation.navigate('Search')}
+        >
+          <View
             style={[
-              styles.searchCapsule,
+              styles.searchBadge,
               {
-                borderColor: theme.border,
+                backgroundColor: isEndfieldTheme(theme)
+                  ? '#FFFA00'
+                  : theme.primarySoft,
+                borderRadius: isEndfieldTheme(theme) ? 0 : 13,
               },
             ]}
-            onPress={() => navigation.navigate('Search')}
           >
-            <View
-              style={[
-                styles.searchBadge,
-                {
-                  backgroundColor: isEndfieldTheme(theme)
-                    ? '#FFFA00'
-                    : theme.primarySoft,
-                  borderRadius: isEndfieldTheme(theme) ? 4 : 13,
-                },
-              ]}
-            >
-              <Ionicons
-                name="search"
-                size={15}
-                color={isEndfieldTheme(theme) ? '#161616' : theme.primary}
-              />
-            </View>
-            <Text
-              style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
-              numberOfLines={1}
-            >
-              搜索歌曲、歌手或专辑...
-            </Text>
-          </LiquidPressable>
-        </View>
+            <Ionicons
+              name="search"
+              size={15}
+              color={isEndfieldTheme(theme) ? '#161616' : theme.primary}
+            />
+          </View>
+          <Text
+            style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
+            numberOfLines={1}
+          >
+            搜索歌曲、歌手或专辑...
+          </Text>
+        </Pressable>
 
-        <LiquidPressable
-          glass
-          cornerRadius={isEndfieldTheme(theme) ? 10 : 21}
-          isDark={theme.isDark}
-          surfaceColor={isEndfieldTheme(theme) ? theme.surface : theme.surfaceGlass}
-          style={[
-            styles.topIconBtn,
-            {
-              borderColor: theme.border,
-            },
-          ]}
+        <Pressable
+          style={styles.topIconBtn}
           onPress={() => setThemePickerVisible(true)}
           hitSlop={6}
         >
           <Ionicons
             name="color-palette-outline"
-            size={20}
+            size={21}
             color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
           />
-        </LiquidPressable>
+        </Pressable>
 
-        <LiquidPressable
-          glass
-          cornerRadius={isEndfieldTheme(theme) ? 10 : 21}
-          isDark={theme.isDark}
-          surfaceColor={isEndfieldTheme(theme) ? theme.surface : theme.surfaceGlass}
-          style={[
-            styles.topIconBtn,
-            {
-              borderColor: theme.border,
-            },
-          ]}
+        <Pressable
+          style={styles.topIconBtn}
           onPress={() => navigation.navigate('Settings')}
           hitSlop={6}
         >
-          <Ionicons name="settings-outline" size={20} color={theme.textPrimary} />
-        </LiquidPressable>
+          <Ionicons name="settings-outline" size={21} color={theme.textPrimary} />
+        </Pressable>
       </View>
 
-      {/* Kyant0 AndroidLiquidGlass Category Tab Strip (Synced with Horizontal Swipe) */}
-      <LiquidGlassTabStrip
+      {/* Clean Static Category Tab Strip (zero motion effects) */}
+      <StaticTabStrip
         options={HOME_TABS}
         activeIndex={activeIndex}
         onSelectIndex={handleSelectTabIndex}
-        scrollProgress={scrollProgress}
         theme={theme}
         height={44}
       />
@@ -793,13 +760,7 @@ export const HomeScreen: React.FC = () => {
           style={styles.pager}
         >
           {HOME_TABS.map((tab, idx) => (
-            <LiquidGlassSwipePage
-              key={tab.id}
-              index={idx}
-              progress={scrollProgress}
-              width={screenWidth}
-              theme={theme}
-            >
+            <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
               {tab.id === 'podcast' ? (
                 <View style={{ flex: 1 }}>
                   {visitedIndices.has(idx) ? <PodcastTabView /> : null}
@@ -812,7 +773,7 @@ export const HomeScreen: React.FC = () => {
                   pageWidth={screenWidth}
                 />
               )}
-            </LiquidGlassSwipePage>
+            </View>
           ))}
         </ScrollView>
       </View>
@@ -920,7 +881,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   searchCapsule: {
-    width: '100%',
+    flex: 1,
     height: 40,
     borderRadius: 20,
     borderWidth: 1,
@@ -941,10 +902,8 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   topIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },

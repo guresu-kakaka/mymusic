@@ -28,11 +28,7 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
-import {
-  LiquidGlassContentTransition,
-  LiquidGlassModalShell,
-  LiquidGlassSegmented,
-} from './LiquidGlassControls';
+import { StaticSegmented } from './StaticTabs';
 
 type SubFilter = 'all' | 'en' | 'ja' | 'discover';
 
@@ -324,10 +320,10 @@ export const PodcastTabView: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      {/* Kyant0 AndroidLiquidGlass Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
+      {/* Clean Static Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
       <View style={styles.subBarWrap}>
         <View style={styles.subBarFlexRow}>
-          <LiquidGlassSegmented<SubFilter>
+          <StaticSegmented<SubFilter>
             options={[
               { id: 'all', label: '全部' },
               { id: 'en', label: '英语' },
@@ -363,7 +359,7 @@ export const PodcastTabView: React.FC = () => {
         </View>
       </View>
 
-      <LiquidGlassContentTransition transitionKey={subFilter} theme={theme}>
+      <View style={{ flex: 1 }}>
       {subFilter === 'discover' ? (
         /* Apple Marketing Tools RSS + Podcast Index Discovery View */
         <ScrollView
@@ -782,23 +778,29 @@ export const PodcastTabView: React.FC = () => {
           )}
         </ScrollView>
       )}
-      </LiquidGlassContentTransition>
+      </View>
 
-      {/* Custom Order & Add RSS Modal (AndroidLiquidGlass Sheet Transition) */}
-      <LiquidGlassModalShell
+      {/* Custom Order & Add RSS Modal */}
+      <Modal
         visible={manageVisible}
-        onClose={() => setManageVisible(false)}
-        variant="sheet"
-        theme={theme}
-        contentStyle={[
-          styles.modalSheet,
-          {
-            backgroundColor: theme.surfaceElevated,
-            borderTopColor: theme.borderStrong,
-          },
-        ]}
+        transparent
+        animationType="none"
+        onRequestClose={() => setManageVisible(false)}
       >
-        <View style={{ flex: 1 }}>
+        <View style={styles.modalOverlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setManageVisible(false)}
+          />
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderTopColor: theme.borderStrong,
+              },
+            ]}
+          >
             <View style={styles.modalHeader}>
               <Text
                 style={[
@@ -949,8 +951,9 @@ export const PodcastTabView: React.FC = () => {
                 </Text>
               </Pressable>
             </ScrollView>
+          </View>
         </View>
-      </LiquidGlassModalShell>
+      </Modal>
     </View>
   );
 };

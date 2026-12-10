@@ -1,27 +1,10 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/theme/themes';
 import { MiniPlayerBar } from './MiniPlayerBar';
-import { LiquidBottomTabItem, LiquidBottomTabs } from './LiquidBottomTabs';
 
 export type RootTabKey = 'Home' | 'Mine';
-
-const ROOT_TABS: Array<LiquidBottomTabItem<RootTabKey>> = [
-  {
-    key: 'Home',
-    label: '首页',
-    eyebrow: 'HOME',
-    icon: 'home',
-    iconOutline: 'home-outline',
-  },
-  {
-    key: 'Mine',
-    label: '我的',
-    eyebrow: 'ARCHIVE',
-    icon: 'person',
-    iconOutline: 'person-outline',
-  },
-];
 
 interface PersistentBottomBarProps {
   activeRoute: string;
@@ -29,9 +12,9 @@ interface PersistentBottomBarProps {
 }
 
 /**
- * Always-present bottom dock:
- * - Upper layer: persistent AGSL Liquid Glass MiniPlayerBar
- * - Lower layer: Kyant0 `LiquidBottomTabs` draggable Liquid Glass navigation dock
+ * Clean, zero-animation persistent bottom dock matching the original 19:45 layout:
+ * - Upper layer: flush full-width MiniPlayerBar
+ * - Lower layer: 2-tab bar (首页 / 我的) with icon on top, label below, NO button background
  */
 export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
   activeRoute,
@@ -43,24 +26,69 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
     activeRoute === 'PlaylistDetail' ||
     activeRoute === 'ImportWizard' ||
     activeRoute === 'Settings';
-  const activeKey: RootTabKey = isMine ? 'Mine' : 'Home';
+  const isHome = !isMine;
 
   return (
-    <View
-      style={[
-        styles.wrapper,
-        {
-          backgroundColor: theme.dockBg,
-        },
-      ]}
-    >
+    <View style={[styles.wrapper, { backgroundColor: theme.dockBg }]}>
       <MiniPlayerBar />
-      <LiquidBottomTabs<RootTabKey>
-        items={ROOT_TABS}
-        activeKey={activeKey}
-        onSelect={onSelectTab}
-        theme={theme}
-      />
+
+      <View
+        style={[
+          styles.tabBar,
+          {
+            backgroundColor: theme.dockBg,
+            borderTopColor: theme.isDark
+              ? 'rgba(255,255,255,0.05)'
+              : 'rgba(125, 92, 246, 0.06)',
+          },
+        ]}
+      >
+        <Pressable
+          style={styles.tabItem}
+          onPress={() => onSelectTab('Home')}
+          hitSlop={6}
+        >
+          <Ionicons
+            name={isHome ? 'home' : 'home-outline'}
+            size={22}
+            color={isHome ? theme.dockActive : theme.dockInactive}
+          />
+          <Text
+            style={[
+              styles.tabLabel,
+              {
+                color: isHome ? theme.dockActive : theme.dockInactive,
+                fontWeight: isHome ? '800' : '600',
+              },
+            ]}
+          >
+            首页
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.tabItem}
+          onPress={() => onSelectTab('Mine')}
+          hitSlop={6}
+        >
+          <Ionicons
+            name={isMine ? 'person' : 'person-outline'}
+            size={22}
+            color={isMine ? theme.dockActive : theme.dockInactive}
+          />
+          <Text
+            style={[
+              styles.tabLabel,
+              {
+                color: isMine ? theme.dockActive : theme.dockInactive,
+                fontWeight: isMine ? '800' : '600',
+              },
+            ]}
+          >
+            我的
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 };
@@ -68,5 +96,23 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
+  },
+  tabBar: {
+    flexDirection: 'row',
+    height: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingBottom: 2,
+  },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    height: '100%',
+  },
+  tabLabel: {
+    fontSize: 11,
   },
 });
