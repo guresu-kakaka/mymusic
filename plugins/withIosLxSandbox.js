@@ -54,12 +54,14 @@ function withIosLxSandbox(config) {
           targetUuid: target.uuid,
         });
       } else {
-        IOSConfig.XcodeUtils.addResourceFileToGroup({
+        IOSConfig.XcodeUtils.addFileToGroupAndLink({
           filepath: filePath,
           groupName: groupPath,
           project,
-          isBuildFile: false,
-          verbose: false,
+          targetUuid: target.uuid,
+          addFileToProject({ project: proj, file: f }) {
+            proj.addToPbxFileReferenceSection(f);
+          },
         });
       }
     }
