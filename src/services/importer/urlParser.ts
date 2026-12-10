@@ -1,10 +1,14 @@
 import { PlaylistOriginPlatform } from '@/types';
 import { withTimeout } from '@/plugins/runtime';
 
+export type ExternalImportPlatform = Exclude<PlaylistOriginPlatform, 'local'>;
+
 export interface ParsedPlaylistReference {
-  platform: Exclude<PlaylistOriginPlatform, 'local'>;
+  platform: ExternalImportPlatform;
   playlistId: string;
   normalizedUrl: string;
+  resourceType?: 'playlist' | 'album' | 'song';
+  storefront?: string;
 }
 
 export interface RawImportTrack {
@@ -15,7 +19,7 @@ export interface RawImportTrack {
 }
 
 export interface ImportedPlaylistMetadata {
-  platform: Exclude<PlaylistOriginPlatform, 'local'>;
+  platform: ExternalImportPlatform;
   originId: string;
   originUrl: string;
   name: string;
@@ -26,22 +30,145 @@ export interface ImportedPlaylistMetadata {
   blockReason?: string;
 }
 
+export function formatOriginPlatformLabel(
+  platform: PlaylistOriginPlatform | undefined,
+  variant: 'short' | 'import' = 'import'
+): string {
+  switch (platform) {
+    case 'netease':
+      return variant === 'short' ? '网易云音乐' : '网易云导入';
+    case 'apple':
+      return variant === 'short' ? 'Apple Music' : 'Apple Music 导入';
+    case 'qq':
+      return variant === 'short' ? 'QQ音乐' : 'QQ音乐导入';
+    case 'kugou':
+      return variant === 'short' ? '酷狗' : '酷狗导入';
+    default:
+      return variant === 'short' ? '本地自建' : '本地歌单';
+  }
+}
+
+function upgradeHttps(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  return url.replace(/^http:\/\//i, 'https://');
+}
+
+function cleanExtractedUrl(raw: string): string {
+  return raw.replace(/[),.;!?。，！？）】》"'`]+$/g, '');
+}
+
 /**
- * Extracts QQ Music or Kugou Music playlist identifier from share links,
- * share text snippets, or direct numeric/gcid IDs.
+ * Extracts NetEase Cloud Music, Apple Music, QQ Music, or Kugou Music
+ * playlist / album identifier from share links, share text snippets, or direct IDs.
  */
 export function parsePlaylistReference(
   input: string,
-  hintPlatform?: Exclude<PlaylistOriginPlatform, 'local'>
+  hintPlatform?: ExternalImportPlatform
 ): ParsedPlaylistReference | null {
   const trimmed = input.trim();
   if (!trimmed) return null;
 
   // Extract first URL if the user pasted a full share message ("分享歌单 xxx https://...")
   const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
-  const candidate = urlMatch ? urlMatch[0] : trimmed;
+  const candidate = urlMatch ? cleanExtractedUrl(urlMatch[0]) : trimmed;
 
-  // 1. QQ Music URL patterns
+  // 1. NetEase Cloud Music URL patterns (desktop /#/playlist, mobile y.music.163.com, short 163cn.tv)
+  if (/(?:music\.163\.com|163cn\.tv)/i.test(candidate)) {
+    const albumMatch =
+      candidate.match(/\/album(?:\/|\?[^#]*[?&]?id=)(\d+)/i) ||
+      candidate.match(/#\/album\?[^#\s]*id=(\d+)/i);
+    if (albumMatch) {
+      return {
+        platform: 'netease',
+        playlistId: albumMatch[1],
+        resourceType: 'album',
+        normalizedUrl: `https://music.163.com/#/album?id=${albumMatch[1]}`,
+      };
+    }
+
+    const playlistMatch =
+      candidate.match(/\/playlist\/(\d+)/i) ||
+      candidate.match(/[?&#](?:id|playlistId)=(\d+)/i);
+    if (playlistMatch) {
+      return {
+        platform: 'netease',
+        playlistId: playlistMatch[1],
+        resourceType: 'playlist',
+        normalizedUrl: `https://music.163.com/#/playlist?id=${playlistMatch[1]}`,
+      };
+    }
+
+    // Short link (e.g. http://163cn.tv/xxxxxx)
+    return {
+      platform: 'netease',
+      playlistId: '',
+      resourceType: 'playlist',
+      normalizedUrl: candidate,
+    };
+  }
+
+  // 2. Apple Music URL patterns (music.apple.com / itunes.apple.com)
+  if (/(?:music|itunes)\.apple\.com/i.test(candidate)) {
+    const sfMatch = candidate.match(/apple\.com\/([a-z]{2})\//i);
+    const storefront = (sfMatch?.[1] || 'cn').toLowerCase();
+
+    // Playlist: /<sf>/playlist/<slug>/pl.xxx or /<sf>/playlist/pl.u-xxx
+    const plMatch = candidate.match(/\/playlist\/(?:[^/?#]+\/)?(pl\.[a-zA-Z0-9._-]+)/i);
+    if (plMatch) {
+      return {
+        platform: 'apple',
+        playlistId: plMatch[1],
+        resourceType: 'playlist',
+        storefront,
+        normalizedUrl: candidate.split('#')[0],
+      };
+    }
+
+    // Single song: /<sf>/song/<slug>/<id>
+    const songMatch = candidate.match(/\/song\/(?:[^/?#]+\/)?(\d{5,15})/i);
+    if (songMatch) {
+      return {
+        platform: 'apple',
+        playlistId: songMatch[1],
+        resourceType: 'song',
+        storefront,
+        normalizedUrl: candidate.split('#')[0],
+      };
+    }
+
+    // Album (optionally with ?i=<trackId>): /<sf>/album/<slug>/<id>
+    const albMatch = candidate.match(/\/album\/(?:[^/?#]+\/)?(\d{5,15})/i);
+    if (albMatch) {
+      return {
+        platform: 'apple',
+        playlistId: albMatch[1],
+        resourceType: 'album',
+        storefront,
+        normalizedUrl: candidate.split('#')[0],
+      };
+    }
+
+    return {
+      platform: 'apple',
+      playlistId: '',
+      resourceType: 'playlist',
+      storefront,
+      normalizedUrl: candidate,
+    };
+  }
+
+  // 3. Direct Apple Music playlist ID (pl.xxxx or pl.u-xxxx)
+  if (/^pl\.[a-zA-Z0-9._-]{6,}$/i.test(trimmed)) {
+    return {
+      platform: 'apple',
+      playlistId: trimmed,
+      resourceType: 'playlist',
+      storefront: 'cn',
+      normalizedUrl: `https://music.apple.com/cn/playlist/${trimmed}`,
+    };
+  }
+
+  // 4. QQ Music URL patterns
   if (/qq\.com/i.test(candidate)) {
     const idMatch =
       candidate.match(/\/playlist\/(\d+)/i) ||
@@ -54,7 +181,6 @@ export function parsePlaylistReference(
         normalizedUrl: `https://y.qq.com/n/ryqq/playlist/${idMatch[1]}`,
       };
     }
-    // Short link (e.g. c6.y.qq.com/base/fcgi-bin/u?__=...)
     return {
       platform: 'qq',
       playlistId: '',
@@ -62,7 +188,7 @@ export function parsePlaylistReference(
     };
   }
 
-  // 2. Kugou Music URL patterns
+  // 5. Kugou Music URL patterns
   if (/kugou\.com/i.test(candidate)) {
     const gcidMatch = candidate.match(/(gcid_[a-zA-Z0-9]+)/i);
     if (gcidMatch) {
@@ -90,7 +216,7 @@ export function parsePlaylistReference(
     };
   }
 
-  // 3. Direct Kugou gcid string
+  // 6. Direct Kugou gcid string
   if (/^gcid_[a-zA-Z0-9]+$/i.test(trimmed)) {
     return {
       platform: 'kugou',
@@ -99,9 +225,26 @@ export function parsePlaylistReference(
     };
   }
 
-  // 4. Direct numeric playlist ID with platform hint
+  // 7. Direct numeric playlist ID with platform hint
   if (/^\d{5,15}$/.test(trimmed)) {
-    const platform = hintPlatform ?? 'qq';
+    const platform = hintPlatform ?? 'netease';
+    if (platform === 'netease') {
+      return {
+        platform: 'netease',
+        playlistId: trimmed,
+        resourceType: 'playlist',
+        normalizedUrl: `https://music.163.com/#/playlist?id=${trimmed}`,
+      };
+    }
+    if (platform === 'apple') {
+      return {
+        platform: 'apple',
+        playlistId: trimmed,
+        resourceType: 'album',
+        storefront: 'cn',
+        normalizedUrl: `https://music.apple.com/cn/album/${trimmed}`,
+      };
+    }
     return {
       platform,
       playlistId: trimmed,
@@ -127,6 +270,28 @@ function looksLikeAntiBotGate(html: string, status: number): boolean {
   );
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
+function parseIsoDurationMs(iso?: string): number | undefined {
+  if (!iso) return undefined;
+  const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i);
+  if (!m) return undefined;
+  const hours = Number(m[1] || 0);
+  const mins = Number(m[2] || 0);
+  const secs = Number(m[3] || 0);
+  const totalMs = Math.round((hours * 3600 + mins * 60 + secs) * 1000);
+  return totalMs > 0 ? totalMs : undefined;
+}
+
 async function resolveShortRedirect(url: string): Promise<string> {
   try {
     const res = await withTimeout(
@@ -135,7 +300,7 @@ async function resolveShortRedirect(url: string): Promise<string> {
         redirect: 'follow',
         headers: {
           'User-Agent':
-            'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+            'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36',
         },
       }),
       8000,
@@ -146,6 +311,562 @@ async function resolveShortRedirect(url: string): Promise<string> {
     return url;
   }
 }
+
+/* ============================================================================
+ * 1. NetEase Cloud Music (网易云音乐) Parser — Playlists & Albums
+ * ========================================================================== */
+
+interface NeteaseSongItem {
+  id?: number;
+  name?: string;
+  ar?: Array<{ name?: string }>;
+  artists?: Array<{ name?: string }>;
+  al?: { name?: string };
+  album?: { name?: string };
+  dt?: number;
+  duration?: number;
+}
+
+function mapNeteaseSong(s: NeteaseSongItem): RawImportTrack | null {
+  const title = s.name?.trim();
+  if (!title) return null;
+  const artistList = s.ar ?? s.artists ?? [];
+  const artist =
+    artistList
+      .map((a) => a.name?.trim())
+      .filter(Boolean)
+      .join(' / ') || 'Unknown Artist';
+  const album = s.al?.name?.trim() || s.album?.name?.trim() || undefined;
+  const durationMs = s.dt || s.duration || undefined;
+  return { title, artist, album, durationMs };
+}
+
+async function fetchNeteaseSongsByIds(ids: number[]): Promise<Map<number, RawImportTrack>> {
+  const result = new Map<number, RawImportTrack>();
+  const CHUNK_SIZE = 200;
+  const capped = ids.slice(0, 500);
+
+  for (let i = 0; i < capped.length; i += CHUNK_SIZE) {
+    const chunk = capped.slice(i, i + CHUNK_SIZE);
+    const payload = 'c=' + encodeURIComponent(JSON.stringify(chunk.map((id) => ({ id }))));
+    try {
+      const res = await withTimeout(
+        fetch('https://music.163.com/api/v3/song/detail', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Referer: 'https://music.163.com/',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
+          },
+          body: payload,
+        }),
+        9000,
+        'Fetch NetEase song batch'
+      );
+      if (!res.ok) continue;
+      const data = (await res.json()) as { songs?: NeteaseSongItem[] };
+      for (const song of data.songs ?? []) {
+        if (!song.id) continue;
+        const mapped = mapNeteaseSong(song);
+        if (mapped) result.set(song.id, mapped);
+      }
+    } catch {
+      // Keep partial tracks if one chunk fails
+    }
+  }
+  return result;
+}
+
+async function fetchNeteasePlaylistMetadata(
+  playlistId: string,
+  originUrl: string,
+  resourceType: 'playlist' | 'album' | 'song' = 'playlist'
+): Promise<ImportedPlaylistMetadata> {
+  const headers = {
+    Referer: 'https://music.163.com/',
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
+  };
+
+  if (resourceType === 'album') {
+    const res = await withTimeout(
+      fetch(`https://music.163.com/api/v1/album/${encodeURIComponent(playlistId)}`, {
+        headers,
+      }),
+      9000,
+      'Fetch NetEase album'
+    );
+    const text = await res.text();
+    if (looksLikeAntiBotGate(text, res.status)) {
+      return {
+        platform: 'netease',
+        originId: playlistId,
+        originUrl,
+        name: `网易云专辑 ${playlistId}`,
+        tracks: [],
+        blockedByPlatform: true,
+        blockReason: '网易云接口暂时受限，请稍后重试或改用「文本批量导入」。',
+      };
+    }
+    try {
+      const data = JSON.parse(text) as {
+        album?: { name?: string; description?: string; picUrl?: string };
+        songs?: NeteaseSongItem[];
+      };
+      const tracks = (data.songs ?? [])
+        .map(mapNeteaseSong)
+        .filter((t): t is RawImportTrack => Boolean(t));
+      if (tracks.length === 0) {
+        return {
+          platform: 'netease',
+          originId: playlistId,
+          originUrl,
+          name: data.album?.name || `网易云专辑 ${playlistId}`,
+          tracks: [],
+          blockedByPlatform: true,
+          blockReason: '未读取到该网易云专辑曲目，请检查链接是否有效。',
+        };
+      }
+      return {
+        platform: 'netease',
+        originId: playlistId,
+        originUrl,
+        name: data.album?.name || `网易云专辑 ${playlistId}`,
+        description: data.album?.description || undefined,
+        coverUrl: upgradeHttps(data.album?.picUrl),
+        tracks,
+      };
+    } catch {
+      return {
+        platform: 'netease',
+        originId: playlistId,
+        originUrl,
+        name: `网易云专辑 ${playlistId}`,
+        tracks: [],
+        blockedByPlatform: true,
+        blockReason: '网易云专辑解析失败，请改用「文本批量导入」。',
+      };
+    }
+  }
+
+  // Playlist: try v6/playlist/detail first, fallback to legacy playlist/detail
+  const urls = [
+    `https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(playlistId)}&n=1000`,
+    `https://music.163.com/api/playlist/detail?id=${encodeURIComponent(playlistId)}`,
+  ];
+
+  for (const apiUrl of urls) {
+    try {
+      const res = await withTimeout(fetch(apiUrl, { headers }), 9000, 'Fetch NetEase playlist');
+      const text = await res.text();
+      if (looksLikeAntiBotGate(text, res.status)) {
+        continue;
+      }
+
+      const data = JSON.parse(text) as {
+        code?: number;
+        playlist?: {
+          name?: string;
+          description?: string;
+          coverImgUrl?: string;
+          tracks?: NeteaseSongItem[];
+          trackIds?: Array<{ id?: number }>;
+        };
+        result?: {
+          name?: string;
+          description?: string;
+          coverImgUrl?: string;
+          tracks?: NeteaseSongItem[];
+        };
+      };
+
+      const pl = data.playlist ?? data.result;
+      if (!pl) continue;
+
+      const directTracksById = new Map<number, RawImportTrack>();
+      const directList: RawImportTrack[] = [];
+      for (const s of pl.tracks ?? []) {
+        const mapped = mapNeteaseSong(s);
+        if (!mapped) continue;
+        directList.push(mapped);
+        if (s.id) directTracksById.set(s.id, mapped);
+      }
+
+      const allTrackIds = (data.playlist?.trackIds ?? [])
+        .map((x) => x.id)
+        .filter((id): id is number => typeof id === 'number' && id > 0);
+
+      let finalTracks: RawImportTrack[] = directList;
+
+      // NetEase often returns only first 10-20 full `tracks` for non-editorial playlists,
+      // while returning the complete `trackIds` list. Hydrate the missing tracks in batches.
+      if (allTrackIds.length > directList.length) {
+        const missingIds = allTrackIds.filter((id) => !directTracksById.has(id));
+        const hydrated = await fetchNeteaseSongsByIds(missingIds);
+        const ordered: RawImportTrack[] = [];
+        for (const id of allTrackIds.slice(0, 500)) {
+          const item = directTracksById.get(id) ?? hydrated.get(id);
+          if (item) ordered.push(item);
+        }
+        if (ordered.length > finalTracks.length) {
+          finalTracks = ordered;
+        }
+      }
+
+      if (finalTracks.length > 0) {
+        return {
+          platform: 'netease',
+          originId: playlistId,
+          originUrl,
+          name: pl.name?.trim() || `网易云歌单 ${playlistId}`,
+          description: pl.description || undefined,
+          coverUrl: upgradeHttps(pl.coverImgUrl),
+          tracks: finalTracks,
+        };
+      }
+    } catch {
+      // Try next fallback URL
+    }
+  }
+
+  return {
+    platform: 'netease',
+    originId: playlistId,
+    originUrl,
+    name: `网易云歌单 ${playlistId}`,
+    tracks: [],
+    blockedByPlatform: true,
+    blockReason:
+      '未读取到网易云公开曲目（可能为私密歌单、已删除或接口风控），请确认歌单设为公开或改用「文本批量导入」。',
+  };
+}
+
+/* ============================================================================
+ * 2. Apple Music Parser — Playlists (pl.xxx / pl.u-xxx), Albums & Songs
+ * ========================================================================== */
+
+interface AppleSsrNode {
+  itemKind?: string;
+  items?: Array<Record<string, any>>;
+  [key: string]: unknown;
+}
+
+/**
+ * Extracts playlist/album metadata and tracks from Apple Music public web HTML
+ * (`serialized-server-data` JSON + `application/ld+json` + OpenGraph fallbacks).
+ * Exported for unit testing.
+ */
+export function parseAppleMusicHtml(
+  html: string,
+  fallbackName: string
+): {
+  name: string;
+  description?: string;
+  coverUrl?: string;
+  tracks: RawImportTrack[];
+} {
+  let name = fallbackName;
+  let description: string | undefined;
+  let coverUrl: string | undefined;
+  const tracks: RawImportTrack[] = [];
+
+  // Strategy A: Apple Music SSR `serialized-server-data` JSON (complete tracklist + durations + artwork)
+  const ssrMatch = html.match(
+    /<script[^>]*id=["']serialized-server-data["'][^>]*>([\s\S]*?)<\/script>/i
+  );
+  if (ssrMatch?.[1]) {
+    try {
+      const ssr = JSON.parse(ssrMatch[1]) as unknown;
+      let headerArtist = '';
+
+      const walk = (node: unknown) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (const item of node) walk(item);
+          return;
+        }
+        const obj = node as AppleSsrNode;
+
+        // Header block (playlist or album title, cover, description, album artist)
+        if (
+          (obj.itemKind === 'containerDetailHeaderLockup' ||
+            obj.itemKind === 'albumHeaderLockup' ||
+            obj.itemKind === 'musicDetailHeaderLockup') &&
+          Array.isArray(obj.items) &&
+          obj.items[0]
+        ) {
+          const h = obj.items[0];
+          if (typeof h.title === 'string' && h.title.trim()) {
+            name = h.title.trim();
+          }
+          if (
+            Array.isArray(h.subtitleLinks) &&
+            h.subtitleLinks.length > 0 &&
+            !headerArtist
+          ) {
+            headerArtist = h.subtitleLinks
+              .map((l: any) => l?.title)
+              .filter(Boolean)
+              .join(' / ');
+          }
+          const tpl = h.artwork?.dictionary?.url;
+          if (typeof tpl === 'string' && tpl.includes('{w}')) {
+            coverUrl = tpl
+              .replace('{w}', '600')
+              .replace('{h}', '600')
+              .replace('{f}', 'jpg');
+          }
+          const desc =
+            h.modalPresentationDescriptor?.paragraphText ||
+            h.editorialNotes?.standard ||
+            h.editorialNotes?.short;
+          if (typeof desc === 'string' && desc.trim()) {
+            description = desc.trim();
+          }
+        }
+
+        // Track rows (supports multi-disc albums with multiple trackLockup sections)
+        if (obj.itemKind === 'trackLockup' && Array.isArray(obj.items)) {
+          for (const item of obj.items) {
+            const title = typeof item.title === 'string' ? item.title.trim() : '';
+            if (!title) continue;
+
+            const artistFromLinks = Array.isArray(item.subtitleLinks)
+              ? item.subtitleLinks
+                  .map((l: any) => l?.title)
+                  .filter(Boolean)
+                  .join(' / ')
+              : '';
+            const artist =
+              (typeof item.artistName === 'string' && item.artistName.trim()) ||
+              artistFromLinks ||
+              headerArtist ||
+              'Unknown Artist';
+
+            const album =
+              (Array.isArray(item.tertiaryLinks) &&
+                typeof item.tertiaryLinks[0]?.title === 'string' &&
+                item.tertiaryLinks[0].title.trim()) ||
+              undefined;
+
+            const durationMs =
+              typeof item.duration === 'number' && item.duration > 0
+                ? item.duration
+                : undefined;
+
+            tracks.push({ title, artist, album, durationMs });
+          }
+        }
+
+        for (const val of Object.values(obj)) {
+          walk(val);
+        }
+      };
+
+      walk(ssr);
+    } catch {
+      // Fall through to JSON-LD fallback
+    }
+  }
+
+  // Strategy B: Schema.org JSON-LD (`MusicPlaylist` / `MusicAlbum`)
+  if (tracks.length === 0) {
+    const ldRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = ldRegex.exec(html)) !== null) {
+      try {
+        const ld = JSON.parse(m[1]) as {
+          '@type'?: string;
+          name?: string;
+          description?: string;
+          image?: string;
+          byArtist?: { name?: string } | Array<{ name?: string }>;
+          track?: Array<{
+            name?: string;
+            duration?: string;
+            byArtist?: { name?: string } | Array<{ name?: string }>;
+            inAlbum?: { name?: string };
+          }>;
+        };
+        if (ld.name && name === fallbackName) name = decodeHtmlEntities(ld.name.trim());
+        if (ld.description && !description) {
+          description = decodeHtmlEntities(ld.description.trim());
+        }
+        if (ld.image && !coverUrl) coverUrl = ld.image;
+
+        const defaultArtist = Array.isArray(ld.byArtist)
+          ? ld.byArtist.map((a) => a.name).filter(Boolean).join(' / ')
+          : ld.byArtist?.name || '';
+
+        if (Array.isArray(ld.track) && ld.track.length > 0) {
+          for (const t of ld.track) {
+            const title = t.name ? decodeHtmlEntities(t.name.trim()) : '';
+            if (!title) continue;
+            const tArtist = Array.isArray(t.byArtist)
+              ? t.byArtist.map((a) => a.name).filter(Boolean).join(' / ')
+              : t.byArtist?.name || defaultArtist || 'Unknown Artist';
+            tracks.push({
+              title,
+              artist: decodeHtmlEntities(tArtist),
+              album: t.inAlbum?.name ? decodeHtmlEntities(t.inAlbum.name) : undefined,
+              durationMs: parseIsoDurationMs(t.duration),
+            });
+          }
+          break;
+        }
+      } catch {
+        // Ignore malformed JSON-LD block
+      }
+    }
+  }
+
+  // OpenGraph fallback for name/cover
+  if (name === fallbackName) {
+    const ogTitle = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i);
+    if (ogTitle?.[1]) {
+      name = decodeHtmlEntities(ogTitle[1].replace(/\s*[-–—]\s*Apple Music.*$/i, '').trim());
+    }
+  }
+  if (!coverUrl) {
+    const ogImg = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
+    if (ogImg?.[1]) coverUrl = ogImg[1];
+  }
+
+  return { name, description, coverUrl, tracks };
+}
+
+async function fetchAppleItunesLookupFallback(
+  id: string,
+  storefront: string,
+  originUrl: string
+): Promise<ImportedPlaylistMetadata | null> {
+  try {
+    const res = await withTimeout(
+      fetch(
+        `https://itunes.apple.com/lookup?id=${encodeURIComponent(id)}&entity=song&country=${encodeURIComponent(storefront)}`
+      ),
+      9000,
+      'Fetch iTunes lookup'
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      results?: Array<{
+        wrapperType?: string;
+        collectionName?: string;
+        trackName?: string;
+        artistName?: string;
+        artworkUrl100?: string;
+        trackTimeMillis?: number;
+      }>;
+    };
+    const results = data.results ?? [];
+    if (results.length === 0) return null;
+
+    const collection = results.find((r) => r.wrapperType === 'collection');
+    const songItems = results.filter((r) => r.wrapperType === 'track' && r.trackName);
+    if (songItems.length === 0) return null;
+
+    const coverRaw = collection?.artworkUrl100 ?? songItems[0]?.artworkUrl100;
+    const coverUrl = coverRaw ? coverRaw.replace('100x100bb', '600x600bb') : undefined;
+
+    return {
+      platform: 'apple',
+      originId: id,
+      originUrl,
+      name:
+        collection?.collectionName ||
+        songItems[0]?.collectionName ||
+        songItems[0]?.trackName ||
+        `Apple Music ${id}`,
+      coverUrl,
+      tracks: songItems.map((s) => ({
+        title: s.trackName!.trim(),
+        artist: s.artistName?.trim() || 'Unknown Artist',
+        album: s.collectionName || undefined,
+        durationMs: s.trackTimeMillis || undefined,
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchAppleMusicMetadata(
+  ref: ParsedPlaylistReference
+): Promise<ImportedPlaylistMetadata> {
+  const storefront = ref.storefront || 'cn';
+  const fallbackName = `Apple Music 歌单 ${ref.playlistId}`;
+
+  // 1. For single song links, iTunes Lookup API is direct and instant
+  if (ref.resourceType === 'song' && /^\d+$/.test(ref.playlistId)) {
+    const direct = await fetchAppleItunesLookupFallback(
+      ref.playlistId,
+      storefront,
+      ref.normalizedUrl
+    );
+    if (direct && direct.tracks.length > 0) return direct;
+  }
+
+  // 2. Fetch public Apple Music web page (works for editorial playlists, user-shared pl.u-xxx playlists, and albums)
+  try {
+    const res = await withTimeout(
+      fetch(ref.normalizedUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+      }),
+      12000,
+      'Fetch Apple Music page'
+    );
+
+    const html = await res.text();
+    if (!looksLikeAntiBotGate(html, res.status)) {
+      const parsed = parseAppleMusicHtml(html, fallbackName);
+      if (parsed.tracks.length > 0) {
+        return {
+          platform: 'apple',
+          originId: ref.playlistId,
+          originUrl: ref.normalizedUrl,
+          name: parsed.name,
+          description: parsed.description,
+          coverUrl: parsed.coverUrl,
+          tracks: parsed.tracks,
+        };
+      }
+    }
+  } catch {
+    // Fall through to iTunes Lookup fallback for numeric albums
+  }
+
+  // 3. Fallback to official iTunes Lookup API for numeric album/song IDs
+  if (/^\d+$/.test(ref.playlistId)) {
+    const lookup = await fetchAppleItunesLookupFallback(
+      ref.playlistId,
+      storefront,
+      ref.normalizedUrl
+    );
+    if (lookup && lookup.tracks.length > 0) return lookup;
+  }
+
+  return {
+    platform: 'apple',
+    originId: ref.playlistId,
+    originUrl: ref.normalizedUrl,
+    name: fallbackName,
+    tracks: [],
+    blockedByPlatform: true,
+    blockReason:
+      '未能从该 Apple Music 链接读取到公开曲目（请确认歌单已设为「在个人资料和搜索中显示」公开分享，或当前网络可访问 music.apple.com；也可切换「文本批量导入」）。',
+  };
+}
+
+/* ============================================================================
+ * 3. QQ Music & Kugou Music Parsers
+ * ========================================================================== */
 
 async function fetchQQPlaylistMetadata(
   playlistId: string,
@@ -213,10 +934,11 @@ async function fetchQQPlaylistMetadata(
       .filter((s) => Boolean(s.songname))
       .map((s) => ({
         title: s.songname!.trim(),
-        artist: (s.singer ?? [])
-          .map((sg) => sg.name)
-          .filter(Boolean)
-          .join(' / ') || 'Unknown Artist',
+        artist:
+          (s.singer ?? [])
+            .map((sg) => sg.name)
+            .filter(Boolean)
+            .join(' / ') || 'Unknown Artist',
         album: s.albumname || undefined,
         durationMs: s.interval ? s.interval * 1000 : undefined,
       }));
@@ -227,7 +949,7 @@ async function fetchQQPlaylistMetadata(
       originUrl,
       name: cd.dissname || `QQ 歌单 ${playlistId}`,
       description: cd.desc,
-      coverUrl: cd.logo,
+      coverUrl: upgradeHttps(cd.logo),
       tracks,
     };
   } catch {
@@ -329,7 +1051,7 @@ async function fetchKugouPlaylistMetadata(
       originUrl,
       name: meta?.specialname || `酷狗歌单 ${playlistId}`,
       description: meta?.intro,
-      coverUrl: meta?.imgurl?.replace('{size}', '400'),
+      coverUrl: upgradeHttps(meta?.imgurl?.replace('{size}', '400')),
       tracks,
     };
   } catch {
@@ -345,13 +1067,19 @@ async function fetchKugouPlaylistMetadata(
   }
 }
 
+/* ============================================================================
+ * 4. Unified External Playlist Fetch Entry
+ * ========================================================================== */
+
 export async function fetchExternalPlaylist(
   input: string,
-  hintPlatform?: Exclude<PlaylistOriginPlatform, 'local'>
+  hintPlatform?: ExternalImportPlatform
 ): Promise<ImportedPlaylistMetadata> {
   let ref = parsePlaylistReference(input, hintPlatform);
   if (!ref) {
-    throw new Error('无法识别歌单链接或 ID，请输入 QQ 音乐 / 酷狗公开歌单链接或纯数字 ID');
+    throw new Error(
+      '无法识别歌单链接或 ID，请输入网易云音乐 / Apple Music / QQ 音乐 / 酷狗的公开歌单或专辑链接'
+    );
   }
 
   if (!ref.playlistId && /^https?:\/\//i.test(ref.normalizedUrl)) {
@@ -367,14 +1095,25 @@ export async function fetchExternalPlaylist(
       platform: ref.platform,
       originId: 'unknown',
       originUrl: ref.normalizedUrl,
-      name: ref.platform === 'qq' ? 'QQ 导入歌单' : '酷狗导入歌单',
+      name: formatOriginPlatformLabel(ref.platform, 'import'),
       tracks: [],
       blockedByPlatform: true,
       blockReason: '未能从短链中解析出歌单 ID，请改用完整歌单链接或「文本批量导入」。',
     };
   }
 
-  return ref.platform === 'qq'
-    ? fetchQQPlaylistMetadata(ref.playlistId, ref.normalizedUrl)
-    : fetchKugouPlaylistMetadata(ref.playlistId, ref.normalizedUrl);
+  switch (ref.platform) {
+    case 'netease':
+      return fetchNeteasePlaylistMetadata(
+        ref.playlistId,
+        ref.normalizedUrl,
+        ref.resourceType
+      );
+    case 'apple':
+      return fetchAppleMusicMetadata(ref);
+    case 'qq':
+      return fetchQQPlaylistMetadata(ref.playlistId, ref.normalizedUrl);
+    case 'kugou':
+      return fetchKugouPlaylistMetadata(ref.playlistId, ref.normalizedUrl);
+  }
 }

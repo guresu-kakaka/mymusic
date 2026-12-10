@@ -17,6 +17,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { formatBytes } from '@/theme/tokens';
 import { LensModalShell } from '@/components/LensModalShell';
+import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { LocalTrack } from '@/types';
@@ -483,7 +484,7 @@ export const LibraryScreen: React.FC = () => {
               还没有歌单
             </Text>
             <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-              点击右上角「+」新建本地歌单，或导入 QQ 音乐 / 酷狗歌单
+              点击右上角「+」新建本地歌单，或导入网易云 / Apple Music / QQ / 酷狗歌单
             </Text>
             <Pressable
               style={[
@@ -545,11 +546,7 @@ export const LibraryScreen: React.FC = () => {
                     numberOfLines={1}
                   >
                     {item.trackCount ?? 0} 首 ·{' '}
-                    {item.originPlatform === 'qq'
-                      ? 'QQ音乐'
-                      : item.originPlatform === 'kugou'
-                        ? '酷狗'
-                        : '本地自建'}
+                    {formatOriginPlatformLabel(item.originPlatform, 'short')}
                   </Text>
                 </View>
 

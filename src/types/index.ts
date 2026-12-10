@@ -64,7 +64,7 @@ export interface LocalTrack {
   createdAt: number;
 }
 
-export type PlaylistOriginPlatform = 'local' | 'qq' | 'kugou';
+export type PlaylistOriginPlatform = 'local' | 'qq' | 'kugou' | 'netease' | 'apple';
 
 export interface Playlist {
   id: string;

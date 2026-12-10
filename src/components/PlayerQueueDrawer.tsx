@@ -20,6 +20,7 @@ import { useTheme } from '@/theme/themes';
 import { LensSegmented } from './LensTabs';
 import { LensSwipePage } from './LensMotionTransitions';
 import { LensModalShell } from './LensModalShell';
+import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
 
@@ -482,11 +483,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       </Text>
                       <Text style={[styles.plMeta, { color: theme.textSecondary }]}>
                         {item.trackCount ?? 0} 首 ·{' '}
-                        {item.originPlatform === 'qq'
-                          ? 'QQ音乐导入'
-                          : item.originPlatform === 'kugou'
-                            ? '酷狗导入'
-                            : '本地歌单'}
+                        {formatOriginPlatformLabel(item.originPlatform, 'import')}
                       </Text>
                     </View>
                     <Pressable

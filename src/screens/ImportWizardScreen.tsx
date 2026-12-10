@@ -14,13 +14,52 @@ import * as FileSystem from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { fetchExternalPlaylist, RawImportTrack } from '@/services/importer/urlParser';
+import {
+  ExternalImportPlatform,
+  fetchExternalPlaylist,
+  parsePlaylistReference,
+  RawImportTrack,
+} from '@/services/importer/urlParser';
 import { parseBatchPlaylistText, TextLineOrder } from '@/services/importer/textParser';
 import { importAndMatchPlaylist } from '@/services/importer/importService';
+import { LensSegmented } from '@/components/LensTabs';
+import { PlaylistOriginPlatform } from '@/types';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
 type ImportMode = 'url' | 'text';
+
+const PLATFORM_OPTIONS: Array<{
+  id: ExternalImportPlatform;
+  label: string;
+  placeholder: string;
+  hint: string;
+}> = [
+  {
+    id: 'netease',
+    label: '网易云音乐',
+    placeholder: '粘贴网易云歌单/专辑链接、163cn.tv 短链或纯数字 ID',
+    hint: '支持网易云公开歌单、专辑链接、分享口令与 163cn.tv 短链（自动补全长歌单全部曲目）',
+  },
+  {
+    id: 'apple',
+    label: 'Apple Music',
+    placeholder: '例如：https://music.apple.com/cn/playlist/.../pl.xxx',
+    hint: '支持 Apple Music 公开歌单（pl.xxx / pl.u-xxx）、专辑与单曲分享链接',
+  },
+  {
+    id: 'qq',
+    label: 'QQ 音乐',
+    placeholder: '例如：https://y.qq.com/n/ryqq/playlist/...',
+    hint: '支持 QQ 音乐桌面/移动端分享链接、短链或歌单 ID',
+  },
+  {
+    id: 'kugou',
+    label: '酷狗音乐',
+    placeholder: '例如：https://www.kugou.com/yy/special/single/...',
+    hint: '支持酷狗歌单链接、gcid 或歌单数字 ID',
+  },
+];
 
 export const ImportWizardScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -29,7 +68,7 @@ export const ImportWizardScreen: React.FC = () => {
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
 
   const [mode, setMode] = useState<ImportMode>('url');
-  const [platformHint, setPlatformHint] = useState<'qq' | 'kugou'>('qq');
+  const [platformHint, setPlatformHint] = useState<ExternalImportPlatform>('netease');
   const [urlInput, setUrlInput] = useState('');
   const [playlistName, setPlaylistName] = useState('');
   const [textInput, setTextInput] = useState('');
@@ -37,12 +76,24 @@ export const ImportWizardScreen: React.FC = () => {
 
   const [previewTracks, setPreviewTracks] = useState<RawImportTrack[]>([]);
   const [originMeta, setOriginMeta] = useState<{
-    platform: 'local' | 'qq' | 'kugou';
+    platform: PlaylistOriginPlatform;
     originId?: string;
     originUrl?: string;
     coverUrl?: string;
     description?: string;
   }>({ platform: 'local' });
+
+  const handleUrlInputChange = (val: string) => {
+    setUrlInput(val);
+    // Auto-detect platform as soon as a recognizable link/ID is pasted
+    const detected = parsePlaylistReference(val);
+    if (detected && !/^\d{5,15}$/.test(val.trim())) {
+      setPlatformHint(detected.platform);
+    }
+  };
+
+  const activePlatformMeta =
+    PLATFORM_OPTIONS.find((p) => p.id === platformHint) ?? PLATFORM_OPTIONS[0];
 
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,57 +200,17 @@ export const ImportWizardScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        {/* Mode Switcher */}
-        <View
-          style={[
-            styles.modeWrap,
-            {
-              backgroundColor: theme.surfaceSoft,
-              borderColor: theme.border,
-            },
+        {/* Mode Switcher (Lens Segmented Control) */}
+        <LensSegmented<ImportMode>
+          options={[
+            { id: 'url', label: '链接 / ID 解析' },
+            { id: 'text', label: '文本批量导入' },
           ]}
-        >
-          <Pressable
-            onPress={() => setMode('url')}
-            style={[
-              styles.modeTab,
-              mode === 'url' && { backgroundColor: theme.surface },
-              mode === 'url' && cardShadow,
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                {
-                  color: mode === 'url' ? theme.primary : theme.textSecondary,
-                  fontWeight: mode === 'url' ? '800' : '600',
-                },
-              ]}
-            >
-              链接 / ID 解析
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setMode('text')}
-            style={[
-              styles.modeTab,
-              mode === 'text' && { backgroundColor: theme.surface },
-              mode === 'text' && cardShadow,
-            ]}
-          >
-            <Text
-              style={[
-                styles.modeText,
-                {
-                  color: mode === 'text' ? theme.primary : theme.textSecondary,
-                  fontWeight: mode === 'text' ? '800' : '600',
-                },
-              ]}
-            >
-              文本批量导入
-            </Text>
-          </Pressable>
-        </View>
+          activeId={mode}
+          onChange={setMode}
+          theme={theme}
+          height={42}
+        />
 
         {/* Source Platform Hint */}
         <View
@@ -213,17 +224,12 @@ export const ImportWizardScreen: React.FC = () => {
             cardShadow,
           ]}
         >
-          <View style={styles.platformRow}>
+          <View style={styles.platformHeader}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>
-              来源平台
+              来源平台（粘贴链接自动识别）
             </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(
-                [
-                  { id: 'qq', label: 'QQ 音乐' },
-                  { id: 'kugou', label: '酷狗音乐' },
-                ] as const
-              ).map((p) => {
+            <View style={styles.platformChips}>
+              {PLATFORM_OPTIONS.map((p) => {
                 const active = platformHint === p.id;
                 return (
                   <Pressable
@@ -273,7 +279,7 @@ export const ImportWizardScreen: React.FC = () => {
           {mode === 'url' ? (
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: theme.textSecondary }]}>
-                粘贴歌单分享链接或歌单 ID
+                粘贴歌单 / 专辑分享链接、分享文案或 ID
               </Text>
               <TextInput
                 style={[
@@ -285,11 +291,15 @@ export const ImportWizardScreen: React.FC = () => {
                   },
                 ]}
                 value={urlInput}
-                onChangeText={setUrlInput}
-                placeholder="例如：https://y.qq.com/n/ryqq/playlist/..."
+                onChangeText={handleUrlInputChange}
+                placeholder={activePlatformMeta.placeholder}
                 placeholderTextColor={theme.textMuted}
                 autoCapitalize="none"
+                autoCorrect={false}
               />
+              <Text style={[styles.platformHintText, { color: theme.textMuted }]}>
+                {activePlatformMeta.hint}
+              </Text>
               <Pressable
                 disabled={busy}
                 onPress={() => void handleParseUrl()}
@@ -550,10 +560,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 12,
   },
-  platformRow: {
+  platformHeader: {
+    gap: 8,
+  },
+  platformChips: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  platformHintText: {
+    fontSize: 11.5,
+    lineHeight: 16,
   },
   orderRow: {
     flexDirection: 'row',

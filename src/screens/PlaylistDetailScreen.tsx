@@ -18,6 +18,7 @@ import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { LensModalShell } from '@/components/LensModalShell';
+import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
@@ -127,11 +128,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   ]}
                 >
                   <Text style={[styles.platformText, { color: theme.primary }]}>
-                    {playlist?.originPlatform === 'qq'
-                      ? 'QQ音乐导入'
-                      : playlist?.originPlatform === 'kugou'
-                        ? '酷狗导入'
-                        : '本地歌单'}
+                    {formatOriginPlatformLabel(playlist?.originPlatform, 'import')}
                   </Text>
                 </View>
                 <Text style={[styles.matchRateText, { color: theme.textSecondary }]}>
