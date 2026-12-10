@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { useTheme } from '@/theme/themes';
@@ -24,7 +25,12 @@ import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 import { SubtitleDisplayMode } from '@/types';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
-import { LiquidGlassSegmented } from './LiquidGlassTabs';
+import { LensSegmented } from './LensTabs';
+import {
+  LensContentTransition,
+  LensSwipePage,
+} from './LensMotionTransitions';
+import { LensModalShell } from './LensModalShell';
 
 const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -81,9 +87,12 @@ export const FullPlayerModal: React.FC = () => {
   const [toastText, setToastText] = useState<string | null>(null);
 
   const pagerRef = useRef<ScrollView>(null);
+  const pagerProgress = useSharedValue(0);
   const lyricsListRef = useRef<FlatList>(null);
   const bilingualListRef = useRef<FlatList>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSubModeOrder = useRef<number>(0);
+  const [subSlideDir, setSubSlideDir] = useState(1);
 
   const isPodcast = currentTrack?.pluginId === 'builtin_podcast';
   const podcastExtra = useMemo(
@@ -163,10 +172,19 @@ export const FullPlayerModal: React.FC = () => {
   const handlePagerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     if (screenWidth <= 0) return;
-    const next = Math.round(x / screenWidth);
+    const prog = x / screenWidth;
+    pagerProgress.value = prog;
+    const next = Math.round(prog);
     if (next >= 0 && next <= 1 && next !== pageIndex) {
       setPageIndex(next);
     }
+  };
+
+  const handleChangeSubtitleMode = (nextMode: SubtitleDisplayMode) => {
+    const order = nextMode === 'bilingual' ? 0 : nextMode === 'original' ? 1 : 2;
+    setSubSlideDir(order >= lastSubModeOrder.current ? 1 : -1);
+    lastSubModeOrder.current = order;
+    setSubtitleDisplayMode(nextMode);
   };
 
   const handleCycleMode = async () => {
@@ -206,11 +224,11 @@ export const FullPlayerModal: React.FC = () => {
     activeBilingualIndex >= 0 ? bilingualSubtitles[activeBilingualIndex] : null;
 
   return (
-    <Modal
+    <LensModalShell
       visible={visible}
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={() => {
+      variant="fullscreen"
+      theme={theme}
+      onClose={() => {
         if (queueVisible) {
           setQueueVisible(false);
         } else {
@@ -271,20 +289,22 @@ export const FullPlayerModal: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* 2-Page Horizontal Swipeable Body */}
+        {/* 2-Page Horizontal Swipeable Body with Lens Jelly-Physics Transition */}
         <View style={styles.pagerWrap}>
           <ScrollView
             ref={pagerRef}
             horizontal
             pagingEnabled
             showsHorizontalScrollIndicator={false}
+            onScroll={handlePagerScroll}
             onMomentumScrollEnd={handlePagerScroll}
             onScrollEndDrag={handlePagerScroll}
-            scrollEventThrottle={32}
+            scrollEventThrottle={16}
             style={styles.pager}
           >
             {/* Page 0: Multi-Theme Vinyl Turntable + Track Metadata */}
-            <View style={[styles.page, { width: screenWidth }]}>
+            <LensSwipePage index={0} progress={pagerProgress} width={screenWidth} theme={theme}>
+              <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.vinylCenterWrap}>
               <VinylTurntable
                 coverUrl={currentTrack.coverUrl}
@@ -447,10 +467,12 @@ export const FullPlayerModal: React.FC = () => {
                 </Pressable>
               )}
             </View>
-            </View>
+              </View>
+            </LensSwipePage>
 
             {/* Page 1: Full Synchronized Lyrics OR Bilingual Podcast Study View */}
-            <View style={[styles.page, { width: screenWidth }]}>
+            <LensSwipePage index={1} progress={pagerProgress} width={screenWidth} theme={theme}>
+              <View style={[styles.page, { width: screenWidth }]}>
             <View style={styles.lyricsHeader}>
               <Text
                 style={[
@@ -477,9 +499,9 @@ export const FullPlayerModal: React.FC = () => {
 
             {isPodcast ? (
               <View style={{ flex: 1 }}>
-                {/* Apple Liquid Glass Draggable/Tappable Bilingual Mode Switch + Translate Trigger */}
+                {/* Lens Draggable/Tappable Bilingual Mode Switch + Translate Trigger */}
                 <View style={styles.bilingualToolbar}>
-                  <LiquidGlassSegmented<SubtitleDisplayMode>
+                  <LensSegmented<SubtitleDisplayMode>
                     options={[
                       { id: 'bilingual', label: bilingualPairLabel },
                       {
@@ -489,7 +511,7 @@ export const FullPlayerModal: React.FC = () => {
                       { id: 'translated', label: '仅汉语' },
                     ]}
                     activeId={subtitleDisplayMode}
-                    onChange={setSubtitleDisplayMode}
+                    onChange={handleChangeSubtitleMode}
                     theme={theme}
                     height={36}
                     compact
@@ -610,6 +632,11 @@ export const FullPlayerModal: React.FC = () => {
                       </View>
                     ) : null}
 
+                    <LensContentTransition
+                      transitionKey={subtitleDisplayMode}
+                      direction={subSlideDir}
+                      theme={theme}
+                    >
                       <FlatList
                         ref={bilingualListRef}
                         data={bilingualSubtitles}
@@ -679,6 +706,7 @@ export const FullPlayerModal: React.FC = () => {
                           );
                         }}
                       />
+                    </LensContentTransition>
                   </>
                 )}
               </View>
@@ -730,7 +758,8 @@ export const FullPlayerModal: React.FC = () => {
                 }}
               />
             )}
-            </View>
+              </View>
+            </LensSwipePage>
           </ScrollView>
         </View>
 
@@ -1100,7 +1129,7 @@ export const FullPlayerModal: React.FC = () => {
           onModeToast={showToast}
         />
       </SafeAreaView>
-    </Modal>
+    </LensModalShell>
   );
 };
 

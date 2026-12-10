@@ -17,6 +17,7 @@ import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
+import { LensModalShell } from '@/components/LensModalShell';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
@@ -277,27 +278,21 @@ export const PlaylistDetailScreen: React.FC = () => {
         />
       )}
 
-      {/* Manual Source Switch Modal */}
-      <Modal
+      {/* Manual Source Switch Modal (Lens Sheet Transition) */}
+      <LensModalShell
         visible={Boolean(rematchItem)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setRematchItem(null)}
+        onClose={() => setRematchItem(null)}
+        variant="sheet"
+        theme={theme}
+        contentStyle={[
+          styles.modalSheet,
+          {
+            backgroundColor: theme.surfaceElevated,
+            borderTopColor: theme.borderStrong,
+          },
+        ]}
       >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setRematchItem(null)}
-          />
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.surfaceElevated,
-                borderTopColor: theme.borderStrong,
-              },
-            ]}
-          >
+        <View style={{ flex: 1 }}>
             <View style={styles.modalHeader}>
               <Text
                 style={[
@@ -380,9 +375,8 @@ export const PlaylistDetailScreen: React.FC = () => {
                 )}
               />
             )}
-          </View>
         </View>
-      </Modal>
+      </LensModalShell>
     </View>
   );
 };

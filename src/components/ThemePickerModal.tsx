@@ -1,9 +1,10 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { THEME_LIST, useTheme, getCardShadow } from '@/theme/themes';
 import { ThemeId } from '@/types';
+import { LensModalShell } from './LensModalShell';
 
 interface ThemePickerModalProps {
   visible: boolean;
@@ -23,26 +24,23 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   };
 
   return (
-    <Modal
+    <LensModalShell
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      variant="dialog"
+      theme={theme}
+      backdropColor="rgba(15, 14, 24, 0.48)"
+      contentStyle={[
+        styles.sheet,
+        {
+          backgroundColor: theme.surfaceElevated,
+          borderColor: theme.borderStrong,
+          borderRadius: theme.radiusCard,
+        },
+        getCardShadow(theme),
+      ]}
     >
-      <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-
-        <View
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: theme.surfaceElevated,
-              borderColor: theme.borderStrong,
-              borderRadius: theme.radiusCard,
-            },
-            getCardShadow(theme),
-          ]}
-        >
+      <View style={styles.sheetInner}>
           <View style={styles.header}>
             <View>
               <Text
@@ -135,24 +133,18 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
             })}
           </View>
         </View>
-      </View>
-    </Modal>
+    </LensModalShell>
   );
 };
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(15, 14, 24, 0.48)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 22,
-  },
   sheet: {
     width: '100%',
     maxWidth: 400,
     borderWidth: 1,
     padding: 20,
+  },
+  sheetInner: {
     gap: 16,
   },
   header: {

@@ -27,7 +27,8 @@ import {
   fetchDiscoveryPage,
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
-import { LiquidGlassTabStrip } from '@/components/LiquidGlassTabs';
+import { LensTabStrip } from '@/components/LensTabs';
+import { LensSwipePage } from '@/components/LensMotionTransitions';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -678,8 +679,8 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Apple Liquid Glass Frosted Category Tab Strip (Synced with Horizontal Swipe) */}
-      <LiquidGlassTabStrip
+      {/* Lens (透镜) Jelly-Physics Category Tab Strip (Synced with Horizontal Swipe) */}
+      <LensTabStrip
         options={HOME_TABS}
         activeIndex={activeIndex}
         onSelectIndex={handleSelectTabIndex}
@@ -710,7 +711,7 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       ) : null}
 
-      {/* Full-Screen Horizontal Swipeable Pager */}
+      {/* Full-Screen Horizontal Swipeable Pager with Lens Jelly-Physics Transition */}
       <View style={styles.pagerWrap}>
         <ScrollView
           ref={pagerRef}
@@ -721,21 +722,28 @@ export const HomeScreen: React.FC = () => {
           scrollEventThrottle={16}
           style={styles.pager}
         >
-          {HOME_TABS.map((tab, idx) =>
-            tab.id === 'podcast' ? (
-              <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
-                {visitedIndices.has(idx) ? <PodcastTabView /> : null}
-              </View>
-            ) : (
-              <DiscoveryCategoryPage
-                key={tab.id}
-                categoryId={tab.id}
-                active={idx === activeIndex}
-                activatedOnce={visitedIndices.has(idx)}
-                pageWidth={screenWidth}
-              />
-            )
-          )}
+          {HOME_TABS.map((tab, idx) => (
+            <LensSwipePage
+              key={tab.id}
+              index={idx}
+              progress={scrollProgress}
+              width={screenWidth}
+              theme={theme}
+            >
+              {tab.id === 'podcast' ? (
+                <View style={{ flex: 1 }}>
+                  {visitedIndices.has(idx) ? <PodcastTabView /> : null}
+                </View>
+              ) : (
+                <DiscoveryCategoryPage
+                  categoryId={tab.id}
+                  active={idx === activeIndex}
+                  activatedOnce={visitedIndices.has(idx)}
+                  pageWidth={screenWidth}
+                />
+              )}
+            </LensSwipePage>
+          ))}
         </ScrollView>
       </View>
     </View>

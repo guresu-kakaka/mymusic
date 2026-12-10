@@ -9,32 +9,39 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
   interpolate,
   runOnJS,
   SharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { AppTheme } from '@/theme/themes';
+import {
+  LENS_EASINGS,
+  LENS_SPRINGS,
+  LENS_TOKENS,
+  lensClamp,
+  lensJellyScale,
+  lensLiftFromPressure,
+  lensStretchFromSpeed,
+} from '@/motion/lensMotion';
 
-export interface GlassTabOption<T extends string = string> {
+export interface LensTabOption<T extends string = string> {
   id: T;
   label: string;
   badge?: string | number;
 }
 
-const TAB_SPRING = {
-  damping: 20,
-  stiffness: 240,
-  mass: 0.78,
-};
-
-interface LiquidGlassSegmentedProps<T extends string> {
-  options: Array<GlassTabOption<T>>;
+interface LensSegmentedProps<T extends string> {
+  options: Array<LensTabOption<T>>;
   activeId: T;
   onChange: (id: T) => void;
   theme: AppTheme;
@@ -46,10 +53,16 @@ interface LiquidGlassSegmentedProps<T extends string> {
 }
 
 /**
- * Clean solid theme-colored segmented control supporting tap + horizontal swipe drag.
- * (Frosted glass effect is applied to the swipe page transition, keeping tabs crisp.)
+ * Lens (透镜) Segmented Control — ported from `lens/lab/design-system/internal/jelly.js`
+ * (`mode: 'segment'`) + `optics.js` (`opticalSelection` 1100ms directional rim flow):
+ * - Clean solid theme pill (no cloudy blur on tabs).
+ * - Press lifts the pill via Lens `press` spring (stiffness 310, damping 18).
+ * - Horizontal drag / swipe stretches the pill along X and compresses along Y preserving
+ *   area (`jellyMatrix`) + slight vertical elastic compliance (`clamp(dy * 0.25, -5, 5)`).
+ * - Snaps with Lens `travel` spring (stiffness 260, damping 17) and fires a subtle
+ *   directional top-edge optical glint (1100ms) on arrival.
  */
-export function LiquidGlassSegmented<T extends string>({
+export function LensSegmented<T extends string>({
   options,
   activeId,
   onChange,
@@ -58,7 +71,7 @@ export function LiquidGlassSegmented<T extends string>({
   height = 38,
   style,
   compact = false,
-}: LiquidGlassSegmentedProps<T>) {
+}: LensSegmentedProps<T>) {
   const [trackWidth, setTrackWidth] = useState(0);
   const activeIdx = Math.max(
     0,
@@ -72,10 +85,66 @@ export function LiquidGlassSegmented<T extends string>({
   const animIndex = useSharedValue(activeIdx);
   const isDragging = useSharedValue(false);
   const dragStartIdx = useSharedValue(activeIdx);
+  const press = useSharedValue(0);
+  const stretch = useSharedValue(0);
+  const dragBendY = useSharedValue(0);
+  const flowPos = useSharedValue(0);
+  const flowOpacity = useSharedValue(0);
+  const prevIdxRef = useRef(activeIdx);
+  const lastSyncedIdx = useSharedValue(activeIdx);
 
   useEffect(() => {
-    animIndex.value = withSpring(activeIdx, TAB_SPRING);
-  }, [activeIdx, animIndex]);
+    const prevIdx = prevIdxRef.current;
+    prevIdxRef.current = activeIdx;
+    const delta = activeIdx - prevIdx;
+
+    // Lens travel spring (stiffness 260, damping 17)
+    animIndex.value = withSpring(activeIdx, LENS_SPRINGS.travel);
+
+    if (delta !== 0) {
+      // Jelly stretch impulse on selection change + optical rim flow (1100ms)
+      stretch.value = withSequence(
+        withTiming(Math.min(0.18, Math.abs(delta) * 0.11) * LENS_TOKENS.elasticity, {
+          duration: 95,
+          easing: LENS_EASINGS.settle,
+        }),
+        withSpring(0, LENS_SPRINGS.stretch)
+      );
+      flowPos.value = delta > 0 ? 0 : 1;
+      flowPos.value = withTiming(delta > 0 ? 1 : 0, {
+        duration: LENS_TOKENS.flowDuration,
+        easing: LENS_EASINGS.flow,
+      });
+      flowOpacity.value = withSequence(
+        withTiming(0.85, { duration: LENS_TOKENS.fast, easing: LENS_EASINGS.settle }),
+        withTiming(0, {
+          duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
+          easing: LENS_EASINGS.settle,
+        })
+      );
+    }
+  }, [activeIdx, animIndex, stretch, flowPos, flowOpacity]);
+
+  // Also drive pill jelly stretch when external pager is swiped
+  useAnimatedReaction(
+    () => (scrollProgress !== undefined ? scrollProgress.value : activeIdx),
+    (curr, prev) => {
+      if (isDragging.value || scrollProgress === undefined) return;
+      const prevVal = prev === null ? lastSyncedIdx.value : prev;
+      lastSyncedIdx.value = curr;
+      const diff = Math.abs(curr - prevVal);
+      if (diff > 0.002 && segWidth > 0) {
+        const speedPx = diff * segWidth * 60;
+        stretch.value = withSpring(
+          lensStretchFromSpeed(speedPx, LENS_TOKENS.elasticity, 0.2),
+          LENS_SPRINGS.stretch
+        );
+      } else {
+        stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+      }
+    },
+    [segWidth, activeIdx]
+  );
 
   const commitIndex = (idx: number) => {
     const clamped = Math.max(0, Math.min(options.length - 1, idx));
@@ -86,28 +155,42 @@ export function LiquidGlassSegmented<T extends string>({
   };
 
   const panGesture = Gesture.Pan()
-    .activeOffsetX([-6, 6])
-    .failOffsetY([-12, 12])
+    .activeOffsetX([-5, 5])
+    .failOffsetY([-16, 16])
     .onBegin(() => {
       isDragging.value = true;
       dragStartIdx.value = animIndex.value;
+      press.value = withSpring(1, LENS_SPRINGS.press);
     })
     .onUpdate((e) => {
       if (segWidth <= 0) return;
       const next = dragStartIdx.value + e.translationX / segWidth;
-      animIndex.value = Math.max(0, Math.min(count - 1, next));
+      animIndex.value = lensClamp(next, 0, count - 1);
+      // Lens segment drag vertical compliance (jelly.js: clamp(dy * .25, -10, 10))
+      dragBendY.value = lensClamp(e.translationY * 0.18, -3.5, 3.5);
+      // Area-preserving stretch driven by pointer velocity
+      stretch.value = withSpring(
+        lensStretchFromSpeed(e.velocityX, LENS_TOKENS.elasticity, 0.22),
+        LENS_SPRINGS.stretch
+      );
     })
     .onEnd((e) => {
       isDragging.value = false;
+      press.value = withSpring(0, LENS_SPRINGS.press);
+      dragBendY.value = withSpring(0, LENS_SPRINGS.bend);
+      stretch.value = withSpring(0, LENS_SPRINGS.stretch);
       const projected =
         animIndex.value +
         (Math.abs(e.velocityX) > 220 ? Math.sign(e.velocityX) * 0.35 : 0);
       const snapped = Math.max(0, Math.min(count - 1, Math.round(projected)));
-      animIndex.value = withSpring(snapped, TAB_SPRING);
+      animIndex.value = withSpring(snapped, LENS_SPRINGS.travel);
       runOnJS(commitIndex)(snapped);
     })
     .onFinalize(() => {
       isDragging.value = false;
+      press.value = withSpring(0, LENS_SPRINGS.press);
+      dragBendY.value = withSpring(0, LENS_SPRINGS.bend);
+      stretch.value = withSpring(0, LENS_SPRINGS.stretch);
     });
 
   const pillStyle = useAnimatedStyle(() => {
@@ -115,12 +198,27 @@ export function LiquidGlassSegmented<T extends string>({
       !isDragging.value && scrollProgress !== undefined
         ? scrollProgress.value
         : animIndex.value;
-    const clamped = Math.max(0, Math.min(count - 1, idx));
+    const clamped = lensClamp(idx, 0, count - 1);
+    const lift = lensLiftFromPressure(press.value);
+    const { scaleX, scaleY } = lensJellyScale(stretch.value, 'x', lift);
     return {
       width: segWidth,
-      transform: [{ translateX: clamped * segWidth }],
+      transform: [
+        { translateX: clamped * segWidth },
+        { translateY: dragBendY.value },
+        { scaleX },
+        { scaleY },
+      ],
     };
   }, [segWidth, count]);
+
+  const opticalBeamStyle = useAnimatedStyle(() => {
+    const tx = interpolate(flowPos.value, [0, 1], [-segWidth, segWidth]);
+    return {
+      opacity: flowOpacity.value,
+      transform: [{ translateX: tx }],
+    };
+  }, [segWidth]);
 
   return (
     <GestureDetector gesture={panGesture}>
@@ -150,7 +248,21 @@ export function LiquidGlassSegmented<T extends string>({
               },
               pillStyle,
             ]}
-          />
+          >
+            {/* Directional thin top-edge optical sheen (Lens optics.js flow) */}
+            <Animated.View style={[styles.pillTopGlint, opticalBeamStyle]}>
+              <LinearGradient
+                colors={[
+                  'rgba(255,255,255,0)',
+                  'rgba(255,255,255,0.72)',
+                  'rgba(255,255,255,0)',
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+          </Animated.View>
         ) : null}
 
         <View style={styles.segRow}>
@@ -199,8 +311,8 @@ export function LiquidGlassSegmented<T extends string>({
   );
 }
 
-interface LiquidGlassTabStripProps<T extends string> {
-  options: Array<GlassTabOption<T>>;
+interface LensTabStripProps<T extends string> {
+  options: Array<LensTabOption<T>>;
   activeIndex: number;
   onSelectIndex: (index: number) => void;
   scrollProgress?: SharedValue<number>;
@@ -210,10 +322,13 @@ interface LiquidGlassTabStripProps<T extends string> {
 }
 
 /**
- * Clean theme-colored scrollable category strip whose solid pill indicator smoothly
- * tracks horizontal pager swipes without putting frosted glass on the tab bar itself.
+ * Lens (透镜) Scrollable Category Tab Strip:
+ * - Clean solid theme pill indicator (no frosted haze on tab bar).
+ * - Tracks horizontal pager swipes and taps with Lens `travel` spring (260/17)
+ *   and area-preserving `jellyMatrix` horizontal stretch + vertical compression,
+ *   plus a subtle 1100ms directional optical top sheen upon arrival.
  */
-export function LiquidGlassTabStrip<T extends string>({
+export function LensTabStrip<T extends string>({
   options,
   activeIndex,
   onSelectIndex,
@@ -221,24 +336,75 @@ export function LiquidGlassTabStrip<T extends string>({
   theme,
   height = 42,
   contentPaddingHorizontal = 16,
-}: LiquidGlassTabStripProps<T>) {
+}: LensTabStripProps<T>) {
   const scrollRef = useRef<ScrollView>(null);
   const [stripWidth, setStripWidth] = useState(0);
   const layoutsRef = useRef<Array<{ x: number; w: number }>>([]);
   const [measuredCount, setMeasuredCount] = useState(0);
+  const prevIdxRef = useRef(activeIndex);
 
   const fallbackProgress = useSharedValue(activeIndex);
   const xsShared = useSharedValue<number[]>([]);
   const wsShared = useSharedValue<number[]>([]);
+  const stretch = useSharedValue(0);
+  const flowPos = useSharedValue(0);
+  const flowOpacity = useSharedValue(0);
+  const lastProg = useSharedValue(activeIndex);
 
   useEffect(() => {
-    fallbackProgress.value = withSpring(activeIndex, TAB_SPRING);
+    const prevIdx = prevIdxRef.current;
+    prevIdxRef.current = activeIndex;
+    const delta = activeIndex - prevIdx;
+
+    fallbackProgress.value = withSpring(activeIndex, LENS_SPRINGS.travel);
+
+    if (delta !== 0) {
+      stretch.value = withSequence(
+        withTiming(Math.min(0.2, Math.abs(delta) * 0.1) * LENS_TOKENS.elasticity, {
+          duration: 95,
+          easing: LENS_EASINGS.settle,
+        }),
+        withSpring(0, LENS_SPRINGS.stretch)
+      );
+      flowPos.value = delta > 0 ? 0 : 1;
+      flowPos.value = withTiming(delta > 0 ? 1 : 0, {
+        duration: LENS_TOKENS.flowDuration,
+        easing: LENS_EASINGS.flow,
+      });
+      flowOpacity.value = withSequence(
+        withTiming(0.88, { duration: LENS_TOKENS.fast, easing: LENS_EASINGS.settle }),
+        withTiming(0, {
+          duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
+          easing: LENS_EASINGS.settle,
+        })
+      );
+    }
+
     const lay = layoutsRef.current[activeIndex];
     if (lay && stripWidth > 0) {
       const targetX = Math.max(0, lay.x + lay.w / 2 - stripWidth / 2);
       scrollRef.current?.scrollTo({ x: targetX, animated: true });
     }
-  }, [activeIndex, fallbackProgress, stripWidth, measuredCount]);
+  }, [activeIndex, fallbackProgress, stripWidth, measuredCount, stretch, flowPos, flowOpacity]);
+
+  // Velocity-coupled jelly stretch when swiping the Home pager
+  useAnimatedReaction(
+    () => (scrollProgress !== undefined ? scrollProgress.value : fallbackProgress.value),
+    (curr, prev) => {
+      const prevVal = prev === null ? lastProg.value : prev;
+      lastProg.value = curr;
+      const diff = Math.abs(curr - prevVal);
+      if (diff > 0.002) {
+        const speedPx = diff * 68 * 60;
+        stretch.value = withSpring(
+          lensStretchFromSpeed(speedPx, LENS_TOKENS.elasticity, 0.22),
+          LENS_SPRINGS.stretch
+        );
+      } else {
+        stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+      }
+    }
+  );
 
   const handleTabLayout = (idx: number, x: number, w: number) => {
     layoutsRef.current[idx] = { x, w };
@@ -263,9 +429,18 @@ export function LiquidGlassTabStrip<T extends string>({
     const inputRange = xs.map((_, i) => i);
     const tx = interpolate(prog, inputRange, xs, Extrapolation.CLAMP);
     const width = interpolate(prog, inputRange, ws, Extrapolation.CLAMP);
+    const { scaleX, scaleY } = lensJellyScale(stretch.value, 'x', 1);
     return {
       opacity: 1,
       width,
+      transform: [{ translateX: tx }, { scaleX }, { scaleY }],
+    };
+  });
+
+  const stripBeamStyle = useAnimatedStyle(() => {
+    const tx = interpolate(flowPos.value, [0, 1], [-56, 56]);
+    return {
+      opacity: flowOpacity.value,
       transform: [{ translateX: tx }],
     };
   });
@@ -285,7 +460,7 @@ export function LiquidGlassTabStrip<T extends string>({
         ]}
       >
         <View style={styles.stripInner}>
-          {/* Clean solid theme pill behind active tab */}
+          {/* Lens jelly-physics solid theme pill */}
           <Animated.View
             pointerEvents="none"
             style={[
@@ -293,7 +468,20 @@ export function LiquidGlassTabStrip<T extends string>({
               { backgroundColor: theme.primary },
               pillAnimatedStyle,
             ]}
-          />
+          >
+            <Animated.View style={[styles.pillTopGlint, stripBeamStyle]}>
+              <LinearGradient
+                colors={[
+                  'rgba(255,255,255,0)',
+                  'rgba(255,255,255,0.72)',
+                  'rgba(255,255,255,0)',
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </Animated.View>
+          </Animated.View>
 
           {options.map((opt, idx) => {
             const active = idx === activeIndex;
@@ -344,6 +532,14 @@ const styles = StyleSheet.create({
     left: 3,
     top: 3,
     borderRadius: 999,
+    overflow: 'hidden',
+  },
+  pillTopGlint: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
   },
   segRow: {
     flexDirection: 'row',
@@ -387,6 +583,7 @@ const styles = StyleSheet.create({
     bottom: 2,
     left: 0,
     borderRadius: 999,
+    overflow: 'hidden',
   },
   stripTab: {
     paddingHorizontal: 15,

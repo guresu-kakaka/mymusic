@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { formatBytes } from '@/theme/tokens';
+import { LensModalShell } from '@/components/LensModalShell';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { LocalTrack } from '@/types';
@@ -565,29 +566,23 @@ export const LibraryScreen: React.FC = () => {
         )}
       </ScrollView>
 
-      {/* Create Local Playlist Modal */}
-      <Modal
+      {/* Create Local Playlist Modal (Lens Dialog Transition) */}
+      <LensModalShell
         visible={createVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCreateVisible(false)}
+        onClose={() => setCreateVisible(false)}
+        variant="dialog"
+        theme={theme}
+        contentStyle={[
+          styles.modalCard,
+          {
+            backgroundColor: theme.surfaceElevated,
+            borderColor: theme.borderStrong,
+            borderRadius: theme.radiusCard,
+          },
+          cardShadow,
+        ]}
       >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setCreateVisible(false)}
-          />
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: theme.surfaceElevated,
-                borderColor: theme.borderStrong,
-                borderRadius: theme.radiusCard,
-              },
-              cardShadow,
-            ]}
-          >
+        <View>
             <Text
               style={[
                 styles.modalTitle,
@@ -635,9 +630,8 @@ export const LibraryScreen: React.FC = () => {
                 </Text>
               </Pressable>
             </View>
-          </View>
         </View>
-      </Modal>
+      </LensModalShell>
     </View>
   );
 };

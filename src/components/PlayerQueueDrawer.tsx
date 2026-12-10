@@ -17,7 +17,9 @@ import { LocalTrack, Playlist } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { useTheme } from '@/theme/themes';
-import { LiquidGlassSegmented } from './LiquidGlassTabs';
+import { LensSegmented } from './LensTabs';
+import { LensSwipePage } from './LensMotionTransitions';
+import { LensModalShell } from './LensModalShell';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
 
@@ -72,8 +74,6 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
       .finally(() => setLoadingRecent(false));
   }, [visible]);
 
-  if (!visible) return null;
-
   const modeMeta = {
     queue: { label: '顺序播放', icon: 'repeat-outline' as const },
     track: { label: '单曲播放', icon: 'sync-outline' as const },
@@ -118,18 +118,22 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   };
 
   return (
-    <View style={styles.overlay}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-
-      <View
-        style={[
-          styles.sheet,
-          {
-            backgroundColor: theme.surfaceElevated,
-            borderTopColor: theme.borderStrong,
-          },
-        ]}
-      >
+    <LensModalShell
+      visible={visible}
+      onClose={onClose}
+      variant="sheet"
+      inline
+      theme={theme}
+      backdropColor="rgba(12, 10, 22, 0.5)"
+      contentStyle={[
+        styles.sheet,
+        {
+          backgroundColor: theme.surfaceElevated,
+          borderTopColor: theme.borderStrong,
+        },
+      ]}
+    >
+      <View style={{ flex: 1 }}>
         <View
           style={[
             styles.handleBar,
@@ -137,8 +141,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           ]}
         />
 
-        {/* Apple Liquid Glass 3-Tab Switcher (Draggable + Synced with Horizontal Swipe) */}
-        <LiquidGlassSegmented<DrawerTab>
+        {/* Lens Jelly-Physics 3-Tab Switcher (Draggable + Synced with Horizontal Swipe) */}
+        <LensSegmented<DrawerTab>
           options={[
             { id: 'queue', label: '正在播放', badge: queue.length },
             {
@@ -161,7 +165,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           style={{ marginBottom: 10 }}
         />
 
-        {/* Swipeable 3-Page Body */}
+        {/* Swipeable 3-Page Body with Lens Jelly-Physics Transition */}
+        <View style={{ flex: 1, position: 'relative' }}>
         <ScrollView
           ref={pagerRef}
           horizontal
@@ -183,6 +188,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           style={{ flex: 1 }}
         >
         {/* Tab 1: Queue */}
+          <LensSwipePage index={0} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             <View style={styles.subBar}>
               <Pressable
@@ -279,8 +285,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               }}
             />
           </View>
+          </LensSwipePage>
 
         {/* Tab 2: My Playlists */}
+          <LensSwipePage index={1} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {openedPlaylist ? (
               <>
@@ -496,8 +504,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
+          </LensSwipePage>
 
         {/* Tab 3: Recent Play History */}
+          <LensSwipePage index={2} progress={drawerProgress} width={drawerPageWidth} theme={theme}>
           <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {loadingRecent ? (
               <View style={styles.emptyBox}>
@@ -577,9 +587,11 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
+          </LensSwipePage>
         </ScrollView>
+        </View>
       </View>
-    </View>
+    </LensModalShell>
   );
 };
 

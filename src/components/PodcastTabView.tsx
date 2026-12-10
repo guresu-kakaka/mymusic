@@ -28,7 +28,9 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
-import { LiquidGlassSegmented } from './LiquidGlassTabs';
+import { LensSegmented } from './LensTabs';
+import { LensContentTransition } from './LensMotionTransitions';
+import { LensModalShell } from './LensModalShell';
 
 type SubFilter = 'all' | 'en' | 'ja' | 'discover';
 
@@ -320,10 +322,10 @@ export const PodcastTabView: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      {/* Apple Liquid Glass Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
+      {/* Lens (透镜) Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
       <View style={styles.subBarWrap}>
         <View style={styles.subBarFlexRow}>
-          <LiquidGlassSegmented<SubFilter>
+          <LensSegmented<SubFilter>
             options={[
               { id: 'all', label: '全部' },
               { id: 'en', label: '英语' },
@@ -359,6 +361,7 @@ export const PodcastTabView: React.FC = () => {
         </View>
       </View>
 
+      <LensContentTransition transitionKey={subFilter} theme={theme}>
       {subFilter === 'discover' ? (
         /* Apple Marketing Tools RSS + Podcast Index Discovery View */
         <ScrollView
@@ -777,28 +780,23 @@ export const PodcastTabView: React.FC = () => {
           )}
         </ScrollView>
       )}
+      </LensContentTransition>
 
-      {/* Custom Order & Add RSS Modal */}
-      <Modal
+      {/* Custom Order & Add RSS Modal (Lens Sheet Transition) */}
+      <LensModalShell
         visible={manageVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setManageVisible(false)}
+        onClose={() => setManageVisible(false)}
+        variant="sheet"
+        theme={theme}
+        contentStyle={[
+          styles.modalSheet,
+          {
+            backgroundColor: theme.surfaceElevated,
+            borderTopColor: theme.borderStrong,
+          },
+        ]}
       >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setManageVisible(false)}
-          />
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                backgroundColor: theme.surfaceElevated,
-                borderTopColor: theme.borderStrong,
-              },
-            ]}
-          >
+        <View style={{ flex: 1 }}>
             <View style={styles.modalHeader}>
               <Text
                 style={[
@@ -949,9 +947,8 @@ export const PodcastTabView: React.FC = () => {
                 </Text>
               </Pressable>
             </ScrollView>
-          </View>
         </View>
-      </Modal>
+      </LensModalShell>
     </View>
   );
 };
