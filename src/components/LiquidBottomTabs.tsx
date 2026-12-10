@@ -175,31 +175,22 @@ export function LiquidBottomTabs<T extends string>({
   return (
     <GestureDetector gesture={panGesture}>
       <Animated.View
-        onLayout={(e: LayoutChangeEvent) => setBarWidth(e.nativeEvent.layout.width)}
-        style={[styles.outerWrap, barAnimStyle]}
+        style={[
+          styles.outerWrap,
+          {
+            backgroundColor: theme.dockBg,
+            borderTopColor: theme.isDark
+              ? 'rgba(255,255,255,0.06)'
+              : 'rgba(125, 92, 246, 0.08)',
+          },
+          barAnimStyle,
+        ]}
       >
-        <LiquidGlassSurface
-          cornerRadius={endfield ? 16 : 999}
-          refractionHeight={14}
-          refractionAmount={22}
-          chromaticAberration={0.75}
-          highlightAlpha={0.95}
-          pressProgress={draggingUi ? 1 : 0.12}
-          isDark={theme.isDark}
-          surfaceColor={
-            endfield
-              ? theme.isDark
-                ? 'rgba(30, 30, 32, 0.86)'
-                : 'rgba(255, 255, 255, 0.86)'
-              : theme.dockBg
+        <View
+          style={styles.glassBar}
+          onLayout={(e: LayoutChangeEvent) =>
+            setBarWidth(e.nativeEvent.layout.width)
           }
-          style={[
-            styles.glassBar,
-            {
-              borderWidth: endfield ? 1 : 0,
-              borderColor: theme.border,
-            },
-          ]}
         >
           {/* Active Refractive Indicator Lens */}
           {tabWidth > 0 ? (
@@ -208,19 +199,19 @@ export function LiquidBottomTabs<T extends string>({
               style={[styles.indicatorWrap, indicatorAnimStyle]}
             >
               <LiquidGlassSurface
-                cornerRadius={endfield ? 12 : 999}
+                cornerRadius={endfield ? 8 : 999}
                 refractionHeight={10}
                 refractionAmount={18}
                 chromaticAberration={draggingUi ? 1.1 : 0.65}
-                highlightAlpha={draggingUi ? 1.25 : 0.9}
-                pressProgress={draggingUi ? 1 : 0.2}
+                highlightAlpha={draggingUi ? 1.25 : 0.85}
+                pressProgress={draggingUi ? 1 : 0.18}
                 isDark={theme.isDark}
                 tintColor={theme.primary}
                 surfaceColor={
                   endfield
                     ? '#FFFA00'
                     : theme.isDark
-                      ? 'rgba(255, 255, 255, 0.16)'
+                      ? 'rgba(255, 255, 255, 0.10)'
                       : theme.primarySoft
                 }
                 refractContent={draggingUi}
@@ -251,7 +242,7 @@ export function LiquidBottomTabs<T extends string>({
                 >
                   <Ionicons
                     name={active ? item.icon : item.iconOutline}
-                    size={20}
+                    size={21}
                     color={iconColor}
                   />
                   {endfield ? (
@@ -294,7 +285,7 @@ export function LiquidBottomTabs<T extends string>({
               );
             })}
           </View>
-        </LiquidGlassSurface>
+        </View>
       </Animated.View>
     </GestureDetector>
   );
@@ -302,12 +293,13 @@ export function LiquidBottomTabs<T extends string>({
 
 const styles = StyleSheet.create({
   outerWrap: {
-    marginHorizontal: 14,
-    marginTop: 4,
-    marginBottom: 4,
+    width: '100%',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   glassBar: {
-    height: 54,
+    height: 48,
     padding: 4,
     position: 'relative',
     justifyContent: 'center',
@@ -333,7 +325,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 7,
+    gap: 6,
   },
   efLabelCol: {
     alignItems: 'flex-start',

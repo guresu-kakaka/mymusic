@@ -920,7 +920,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   searchCapsule: {
-    flex: 1,
+    width: '100%',
     height: 40,
     borderRadius: 20,
     borderWidth: 1,

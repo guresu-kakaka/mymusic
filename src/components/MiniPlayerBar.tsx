@@ -5,7 +5,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
-import { LiquidGlassSurface } from './LiquidGlassSurface';
 import { LiquidPressable } from './LiquidButton';
 
 /**
@@ -44,58 +43,44 @@ export const MiniPlayerBar: React.FC = () => {
   };
 
   return (
-    <View style={styles.outerPad}>
-      <LiquidGlassSurface
-        cornerRadius={endfield ? 12 : 20}
-        refractionHeight={12}
-        refractionAmount={18}
-        chromaticAberration={0.6}
-        highlightAlpha={0.9}
-        pressProgress={0.1}
-        isDark={theme.isDark}
-        surfaceColor={
-          endfield
-            ? theme.isDark
-              ? 'rgba(34, 34, 34, 0.90)'
-              : 'rgba(255, 255, 255, 0.90)'
-            : theme.dockBg
-        }
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.dockBg,
+          borderTopColor: endfield ? theme.border : theme.dockBorder,
+        },
+      ]}
+    >
+      {/* Top 2px progress trace */}
+      <View
         style={[
-          styles.container,
+          styles.progressTrack,
           {
-            borderColor: endfield ? theme.border : theme.dockBorder,
+            backgroundColor: endfield
+              ? theme.border
+              : theme.isDark
+                ? 'rgba(255,255,255,0.06)'
+                : 'rgba(125,92,246,0.08)',
           },
         ]}
       >
-        {/* Top 2px progress trace */}
         <View
           style={[
-            styles.progressTrack,
+            styles.progressFill,
             {
+              width: `${progress * 100}%`,
               backgroundColor: endfield
-                ? theme.border
-                : theme.isDark
-                  ? 'rgba(255,255,255,0.06)'
-                  : 'rgba(125,92,246,0.08)',
+                ? theme.trace ?? '#161616'
+                : theme.id === 'lavender'
+                  ? theme.primary
+                  : theme.secondary,
             },
           ]}
-        >
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width: `${progress * 100}%`,
-                backgroundColor: endfield
-                  ? theme.trace ?? '#161616'
-                  : theme.id === 'lavender'
-                    ? theme.primary
-                    : theme.secondary,
-              },
-            ]}
-          />
-        </View>
+        />
+      </View>
 
-        <View style={styles.row}>
+      <View style={styles.row}>
           {/* Cover + Track Title */}
           <LiquidPressable
             onPress={handleOpenPlayer}
@@ -217,19 +202,13 @@ export const MiniPlayerBar: React.FC = () => {
             <Ionicons name="list" size={21} color={theme.textPrimary} />
           </LiquidPressable>
         </View>
-      </LiquidGlassSurface>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  outerPad: {
-    paddingHorizontal: 14,
-    paddingTop: 4,
-  },
   container: {
-    borderWidth: 1,
-    overflow: 'hidden',
+    borderTopWidth: 1,
   },
   progressTrack: {
     height: 2,
@@ -241,9 +220,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    gap: 8,
   },
   trackTouch: {
     flex: 1,

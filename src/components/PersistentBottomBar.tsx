@@ -50,7 +50,7 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
       style={[
         styles.wrapper,
         {
-          backgroundColor: theme.bgBase,
+          backgroundColor: theme.dockBg,
         },
       ]}
     >
@@ -68,6 +68,5 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
 const styles = StyleSheet.create({
   wrapper: {
     width: '100%',
-    paddingBottom: 2,
   },
 });

@@ -523,17 +523,17 @@ export function isEndfieldTheme(theme: AppTheme): boolean {
 }
 
 export const THEME_LIST: AppTheme[] = [
-  THEMES.endfieldLight,
-  THEMES.endfieldDark,
   THEMES.eva01,
   THEMES.lavender,
   THEMES.ivoryGold,
   THEMES.obsidianGold,
+  THEMES.endfieldLight,
+  THEMES.endfieldDark,
 ];
 
 export function getTheme(id?: ThemeId): AppTheme {
   if (id && THEMES[id]) return THEMES[id];
-  return THEMES.endfieldLight;
+  return THEMES.eva01;
 }
 
 export function useTheme(): AppTheme {
