@@ -105,7 +105,7 @@ export const MiniPlayerBar: React.FC = () => {
               ]}
               numberOfLines={1}
             >
-              {currentTrack ? currentTrack.title : 'Lumina 音乐'}
+              {currentTrack ? currentTrack.title : '音響再生装置 〇一'}
             </Text>
             <Text
               style={[styles.subtitle, { color: theme.textSecondary }]}

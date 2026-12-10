@@ -27,6 +27,7 @@ import {
 import { FullPlayerModal } from '@/components/FullPlayerModal';
 import { PlayerQueueDrawer } from '@/components/PlayerQueueDrawer';
 import { ThemePickerModal } from '@/components/ThemePickerModal';
+import { EvaBootSplash } from '@/components/EvaBootSplash';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 
 const Stack = createNativeStackNavigator();
@@ -60,6 +61,7 @@ export default function App() {
   const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
 
   const [activeRoute, setActiveRoute] = useState<string>('Home');
+  const [bootSplashVisible, setBootSplashVisible] = useState(true);
 
   useEffect(() => {
     void bootstrap();
@@ -103,130 +105,117 @@ export default function App() {
     setActiveRoute(tab);
   };
 
-  if (!ready) {
-    return (
-      <SafeAreaProvider>
-        <SafeAreaView
-          style={[styles.splash, { backgroundColor: theme.bgBase }]}
-          edges={['top', 'bottom', 'left', 'right']}
-        >
-          <ThemedBackdrop theme={theme} />
-          <StatusBar style={theme.statusBarStyle} />
-          <ActivityIndicator color={theme.primary} size="large" />
-          <Text
-            style={[
-              styles.splashTitle,
-              { color: theme.textPrimary, fontFamily: theme.fontHeading },
-            ]}
-          >
-            Lumina 音乐
-          </Text>
-          <Text style={[styles.splashText, { color: theme.textSecondary }]}>
-            正在准备曲库与音源引擎...
-          </Text>
-        </SafeAreaView>
-      </SafeAreaProvider>
-    );
-  }
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <SafeAreaView
-          style={[styles.safe, { backgroundColor: theme.bgBase }]}
+          style={[styles.safe, { backgroundColor: bootSplashVisible ? '#121316' : theme.bgBase }]}
           edges={['top', 'bottom', 'left', 'right']}
         >
-          <StatusBar style={theme.statusBarStyle} />
-          <PlaybackProgressBridge />
+          <StatusBar style={bootSplashVisible ? 'light' : theme.statusBarStyle} />
 
-          <View style={styles.contentArea}>
-            <NavigationContainer
-              ref={navigationRef}
-              theme={navTheme}
-              onReady={() => {
-                const name = navigationRef.getCurrentRoute()?.name;
-                if (name) setActiveRoute(name);
-              }}
-              onStateChange={() => {
-                const name = navigationRef.getCurrentRoute()?.name;
-                if (name) setActiveRoute(name);
-              }}
-            >
-              <Stack.Navigator
-                initialRouteName="Home"
-                screenOptions={{
-                  headerStyle: { backgroundColor: theme.surface },
-                  headerTintColor: theme.textPrimary,
-                  headerShadowVisible: false,
-                  headerTitleStyle: {
-                    fontFamily: theme.fontHeading,
-                    fontSize: 16,
-                    fontWeight: '700',
-                  },
-                  animation: 'fade_from_bottom',
-                }}
+          {ready ? (
+            <>
+              <PlaybackProgressBridge />
+
+              <View style={styles.contentArea}>
+                <NavigationContainer
+                  ref={navigationRef}
+                  theme={navTheme}
+                  onReady={() => {
+                    const name = navigationRef.getCurrentRoute()?.name;
+                    if (name) setActiveRoute(name);
+                  }}
+                  onStateChange={() => {
+                    const name = navigationRef.getCurrentRoute()?.name;
+                    if (name) setActiveRoute(name);
+                  }}
+                >
+                  <Stack.Navigator
+                    initialRouteName="Home"
+                    screenOptions={{
+                      headerStyle: { backgroundColor: theme.surface },
+                      headerTintColor: theme.textPrimary,
+                      headerShadowVisible: false,
+                      headerTitleStyle: {
+                        fontFamily: theme.fontHeading,
+                        fontSize: 16,
+                        fontWeight: '700',
+                      },
+                      animation: 'fade_from_bottom',
+                    }}
+                  >
+                    <Stack.Screen
+                      name="Home"
+                      component={HomeScreen}
+                      options={{ headerShown: false }}
+                    />
+                    <Stack.Screen
+                      name="Mine"
+                      component={LibraryScreen}
+                      options={{ headerShown: false }}
+                    />
+                    <Stack.Screen
+                      name="Search"
+                      component={SearchScreen}
+                      options={{ headerShown: false }}
+                    />
+                    <Stack.Screen
+                      name="PlaylistDetail"
+                      component={PlaylistDetailScreen}
+                      options={{ title: '歌单详情' }}
+                    />
+                    <Stack.Screen
+                      name="ImportWizard"
+                      component={ImportWizardScreen}
+                      options={{ title: '导入歌单' }}
+                    />
+                    <Stack.Screen
+                      name="Settings"
+                      component={SettingsScreen}
+                      options={{ title: '设置与风格' }}
+                    />
+                  </Stack.Navigator>
+                </NavigationContainer>
+              </View>
+
+              {/* Always-present bottom dock across all screens */}
+              <PersistentBottomBar
+                activeRoute={activeRoute}
+                onSelectTab={handleSelectTab}
+              />
+
+              {/* Fullscreen Vinyl Player Modal */}
+              <FullPlayerModal />
+
+              {/* Global Queue Drawer opened from MiniPlayerBar */}
+              <Modal
+                visible={queueDrawerVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setQueueDrawerVisible(false)}
               >
-                <Stack.Screen
-                  name="Home"
-                  component={HomeScreen}
-                  options={{ headerShown: false }}
+                <PlayerQueueDrawer
+                  visible={queueDrawerVisible}
+                  onClose={() => setQueueDrawerVisible(false)}
                 />
-                <Stack.Screen
-                  name="Mine"
-                  component={LibraryScreen}
-                  options={{ headerShown: false }}
-                />
-                <Stack.Screen
-                  name="Search"
-                  component={SearchScreen}
-                  options={{ headerShown: false }}
-                />
-                <Stack.Screen
-                  name="PlaylistDetail"
-                  component={PlaylistDetailScreen}
-                  options={{ title: '歌单详情' }}
-                />
-                <Stack.Screen
-                  name="ImportWizard"
-                  component={ImportWizardScreen}
-                  options={{ title: '导入歌单' }}
-                />
-                <Stack.Screen
-                  name="Settings"
-                  component={SettingsScreen}
-                  options={{ title: '设置与风格' }}
-                />
-              </Stack.Navigator>
-            </NavigationContainer>
-          </View>
+              </Modal>
 
-          {/* Always-present bottom dock across all screens (Image 5 red box) */}
-          <PersistentBottomBar
-            activeRoute={activeRoute}
-            onSelectTab={handleSelectTab}
-          />
+              {/* Theme Style Switcher Modal */}
+              <ThemePickerModal
+                visible={themePickerVisible}
+                onClose={() => setThemePickerVisible(false)}
+              />
+            </>
+          ) : null}
 
-          {/* Fullscreen Vinyl Player Modal */}
-          <FullPlayerModal />
-
-          {/* Global Queue Drawer opened from MiniPlayerBar */}
-          <Modal
-            visible={queueDrawerVisible}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setQueueDrawerVisible(false)}
-          >
-            <PlayerQueueDrawer
-              visible={queueDrawerVisible}
-              onClose={() => setQueueDrawerVisible(false)}
+          {/* Single-instance EVA-01 Boot Splash (no flicker across bootstrap ready) */}
+          {bootSplashVisible ? (
+            <EvaBootSplash
+              appReady={ready}
+              onFinished={() => setBootSplashVisible(false)}
             />
-          </Modal>
-
-          {/* Theme Style Switcher Modal */}
-          <ThemePickerModal
-            visible={themePickerVisible}
-            onClose={() => setThemePickerVisible(false)}
-          />
+          ) : null}
         </SafeAreaView>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -1,24 +1,24 @@
 {
   "expo": {
-    "name": "LuminaMusic",
-    "slug": "lumina-music",
-    "version": "1.1.0",
+    "name": "OnkyoUnit01",
+    "slug": "onkyo-unit-01",
+    "version": "1.2.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
-    "backgroundColor": "#F7F3FB",
+    "backgroundColor": "#0C0E11",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#1A1C1F"
+      "backgroundColor": "#0C0E11"
     },
     "newArchEnabled": false,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.lumina.musicplayer",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "infoPlist": {
-        "CFBundleDisplayName": "Lumina 音乐",
+        "CFBundleDisplayName": "音響再生装置 〇一",
         "UIBackgroundModes": [
           "audio"
         ],

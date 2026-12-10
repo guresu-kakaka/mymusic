@@ -15,6 +15,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -26,6 +27,7 @@ import {
   fetchDiscoveryPage,
 } from '@/services/discovery/discoveryFeed';
 import { PodcastTabView } from '@/components/PodcastTabView';
+import { LiquidGlassTabStrip } from '@/components/LiquidGlassTabs';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -38,225 +40,338 @@ const HOME_TABS: Array<{ id: HomeTopTabId; label: string }> = [
   })),
 ];
 
-export const HomeScreen: React.FC = () => {
-  const navigation = useNavigation<any>();
-  const theme = useTheme();
-  const { width: screenWidth } = useWindowDimensions();
+interface DiscoveryCategoryPageProps {
+  categoryId: DiscoveryCategoryId;
+  active: boolean;
+  activatedOnce: boolean;
+  pageWidth: number;
+}
 
-  const playTrack = useAppStore((s) => s.playTrack);
-  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
-  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
-  const statusBanner = useAppStore((s) => s.statusBanner);
-  const clearStatusBanner = useAppStore((s) => s.clearStatusBanner);
+/**
+ * Self-contained lazy-loaded infinite masonry page for one music category.
+ * Keeps its own scroll state & cards when the user swipes left/right between tabs.
+ */
+const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
+  ({ categoryId, activatedOnce, pageWidth }) => {
+    const theme = useTheme();
+    const cardShadow = getCardShadow(theme);
+    const playTrack = useAppStore((s) => s.playTrack);
+    const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
 
-  const [activeTab, setActiveTab] = useState<HomeTopTabId>('recommend');
-  const categoryId: DiscoveryCategoryId =
-    activeTab === 'podcast' ? 'recommend' : activeTab;
-  const [cards, setCards] = useState<DiscoveryCard[]>([]);
-  const [poolTracks, setPoolTracks] = useState<TrackMeta[]>([]);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(true);
-  const [loadingInitial, setLoadingInitial] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+    const [cards, setCards] = useState<DiscoveryCard[]>([]);
+    const [poolTracks, setPoolTracks] = useState<TrackMeta[]>([]);
+    const [page, setPage] = useState(0);
+    const [hasMore, setHasMore] = useState(true);
+    const [loadingInitial, setLoadingInitial] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
 
-  const seenRef = useRef<Set<string>>(new Set());
-  const seedRef = useRef<number>(Math.floor(Math.random() * 8));
-  const loadingGuardRef = useRef<boolean>(false);
-  const activeCatRef = useRef<DiscoveryCategoryId>('recommend');
+    const initializedRef = useRef(false);
+    const seenRef = useRef<Set<string>>(new Set());
+    const seedRef = useRef<number>(Math.floor(Math.random() * 8));
+    const loadingGuardRef = useRef<boolean>(false);
 
-  const loadCategory = useCallback(
-    async (catId: DiscoveryCategoryId, isRefresh = false) => {
-      activeCatRef.current = catId;
+    const loadCategory = useCallback(
+      async (isRefresh = false) => {
+        loadingGuardRef.current = true;
+        seenRef.current = new Set();
+        if (isRefresh) {
+          seedRef.current = (seedRef.current + 3) % 14;
+          setRefreshing(true);
+        } else {
+          setLoadingInitial(true);
+        }
+        setPage(0);
+        setHasMore(true);
+
+        try {
+          const res = await fetchDiscoveryPage({
+            categoryId,
+            page: 0,
+            seedOffset: seedRef.current,
+            seenTrackKeys: seenRef.current,
+          });
+          setCards(res.cards);
+          setPoolTracks(res.tracks);
+          setPage(1);
+          setHasMore(res.hasMore);
+        } finally {
+          setLoadingInitial(false);
+          setRefreshing(false);
+          loadingGuardRef.current = false;
+        }
+      },
+      [categoryId]
+    );
+
+    const loadMore = useCallback(async () => {
+      if (loadingGuardRef.current || !hasMore || loadingInitial) return;
       loadingGuardRef.current = true;
-      seenRef.current = new Set();
-      if (isRefresh) {
-        seedRef.current = (seedRef.current + 3) % 14;
-        setRefreshing(true);
-      } else {
-        setLoadingInitial(true);
-        setCards([]);
-      }
-      setPage(0);
-      setHasMore(true);
-
+      setLoadingMore(true);
       try {
         const res = await fetchDiscoveryPage({
-          categoryId: catId,
-          page: 0,
+          categoryId,
+          page,
           seedOffset: seedRef.current,
           seenTrackKeys: seenRef.current,
         });
-        if (activeCatRef.current !== catId) return;
-        setCards(res.cards);
-        setPoolTracks(res.tracks);
-        setPage(1);
-        setHasMore(res.hasMore);
-      } finally {
-        if (activeCatRef.current === catId) {
-          setLoadingInitial(false);
-          setRefreshing(false);
+        if (res.cards.length > 0) {
+          setCards((prev) => [...prev, ...res.cards]);
+          setPoolTracks((prev) => [...prev, ...res.tracks]);
+          setPage((p) => p + 1);
         }
+        setHasMore(res.hasMore && res.cards.length > 0);
+      } finally {
+        setLoadingMore(false);
         loadingGuardRef.current = false;
       }
-    },
-    []
-  );
+    }, [categoryId, hasMore, loadingInitial, page]);
 
-  const loadMore = useCallback(async () => {
-    if (loadingGuardRef.current || !hasMore || loadingInitial) return;
-    loadingGuardRef.current = true;
-    setLoadingMore(true);
-    const catId = activeCatRef.current;
-
-    try {
-      const res = await fetchDiscoveryPage({
-        categoryId: catId,
-        page,
-        seedOffset: seedRef.current,
-        seenTrackKeys: seenRef.current,
-      });
-      if (activeCatRef.current !== catId) return;
-      if (res.cards.length > 0) {
-        setCards((prev) => [...prev, ...res.cards]);
-        setPoolTracks((prev) => [...prev, ...res.tracks]);
-        setPage((p) => p + 1);
+    useEffect(() => {
+      if (activatedOnce && !initializedRef.current) {
+        initializedRef.current = true;
+        void loadCategory(false);
       }
-      setHasMore(res.hasMore && res.cards.length > 0);
-    } finally {
-      if (activeCatRef.current === catId) {
-        setLoadingMore(false);
+    }, [activatedOnce, loadCategory]);
+
+    const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+      const distanceToBottom =
+        contentSize.height - (layoutMeasurement.height + contentOffset.y);
+      if (distanceToBottom < 420) {
+        void loadMore();
       }
-      loadingGuardRef.current = false;
-    }
-  }, [hasMore, loadingInitial, page]);
+    };
 
-  useEffect(() => {
-    void loadCategory(categoryId, false);
-  }, [categoryId, loadCategory]);
+    const handlePlaySingle = (track: TrackMeta, customQueue?: TrackMeta[]) => {
+      const queue = customQueue && customQueue.length > 0 ? customQueue : poolTracks;
+      void playTrack(track, queue.length > 0 ? queue : [track]);
+      setPlayerModalVisible(true);
+    };
 
-  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
-    const distanceToBottom =
-      contentSize.height - (layoutMeasurement.height + contentOffset.y);
-    if (distanceToBottom < 420) {
-      void loadMore();
-    }
-  };
-
-  const handlePlaySingle = (track: TrackMeta, customQueue?: TrackMeta[]) => {
-    const queue = customQueue && customQueue.length > 0 ? customQueue : poolTracks;
-    void playTrack(track, queue.length > 0 ? queue : [track]);
-    setPlayerModalVisible(true);
-  };
-
-  // Split cards into balanced left & right masonry columns
-  const { leftCol, rightCol } = useMemo(() => {
-    const left: DiscoveryCard[] = [];
-    const right: DiscoveryCard[] = [];
-    let leftWeight = 0;
-    let rightWeight = 0;
-    for (const c of cards) {
-      const w =
-        c.kind === 'trio' ? 1.15 : c.kind === 'collection' ? 1.25 : c.aspect === 'tall' ? 1.2 : 1.0;
-      if (leftWeight <= rightWeight) {
-        left.push(c);
-        leftWeight += w;
-      } else {
-        right.push(c);
-        rightWeight += w;
+    const { leftCol, rightCol } = useMemo(() => {
+      const left: DiscoveryCard[] = [];
+      const right: DiscoveryCard[] = [];
+      let leftWeight = 0;
+      let rightWeight = 0;
+      for (const c of cards) {
+        const w =
+          c.kind === 'trio'
+            ? 1.15
+            : c.kind === 'collection'
+              ? 1.25
+              : c.aspect === 'tall'
+                ? 1.2
+                : 1.0;
+        if (leftWeight <= rightWeight) {
+          left.push(c);
+          leftWeight += w;
+        } else {
+          right.push(c);
+          rightWeight += w;
+        }
       }
-    }
-    return { leftCol: left, rightCol: right };
-  }, [cards]);
+      return { leftCol: left, rightCol: right };
+    }, [cards]);
 
-  const colWidth = Math.max(140, Math.floor((screenWidth - 16 * 2 - 12) / 2));
-  const cardShadow = getCardShadow(theme);
+    const colWidth = Math.max(140, Math.floor((pageWidth - 16 * 2 - 12) / 2));
 
-  const renderCard = (card: DiscoveryCard) => {
-    if (card.kind === 'trio') {
-      return (
-        <View
-          key={card.id}
-          style={[
-            styles.cardBase,
-            styles.trioCard,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.border,
-              borderRadius: theme.radiusCard,
-            },
-            cardShadow,
-          ]}
-        >
-          <View style={styles.trioHeader}>
-            <Text
-              style={[
-                styles.trioTitle,
-                { color: theme.textPrimary, fontFamily: theme.fontHeading },
-              ]}
-              numberOfLines={1}
-            >
-              {card.title}
-            </Text>
-            <Text style={[styles.trioSub, { color: theme.textMuted }]} numberOfLines={1}>
-              {card.subtitle}
-            </Text>
+    const renderCard = (card: DiscoveryCard) => {
+      if (card.kind === 'trio') {
+        return (
+          <View
+            key={card.id}
+            style={[
+              styles.cardBase,
+              styles.trioCard,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                borderRadius: theme.radiusCard,
+              },
+              cardShadow,
+            ]}
+          >
+            <View style={styles.trioHeader}>
+              <Text
+                style={[
+                  styles.trioTitle,
+                  { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                ]}
+                numberOfLines={1}
+              >
+                {card.title}
+              </Text>
+              <Text
+                style={[styles.trioSub, { color: theme.textMuted }]}
+                numberOfLines={1}
+              >
+                {card.subtitle}
+              </Text>
+            </View>
+
+            <View style={styles.trioList}>
+              {card.tracks.map((t, idx) => (
+                <Pressable
+                  key={`${card.id}_${idx}`}
+                  style={({ pressed }) => [
+                    styles.trioRow,
+                    {
+                      backgroundColor: pressed ? theme.primarySoft : 'transparent',
+                      borderRadius: 10,
+                    },
+                  ]}
+                  onPress={() => handlePlaySingle(t, card.tracks)}
+                >
+                  <View
+                    style={[
+                      styles.trioThumbWrap,
+                      { backgroundColor: theme.surfaceSoft },
+                    ]}
+                  >
+                    {t.coverUrl ? (
+                      <Image
+                        source={{ uri: t.coverUrl }}
+                        style={styles.fillImg}
+                        contentFit="cover"
+                        transition={150}
+                      />
+                    ) : (
+                      <Ionicons name="musical-note" size={16} color={theme.primary} />
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[styles.trioSong, { color: theme.textPrimary }]}
+                      numberOfLines={1}
+                    >
+                      {t.title}
+                    </Text>
+                    <Text
+                      style={[styles.trioArtist, { color: theme.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {t.artist}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
           </View>
+        );
+      }
 
-          <View style={styles.trioList}>
-            {card.tracks.map((t, idx) => (
-              <Pressable
-                key={`${card.id}_${idx}`}
-                style={({ pressed }) => [
-                  styles.trioRow,
+      if (card.kind === 'collection') {
+        const imgHeight = Math.round(colWidth * 1.08);
+        return (
+          <Pressable
+            key={card.id}
+            style={({ pressed }) => [
+              styles.cardBase,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                borderRadius: theme.radiusCard,
+                opacity: pressed ? 0.92 : 1,
+              },
+              cardShadow,
+            ]}
+            onPress={() => {
+              if (card.tracks[0]) {
+                handlePlaySingle(card.tracks[0], card.tracks);
+              }
+            }}
+          >
+            <View
+              style={[
+                styles.coverWrap,
+                { height: imgHeight, backgroundColor: theme.surfaceSoft },
+              ]}
+            >
+              {card.coverUrl ? (
+                <Image
+                  source={{ uri: card.coverUrl }}
+                  style={styles.fillImg}
+                  contentFit="cover"
+                  transition={180}
+                />
+              ) : (
+                <LinearGradient
+                  colors={theme.primaryGradient}
+                  style={styles.fillPlaceholder}
+                >
+                  <Ionicons name="albums" size={34} color={theme.textOnPrimary} />
+                </LinearGradient>
+              )}
+
+              <View
+                style={[
+                  styles.collectionBadge,
                   {
-                    backgroundColor: pressed ? theme.primarySoft : 'transparent',
-                    borderRadius: 12,
+                    backgroundColor:
+                      theme.id === 'lavender'
+                        ? 'rgba(125, 92, 246, 0.86)'
+                        : theme.id === 'eva01'
+                          ? 'rgba(148, 43, 43, 0.88)'
+                          : 'rgba(20, 18, 14, 0.74)',
                   },
                 ]}
-                onPress={() => handlePlaySingle(t, card.tracks)}
               >
-                <View
-                  style={[
-                    styles.trioThumbWrap,
-                    { backgroundColor: theme.surfaceSoft },
-                  ]}
-                >
-                  {t.coverUrl ? (
-                    <Image
-                      source={{ uri: t.coverUrl }}
-                      style={styles.fillImg}
-                      contentFit="cover"
-                      transition={150}
-                    />
-                  ) : (
-                    <Ionicons name="musical-note" size={16} color={theme.primary} />
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text
-                    style={[styles.trioSong, { color: theme.textPrimary }]}
-                    numberOfLines={1}
-                  >
-                    {t.title}
-                  </Text>
-                  <Text
-                    style={[styles.trioArtist, { color: theme.textSecondary }]}
-                    numberOfLines={1}
-                  >
-                    {t.artist}
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      );
-    }
+                <Text style={styles.collectionBadgeText}>{card.badge}</Text>
+              </View>
 
-    if (card.kind === 'collection') {
-      const imgHeight = Math.round(colWidth * 1.08);
+              <View style={styles.playOverlayBtn}>
+                <Ionicons
+                  name="play"
+                  size={14}
+                  color="#FFFFFF"
+                  style={{ marginLeft: 1.5 }}
+                />
+              </View>
+            </View>
+
+            <View style={styles.cardBody}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                ]}
+                numberOfLines={2}
+              >
+                {card.title}
+              </Text>
+              <Text
+                style={[styles.cardSub, { color: theme.textSecondary }]}
+                numberOfLines={2}
+              >
+                {card.subtitle}
+              </Text>
+              <View style={styles.metaRow}>
+                <View style={[styles.metaChip, { backgroundColor: theme.surfaceSoft }]}>
+                  <Text
+                    style={[styles.metaChipText, { color: theme.textSecondary }]}
+                    numberOfLines={1}
+                  >
+                    {card.playsLabel}
+                  </Text>
+                </View>
+                <View style={styles.likePill}>
+                  <Ionicons name="sparkles" size={11} color={theme.primary} />
+                  <Text style={[styles.likeText, { color: theme.textMuted }]}>
+                    {card.tracks.length}首
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </Pressable>
+        );
+      }
+
+      const imgHeight =
+        card.aspect === 'tall'
+          ? Math.round(colWidth * 1.14)
+          : Math.round(colWidth * 0.96);
+
       return (
         <Pressable
           key={card.id}
@@ -270,24 +385,17 @@ export const HomeScreen: React.FC = () => {
             },
             cardShadow,
           ]}
-          onPress={() => {
-            if (card.tracks[0]) {
-              handlePlaySingle(card.tracks[0], card.tracks);
-            }
-          }}
+          onPress={() => handlePlaySingle(card.track)}
         >
           <View
             style={[
               styles.coverWrap,
-              {
-                height: imgHeight,
-                backgroundColor: theme.surfaceSoft,
-              },
+              { height: imgHeight, backgroundColor: theme.surfaceSoft },
             ]}
           >
-            {card.coverUrl ? (
+            {card.track.coverUrl ? (
               <Image
-                source={{ uri: card.coverUrl }}
+                source={{ uri: card.track.coverUrl }}
                 style={styles.fillImg}
                 contentFit="cover"
                 transition={180}
@@ -297,26 +405,17 @@ export const HomeScreen: React.FC = () => {
                 colors={theme.primaryGradient}
                 style={styles.fillPlaceholder}
               >
-                <Ionicons name="albums" size={34} color={theme.textOnPrimary} />
+                <Ionicons name="musical-notes" size={32} color={theme.textOnPrimary} />
               </LinearGradient>
             )}
 
-            <View
-              style={[
-                styles.collectionBadge,
-                {
-                  backgroundColor:
-                    theme.id === 'lavender'
-                      ? 'rgba(125, 92, 246, 0.86)'
-                      : 'rgba(20, 18, 14, 0.72)',
-                },
-              ]}
-            >
-              <Text style={styles.collectionBadgeText}>{card.badge}</Text>
-            </View>
-
             <View style={styles.playOverlayBtn}>
-              <Ionicons name="play" size={14} color="#FFFFFF" style={{ marginLeft: 1.5 }} />
+              <Ionicons
+                name="play"
+                size={14}
+                color="#FFFFFF"
+                style={{ marginLeft: 1.5 }}
+              />
             </View>
           </View>
 
@@ -328,126 +427,201 @@ export const HomeScreen: React.FC = () => {
               ]}
               numberOfLines={2}
             >
-              {card.title}
+              {card.track.title}
             </Text>
             <Text
               style={[styles.cardSub, { color: theme.textSecondary }]}
-              numberOfLines={2}
+              numberOfLines={1}
             >
-              {card.subtitle}
+              {card.tagline}
             </Text>
             <View style={styles.metaRow}>
-              <View style={[styles.metaChip, { backgroundColor: theme.surfaceSoft }]}>
+              <View
+                style={[
+                  styles.metaChip,
+                  { backgroundColor: theme.surfaceSoft, flexShrink: 1 },
+                ]}
+              >
                 <Text
                   style={[styles.metaChipText, { color: theme.textSecondary }]}
                   numberOfLines={1}
                 >
-                  {card.playsLabel}
+                  {card.track.artist}
                 </Text>
               </View>
               <View style={styles.likePill}>
-                <Ionicons name="sparkles" size={11} color={theme.primary} />
+                <Ionicons name="heart-outline" size={12} color={theme.textMuted} />
                 <Text style={[styles.likeText, { color: theme.textMuted }]}>
-                  {card.tracks.length}首
+                  {card.likesLabel}
                 </Text>
               </View>
             </View>
           </View>
         </Pressable>
       );
+    };
+
+    if (!activatedOnce || (loadingInitial && cards.length === 0)) {
+      return (
+        <View style={[styles.loadingStage, { width: pageWidth }]}>
+          <ActivityIndicator size="large" color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+            正在加载「
+            {DISCOVERY_CATEGORIES.find((c) => c.id === categoryId)?.label}
+            」精选曲目...
+          </Text>
+        </View>
+      );
     }
 
-    // Single track visual card
-    const imgHeight =
-      card.aspect === 'tall' ? Math.round(colWidth * 1.14) : Math.round(colWidth * 0.96);
-
     return (
-      <Pressable
-        key={card.id}
-        style={({ pressed }) => [
-          styles.cardBase,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            borderRadius: theme.radiusCard,
-            opacity: pressed ? 0.92 : 1,
-          },
-          cardShadow,
-        ]}
-        onPress={() => handlePlaySingle(card.track)}
+      <ScrollView
+        style={{ width: pageWidth, flex: 1 }}
+        contentContainerStyle={styles.feedContent}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+        onScroll={handleScroll}
+        scrollEventThrottle={200}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadCategory(true)}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
       >
-        <View
-          style={[
-            styles.coverWrap,
-            { height: imgHeight, backgroundColor: theme.surfaceSoft },
-          ]}
-        >
-          {card.track.coverUrl ? (
-            <Image
-              source={{ uri: card.track.coverUrl }}
-              style={styles.fillImg}
-              contentFit="cover"
-              transition={180}
-            />
-          ) : (
-            <LinearGradient
-              colors={theme.primaryGradient}
-              style={styles.fillPlaceholder}
-            >
-              <Ionicons name="musical-notes" size={32} color={theme.textOnPrimary} />
-            </LinearGradient>
-          )}
-
-          <View style={styles.playOverlayBtn}>
-            <Ionicons name="play" size={14} color="#FFFFFF" style={{ marginLeft: 1.5 }} />
-          </View>
-        </View>
-
-        <View style={styles.cardBody}>
-          <Text
-            style={[
-              styles.cardTitle,
-              { color: theme.textPrimary, fontFamily: theme.fontHeading },
-            ]}
-            numberOfLines={2}
-          >
-            {card.track.title}
-          </Text>
-          <Text
-            style={[styles.cardSub, { color: theme.textSecondary }]}
-            numberOfLines={1}
-          >
-            {card.tagline}
-          </Text>
-          <View style={styles.metaRow}>
-            <View
+        {cards.length === 0 ? (
+          <View style={styles.loadingStage}>
+            <Ionicons name="cloud-offline-outline" size={38} color={theme.textMuted} />
+            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
+              暂时没有拉取到歌曲，下拉重试或切换音源
+            </Text>
+            <Pressable
               style={[
-                styles.metaChip,
-                { backgroundColor: theme.surfaceSoft, flexShrink: 1 },
+                styles.retryBtn,
+                { backgroundColor: theme.primary, borderRadius: theme.radiusPill },
               ]}
+              onPress={() => void loadCategory(true)}
             >
-              <Text
-                style={[styles.metaChipText, { color: theme.textSecondary }]}
-                numberOfLines={1}
-              >
-                {card.track.artist}
+              <Text style={[styles.retryBtnText, { color: theme.textOnPrimary }]}>
+                重新加载
               </Text>
-            </View>
-            <View style={styles.likePill}>
-              <Ionicons name="heart-outline" size={12} color={theme.textMuted} />
-              <Text style={[styles.likeText, { color: theme.textMuted }]}>
-                {card.likesLabel}
-              </Text>
-            </View>
+            </Pressable>
           </View>
-        </View>
-      </Pressable>
+        ) : (
+          <>
+            <View style={styles.masonryRow}>
+              <View style={styles.masonryCol}>{leftCol.map(renderCard)}</View>
+              <View style={styles.masonryCol}>{rightCol.map(renderCard)}</View>
+            </View>
+
+            <View style={styles.footerWrap}>
+              {loadingMore ? (
+                <View style={styles.footerLoadingRow}>
+                  <ActivityIndicator size="small" color={theme.primary} />
+                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
+                    正在发现更多好歌...
+                  </Text>
+                </View>
+              ) : hasMore ? (
+                <Pressable
+                  onPress={() => void loadMore()}
+                  style={[
+                    styles.loadMorePill,
+                    {
+                      backgroundColor: theme.surfaceGlass,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
+                    继续下滑或点此加载更多卡片
+                  </Text>
+                </Pressable>
+              ) : (
+                <Text style={[styles.footerText, { color: theme.textMuted }]}>
+                  已浏览完本批精选，下拉可换一批新卡片
+                </Text>
+              )}
+            </View>
+          </>
+        )}
+      </ScrollView>
     );
+  }
+);
+
+export const HomeScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
+  const theme = useTheme();
+  const cardShadow = getCardShadow(theme);
+  const { width: screenWidth } = useWindowDimensions();
+
+  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
+  const statusBanner = useAppStore((s) => s.statusBanner);
+  const clearStatusBanner = useAppStore((s) => s.clearStatusBanner);
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [visitedIndices, setVisitedIndices] = useState<Set<number>>(
+    () => new Set([0, 1])
+  );
+  const pagerRef = useRef<ScrollView>(null);
+  const scrollProgress = useSharedValue(0);
+
+  const markVisited = useCallback((idx: number) => {
+    setVisitedIndices((prev) => {
+      if (prev.has(idx)) return prev;
+      const next = new Set(prev);
+      next.add(idx);
+      return next;
+    });
+  }, []);
+
+  const handleSelectTabIndex = (idx: number) => {
+    setActiveIndex(idx);
+    markVisited(idx);
+    pagerRef.current?.scrollTo({ x: idx * screenWidth, animated: true });
+  };
+
+  const handleHorizontalScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (screenWidth <= 0) return;
+    const prog = e.nativeEvent.contentOffset.x / screenWidth;
+    scrollProgress.value = prog;
+    const nearest = Math.max(
+      0,
+      Math.min(HOME_TABS.length - 1, Math.round(prog))
+    );
+    if (nearest !== activeIndex) {
+      setActiveIndex(nearest);
+      markVisited(nearest);
+    }
   };
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
       <ThemedBackdrop theme={theme} />
+
+      {/* EVA-01 Tactical Telemetry Strip (only shown in eva01 theme, matching eva.html) */}
+      {theme.id === 'eva01' ? (
+        <View style={styles.evaTopBanner}>
+          <View style={styles.evaBrandLeft}>
+            <Text style={styles.evaBrandMain}>音響再生装置 〇一</Text>
+          </View>
+          <View style={styles.evaStatusPills}>
+            <View style={styles.evaPill}>
+              <Text style={styles.evaPillText}>稼働</Text>
+            </View>
+            <View style={styles.evaPill}>
+              <View style={styles.evaRedDot} />
+              <Text style={styles.evaPillText}>正常</Text>
+            </View>
+            <View style={[styles.evaPill, styles.evaPillCrimson]}>
+              <Text style={[styles.evaPillText, { color: '#E8DAC0' }]}>音響専用</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       {/* Top Capsule Search Header + Theme Switch & Settings */}
       <View style={styles.topHeader}>
@@ -504,45 +678,16 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       </View>
 
-      {/* Horizontal Category Tabs (推荐 -> 播客 -> 华语 / 欧美 / 日语 / 动漫 / 轻音乐 / 经典) */}
-      <View style={styles.catBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.catBarContent}
-        >
-          {HOME_TABS.map((tab) => {
-            const active = tab.id === activeTab;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => setActiveTab(tab.id)}
-                style={[
-                  styles.catPill,
-                  {
-                    backgroundColor: active ? theme.primary : 'transparent',
-                    borderColor: active ? theme.primary : 'transparent',
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.catPillText,
-                    {
-                      color: active ? theme.textOnPrimary : theme.textSecondary,
-                      fontWeight: active ? '800' : '600',
-                    },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      {/* Apple Liquid Glass Frosted Category Tab Strip (Synced with Horizontal Swipe) */}
+      <LiquidGlassTabStrip
+        options={HOME_TABS}
+        activeIndex={activeIndex}
+        onSelectIndex={handleSelectTabIndex}
+        scrollProgress={scrollProgress}
+        theme={theme}
+        height={44}
+      />
 
-      {/* Status Toast Banner */}
       {statusBanner ? (
         <Pressable
           onPress={clearStatusBanner}
@@ -565,93 +710,32 @@ export const HomeScreen: React.FC = () => {
         </Pressable>
       ) : null}
 
-      {activeTab === 'podcast' ? (
-        <PodcastTabView />
-      ) : (
-      /* Infinite 2-Column Masonry Waterfall Feed */
+      {/* Full-Screen Horizontal Swipeable Pager across 推荐 / 播客 / 华语 / 欧美 / 日语 / 动漫 / 轻音乐 / 经典 */}
       <ScrollView
-        style={styles.feedScroll}
-        contentContainerStyle={styles.feedContent}
-        showsVerticalScrollIndicator={false}
-        onScroll={handleScroll}
-        scrollEventThrottle={200}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void loadCategory(categoryId, true)}
-            tintColor={theme.primary}
-            colors={[theme.primary]}
-          />
-        }
+        ref={pagerRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={handleHorizontalScroll}
+        scrollEventThrottle={16}
+        style={styles.pager}
       >
-        {loadingInitial ? (
-          <View style={styles.loadingStage}>
-            <ActivityIndicator size="large" color={theme.primary} />
-            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              正在加载「
-              {DISCOVERY_CATEGORIES.find((c) => c.id === categoryId)?.label}
-              」精选曲目...
-            </Text>
-          </View>
-        ) : cards.length === 0 ? (
-          <View style={styles.loadingStage}>
-            <Ionicons name="cloud-offline-outline" size={38} color={theme.textMuted} />
-            <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              暂时没有拉取到歌曲，下拉重试或切换音源
-            </Text>
-            <Pressable
-              style={[
-                styles.retryBtn,
-                { backgroundColor: theme.primary, borderRadius: theme.radiusPill },
-              ]}
-              onPress={() => void loadCategory(categoryId, true)}
-            >
-              <Text style={[styles.retryBtnText, { color: theme.textOnPrimary }]}>
-                重新加载
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <>
-            <View style={styles.masonryRow}>
-              <View style={styles.masonryCol}>{leftCol.map(renderCard)}</View>
-              <View style={styles.masonryCol}>{rightCol.map(renderCard)}</View>
+        {HOME_TABS.map((tab, idx) =>
+          tab.id === 'podcast' ? (
+            <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
+              {visitedIndices.has(idx) ? <PodcastTabView /> : null}
             </View>
-
-            {/* Infinite scroll footer */}
-            <View style={styles.footerWrap}>
-              {loadingMore ? (
-                <View style={styles.footerLoadingRow}>
-                  <ActivityIndicator size="small" color={theme.primary} />
-                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                    正在发现更多好歌...
-                  </Text>
-                </View>
-              ) : hasMore ? (
-                <Pressable
-                  onPress={() => void loadMore()}
-                  style={[
-                    styles.loadMorePill,
-                    {
-                      backgroundColor: theme.surfaceGlass,
-                      borderColor: theme.border,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                    继续下滑或点此加载更多卡片
-                  </Text>
-                </Pressable>
-              ) : (
-                <Text style={[styles.footerText, { color: theme.textMuted }]}>
-                  已浏览完本批精选，下拉可换一批新卡片
-                </Text>
-              )}
-            </View>
-          </>
+          ) : (
+            <DiscoveryCategoryPage
+              key={tab.id}
+              categoryId={tab.id}
+              active={idx === activeIndex}
+              activatedOnce={visitedIndices.has(idx)}
+              pageWidth={screenWidth}
+            />
+          )
         )}
       </ScrollView>
-      )}
     </View>
   );
 };
@@ -660,18 +744,69 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
+  evaTopBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
+  evaBrandLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  evaBrandMain: {
+    color: '#D4BC8B',
+    fontSize: 13.5,
+    fontWeight: '900',
+    letterSpacing: 1.2,
+  },
+  evaStatusPills: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  evaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(138, 115, 74, 0.42)',
+    backgroundColor: 'rgba(23, 26, 32, 0.85)',
+    borderRadius: 3,
+  },
+  evaPillCrimson: {
+    borderColor: 'rgba(148, 43, 43, 0.72)',
+    backgroundColor: 'rgba(110, 31, 31, 0.55)',
+  },
+  evaRedDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#B03A3A',
+  },
+  evaPillText: {
+    color: '#BEA26E',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 8,
+    paddingTop: 8,
+    paddingBottom: 6,
     gap: 10,
   },
   searchCapsule: {
     flex: 1,
-    height: 42,
-    borderRadius: 21,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -679,9 +814,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   searchBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -690,34 +825,16 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   topIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  catBarWrap: {
-    height: 44,
-    justifyContent: 'center',
-  },
-  catBarContent: {
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    gap: 8,
-  },
-  catPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  catPillText: {
-    fontSize: 14,
   },
   banner: {
     marginHorizontal: 16,
-    marginBottom: 8,
+    marginBottom: 6,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 14,
@@ -730,7 +847,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
   },
-  feedScroll: {
+  pager: {
     flex: 1,
   },
   feedContent: {
@@ -828,7 +945,6 @@ const styles = StyleSheet.create({
   likeText: {
     fontSize: 10.5,
   },
-  // 3-track mini private card
   trioCard: {
     padding: 12,
   },

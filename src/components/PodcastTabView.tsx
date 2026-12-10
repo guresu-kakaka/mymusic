@@ -28,6 +28,7 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
+import { LiquidGlassSegmented } from './LiquidGlassTabs';
 
 type SubFilter = 'all' | 'en' | 'ja' | 'discover';
 
@@ -319,68 +320,43 @@ export const PodcastTabView: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      {/* Sub-filter Pills: All / EN / JA / Apple & PodcastIndex Discover + Sort Manager */}
+      {/* Apple Liquid Glass Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
       <View style={styles.subBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.subBarContent}
-        >
-          {(
-            [
-              { id: 'all', label: '全部播客' },
-              { id: 'en', label: '英语 EN' },
-              { id: 'ja', label: '日语 JA' },
-              { id: 'discover', label: 'Apple 榜单发现' },
-            ] as Array<{ id: SubFilter; label: string }>
-          ).map((tab) => {
-            const active = subFilter === tab.id;
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => {
-                  setSubFilter(tab.id);
-                  if (tab.id !== 'discover') setSelectedFeedId(null);
-                }}
-                style={[
-                  styles.subPill,
-                  {
-                    backgroundColor: active ? theme.primarySoft : theme.surfaceGlass,
-                    borderColor: active ? theme.primary : theme.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.subPillText,
-                    { color: active ? theme.primary : theme.textSecondary },
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-
+        <View style={styles.subBarFlexRow}>
+          <LiquidGlassSegmented<SubFilter>
+            options={[
+              { id: 'all', label: '全部' },
+              { id: 'en', label: '英语' },
+              { id: 'ja', label: '日语' },
+              { id: 'discover', label: 'Apple榜' },
+            ]}
+            activeId={subFilter}
+            onChange={(next) => {
+              setSubFilter(next);
+              if (next !== 'discover') setSelectedFeedId(null);
+            }}
+            theme={theme}
+            height={34}
+            compact
+            style={{ flex: 1 }}
+          />
           <Pressable
             onPress={() => setManageVisible(true)}
             style={[
-              styles.subPill,
+              styles.sortIconBtn,
               {
                 backgroundColor: theme.surfaceGlass,
                 borderColor: theme.borderStrong,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
               },
             ]}
+            hitSlop={6}
           >
-            <Ionicons name="swap-vertical" size={13} color={theme.primary} />
+            <Ionicons name="swap-vertical" size={15} color={theme.primary} />
             <Text style={[styles.subPillText, { color: theme.primary }]}>
-              自定义顺序
+              排序
             </Text>
           </Pressable>
-        </ScrollView>
+        </View>
       </View>
 
       {subFilter === 'discover' ? (
@@ -985,9 +961,23 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   subBarWrap: {
-    height: 40,
-    justifyContent: 'center',
-    marginBottom: 4,
+    paddingHorizontal: 16,
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  subBarFlexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sortIconBtn: {
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   subBarContent: {
     paddingHorizontal: 16,

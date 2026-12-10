@@ -8,8 +8,8 @@ export interface AppTheme {
   subtitle: string;
   isDark: boolean;
   statusBarStyle: 'light' | 'dark';
-  decorKind: 'clay' | 'hex';
-  vinylStyle: 'lavender' | 'ivoryGold' | 'obsidianGold';
+  decorKind: 'clay' | 'hex' | 'eva';
+  vinylStyle: 'eva01' | 'lavender' | 'ivoryGold' | 'obsidianGold';
 
   // Core surface palette
   bgBase: string;
@@ -82,6 +82,73 @@ const SERIF = Platform.select({ ios: 'Georgia', android: 'serif', default: 'seri
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
 export const THEMES: Record<ThemeId, AppTheme> = {
+  eva01: {
+    id: 'eva01',
+    name: '初号机音响 · 〇一',
+    subtitle: 'EVA 战术曜石 · 哑光古金绯红',
+    isDark: true,
+    statusBarStyle: 'light',
+    decorKind: 'eva',
+    vinylStyle: 'eva01',
+
+    bgBase: '#0C0E11',
+    bgGradient: ['#121418', '#0F1115', '#0C0E11'],
+    surface: '#171A20',
+    surfaceElevated: '#1D2027',
+    surfaceSoft: '#1B1F27',
+    surfaceGlass: 'rgba(23, 26, 32, 0.88)',
+
+    primary: '#BEA26E',
+    primaryLight: '#D4BC8B',
+    primarySoft: 'rgba(190, 162, 110, 0.16)',
+    primaryGradient: ['#D4BC8B', '#BEA26E', '#8A734A'],
+    secondary: '#942B2B',
+    secondarySoft: 'rgba(148, 43, 43, 0.22)',
+    coral: '#B03A3A',
+    coralSoft: 'rgba(176, 58, 58, 0.20)',
+    success: '#78A878',
+    successSoft: 'rgba(120, 168, 120, 0.18)',
+    danger: '#B03A3A',
+    dangerSoft: 'rgba(176, 58, 58, 0.20)',
+
+    textPrimary: '#E8DAC0',
+    textSecondary: '#A89470',
+    textMuted: '#6E614B',
+    textOnPrimary: '#0C0E11',
+
+    border: 'rgba(138, 115, 74, 0.28)',
+    borderStrong: 'rgba(190, 162, 110, 0.48)',
+    shadowColor: '#000000',
+    radiusCard: 10,
+    radiusButton: 8,
+    radiusPill: 999,
+
+    dockBg: 'rgba(18, 20, 24, 0.96)',
+    dockBorder: 'rgba(138, 115, 74, 0.30)',
+    dockActive: '#D4BC8B',
+    dockInactive: '#78684D',
+
+    playerBgGradient: ['#171A20', '#121418', '#0C0E11'],
+    playerTextPrimary: '#E8DAC0',
+    playerTextSecondary: '#BEA26E',
+    playerTextMuted: '#7E6B4B',
+    playerProgressTrack: '#232730',
+    playerProgressFill: '#942B2B',
+    playerProgressThumb: '#D4BC8B',
+    playerPlayBtnBg: '#BEA26E',
+    playerPlayBtnIcon: '#0C0E11',
+    playerDotActive: '#D4BC8B',
+    playerDotInactive: 'rgba(138, 115, 74, 0.36)',
+    playerPillBg: 'rgba(29, 32, 39, 0.78)',
+    playerControlIcon: '#BEA26E',
+
+    fontHeading: SERIF,
+    fontBody: SANS,
+    fontMono: MONO,
+
+    previewSwatches: ['#0C0E11', '#171A20', '#BEA26E', '#942B2B'],
+  },
+
   lavender: {
     id: 'lavender',
     name: '柔雾薰衣草',
@@ -285,6 +352,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
 };
 
 export const THEME_LIST: AppTheme[] = [
+  THEMES.eva01,
   THEMES.lavender,
   THEMES.ivoryGold,
   THEMES.obsidianGold,
@@ -292,7 +360,7 @@ export const THEME_LIST: AppTheme[] = [
 
 export function getTheme(id?: ThemeId): AppTheme {
   if (id && THEMES[id]) return THEMES[id];
-  return THEMES.lavender;
+  return THEMES.eva01;
 }
 
 export function useTheme(): AppTheme {

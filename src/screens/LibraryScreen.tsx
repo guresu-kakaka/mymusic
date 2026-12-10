@@ -178,7 +178,7 @@ export const LibraryScreen: React.FC = () => {
                 { color: theme.textPrimary, fontFamily: theme.fontHeading },
               ]}
             >
-              Lumina 音乐空间
+              音響再生装置 〇一
             </Text>
             <Text style={[styles.profileSub, { color: theme.textSecondary }]}>
               当前风格：{theme.name} · 离线缓存 {formatBytes(totalCacheBytes)}

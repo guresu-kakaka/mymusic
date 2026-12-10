@@ -1,17 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSharedValue } from 'react-native-reanimated';
 import { LocalTrack, Playlist } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { useTheme } from '@/theme/themes';
+import { LiquidGlassSegmented } from './LiquidGlassTabs';
 
 type DrawerTab = 'queue' | 'playlists' | 'recent';
 
@@ -27,6 +33,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   onModeToast,
 }) => {
   const theme = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const drawerPageWidth = Math.max(260, screenWidth - 36);
+  const pagerRef = useRef<ScrollView>(null);
+  const drawerProgress = useSharedValue(0);
   const queue = useAppStore((s) => s.queue);
   const queueIndex = useAppStore((s) => s.queueIndex);
   const currentTrack = useAppStore((s) => s.currentTrack);
@@ -127,64 +137,53 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
           ]}
         />
 
-        {/* 3-Tab Header */}
-        <View style={[styles.tabHeader, { borderBottomColor: theme.border }]}>
-          {(
-            [
-              { key: 'queue' as DrawerTab, label: '正在播放', count: queue.length },
-              {
-                key: 'playlists' as DrawerTab,
-                label: '我的歌单',
-                count: playlists.length + (favorites.length > 0 ? 1 : 0),
-              },
-              { key: 'recent' as DrawerTab, label: '最近播放', count: recentTracks.length },
-            ]
-          ).map((tab) => {
-            const active = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                onPress={() => {
-                  setActiveTab(tab.key);
-                  if (tab.key !== 'playlists') setOpenedPlaylist(null);
-                }}
-                style={styles.tabBtn}
-              >
-                <View style={styles.tabLabelRow}>
-                  <Text
-                    style={[
-                      styles.tabText,
-                      {
-                        color: active ? theme.textPrimary : theme.textSecondary,
-                        fontWeight: active ? '800' : '600',
-                      },
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.tabCount,
-                      { color: active ? theme.primary : theme.textMuted },
-                    ]}
-                  >
-                    {tab.count}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.tabUnderline,
-                    { backgroundColor: active ? theme.primary : 'transparent' },
-                  ]}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* Apple Liquid Glass 3-Tab Switcher (Draggable + Synced with Horizontal Swipe) */}
+        <LiquidGlassSegmented<DrawerTab>
+          options={[
+            { id: 'queue', label: '正在播放', badge: queue.length },
+            {
+              id: 'playlists',
+              label: '我的歌单',
+              badge: playlists.length + (favorites.length > 0 ? 1 : 0),
+            },
+            { id: 'recent', label: '最近播放', badge: recentTracks.length },
+          ]}
+          activeId={activeTab}
+          scrollProgress={drawerProgress}
+          onChange={(tabKey) => {
+            setActiveTab(tabKey);
+            if (tabKey !== 'playlists') setOpenedPlaylist(null);
+            const idx = tabKey === 'queue' ? 0 : tabKey === 'playlists' ? 1 : 2;
+            pagerRef.current?.scrollTo({ x: idx * drawerPageWidth, animated: true });
+          }}
+          theme={theme}
+          height={40}
+          style={{ marginBottom: 10 }}
+        />
 
+        {/* Swipeable 3-Page Body */}
+        <ScrollView
+          ref={pagerRef}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+            if (drawerPageWidth <= 0) return;
+            const p = e.nativeEvent.contentOffset.x / drawerPageWidth;
+            drawerProgress.value = p;
+            const idx = Math.max(0, Math.min(2, Math.round(p)));
+            const nextTab: DrawerTab =
+              idx === 0 ? 'queue' : idx === 1 ? 'playlists' : 'recent';
+            if (nextTab !== activeTab) {
+              setActiveTab(nextTab);
+              if (nextTab !== 'playlists') setOpenedPlaylist(null);
+            }
+          }}
+          style={{ flex: 1 }}
+        >
         {/* Tab 1: Queue */}
-        {activeTab === 'queue' ? (
-          <View style={styles.tabBody}>
+          <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             <View style={styles.subBar}>
               <Pressable
                 onPress={() => void handleCycleMode()}
@@ -280,11 +279,9 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               }}
             />
           </View>
-        ) : null}
 
         {/* Tab 2: My Playlists */}
-        {activeTab === 'playlists' ? (
-          <View style={styles.tabBody}>
+          <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {openedPlaylist ? (
               <>
                 <View style={styles.subBar}>
@@ -499,11 +496,9 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-        ) : null}
 
         {/* Tab 3: Recent Play History */}
-        {activeTab === 'recent' ? (
-          <View style={styles.tabBody}>
+          <View style={[styles.tabBody, { width: drawerPageWidth }]}>
             {loadingRecent ? (
               <View style={styles.emptyBox}>
                 <ActivityIndicator color={theme.primary} />
@@ -582,7 +577,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               />
             )}
           </View>
-        ) : null}
+        </ScrollView>
       </View>
     </View>
   );

@@ -24,6 +24,7 @@ import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 import { SubtitleDisplayMode } from '@/types';
 import { VinylTurntable } from './VinylTurntable';
 import { PlayerQueueDrawer } from './PlayerQueueDrawer';
+import { LiquidGlassSegmented } from './LiquidGlassTabs';
 
 const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -475,52 +476,24 @@ export const FullPlayerModal: React.FC = () => {
 
             {isPodcast ? (
               <View style={{ flex: 1 }}>
-                {/* Bilingual Display Mode Switch + Translate Trigger */}
+                {/* Apple Liquid Glass Draggable/Tappable Bilingual Mode Switch + Translate Trigger */}
                 <View style={styles.bilingualToolbar}>
-                  <View
-                    style={[
-                      styles.modeSegmentWrap,
-                      { backgroundColor: theme.playerPillBg },
+                  <LiquidGlassSegmented<SubtitleDisplayMode>
+                    options={[
+                      { id: 'bilingual', label: bilingualPairLabel },
+                      {
+                        id: 'original',
+                        label: podcastLang === 'ja' ? '仅日语' : '仅英语',
+                      },
+                      { id: 'translated', label: '仅汉语' },
                     ]}
-                  >
-                    {(
-                      [
-                        { id: 'bilingual', label: bilingualPairLabel },
-                        {
-                          id: 'original',
-                          label: podcastLang === 'ja' ? '仅日语' : '仅英语',
-                        },
-                        { id: 'translated', label: '仅汉语' },
-                      ] as Array<{ id: SubtitleDisplayMode; label: string }>
-                    ).map((opt) => {
-                      const active = subtitleDisplayMode === opt.id;
-                      return (
-                        <Pressable
-                          key={opt.id}
-                          onPress={() => setSubtitleDisplayMode(opt.id)}
-                          style={[
-                            styles.modeSegmentBtn,
-                            active && {
-                              backgroundColor: theme.playerPlayBtnBg,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.modeSegmentText,
-                              {
-                                color: active
-                                  ? theme.playerPlayBtnIcon
-                                  : theme.playerTextSecondary,
-                              },
-                            ]}
-                          >
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                    activeId={subtitleDisplayMode}
+                    onChange={setSubtitleDisplayMode}
+                    theme={theme}
+                    height={36}
+                    compact
+                    style={{ flex: 1 }}
+                  />
 
                   <Pressable
                     disabled={translatingPodcast}

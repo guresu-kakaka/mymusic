@@ -1,7 +1,7 @@
 import { AppSettings } from '@/types';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  themeId: 'lavender',
+  themeId: 'eva01',
   repeatMode: 'queue',
   lastFmApiKey: '',
   cacheLimitMb: 512,

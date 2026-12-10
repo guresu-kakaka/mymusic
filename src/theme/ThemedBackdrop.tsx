@@ -4,10 +4,13 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
   Circle,
   Defs,
+  Line,
   LinearGradient as SvgLinearGradient,
   Path,
+  Pattern,
   Polygon,
   RadialGradient,
+  Rect,
   Stop,
 } from 'react-native-svg';
 import { AppTheme } from './themes';
@@ -19,6 +22,8 @@ interface ThemedBackdropProps {
 
 /**
  * Renders each theme's signature ambient background:
+ * - eva01: EVA-01 obsidian industrial canvas with top gold-black hazard stripe,
+ *          hexagonal watermark pattern, and tactical L-corner reticle accents (from eva.html)
  * - lavender: airy pastel lavender/cream gradient with soft 3D clay spheres & torus accents
  * - ivoryGold / obsidianGold: delicate golden hexagonal geometric filigree lines
  */
@@ -38,7 +43,86 @@ export const ThemedBackdrop: React.FC<ThemedBackdropProps> = ({
         style={StyleSheet.absoluteFill}
       />
 
-      {theme.decorKind === 'clay' ? (
+      {theme.decorKind === 'eva' ? (
+        <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <Pattern
+              id="evaHexGrid"
+              width="36"
+              height="31"
+              patternUnits="userSpaceOnUse"
+            >
+              <Path
+                d="M9 1 L27 1 L35 15.5 L27 30 L9 30 L1 15.5 Z"
+                fill="none"
+                stroke="#8A734A"
+                strokeOpacity="0.075"
+                strokeWidth="0.9"
+              />
+            </Pattern>
+            <Pattern
+              id="evaHazardTop"
+              width="12"
+              height="6"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-45)"
+            >
+              <Rect width="5" height="12" fill="#8A734A" fillOpacity="0.62" />
+              <Rect x="5" width="7" height="12" fill="#121418" />
+            </Pattern>
+          </Defs>
+
+          {/* Subtle hexagonal tactical grid */}
+          <Rect x="0" y="0" width={width} height={height} fill="url(#evaHexGrid)" />
+
+          {/* Top ultra-thin matte-gold/black hazard bar (eva.html #top-hazard) */}
+          <Rect x="0" y="0" width={width} height="4.5" fill="url(#evaHazardTop)" />
+
+          {/* Side vertical micro-scale ticks */}
+          {Array.from({ length: 14 }).map((_, i) => {
+            const y = 120 + i * 28;
+            const major = i % 4 === 0;
+            return (
+              <React.Fragment key={i}>
+                <Line
+                  x1="6"
+                  y1={y}
+                  x2={major ? 14 : 10}
+                  y2={y}
+                  stroke="#8A734A"
+                  strokeOpacity={major ? 0.34 : 0.16}
+                  strokeWidth="1"
+                />
+                <Line
+                  x1={width - 6}
+                  y1={y}
+                  x2={width - (major ? 14 : 10)}
+                  y2={y}
+                  stroke="#8A734A"
+                  strokeOpacity={major ? 0.34 : 0.16}
+                  strokeWidth="1"
+                />
+              </React.Fragment>
+            );
+          })}
+
+          {/* Corner HUD L-brackets */}
+          <Path
+            d={`M 10 22 L 10 12 L 22 12 M ${width - 10} 22 L ${width - 10} 12 L ${width - 22} 12`}
+            fill="none"
+            stroke="#BEA26E"
+            strokeOpacity="0.32"
+            strokeWidth="1.2"
+          />
+          <Path
+            d={`M 10 ${height - 140} L 10 ${height - 128} L 22 ${height - 128} M ${width - 10} ${height - 140} L ${width - 10} ${height - 128} L ${width - 22} ${height - 128}`}
+            fill="none"
+            stroke="#942B2B"
+            strokeOpacity="0.35"
+            strokeWidth="1.2"
+          />
+        </Svg>
+      ) : theme.decorKind === 'clay' ? (
         <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
           <Defs>
             <RadialGradient id="clayBlob1" cx="35%" cy="35%" r="65%">
@@ -83,12 +167,10 @@ export const ThemedBackdrop: React.FC<ThemedBackdropProps> = ({
             </SvgLinearGradient>
           </Defs>
 
-          {/* Soft ambient pastel glow spheres */}
           <Circle cx={width * 0.88} cy={height * 0.1} r={width * 0.38} fill="url(#clayBlob1)" />
           <Circle cx={width * 0.08} cy={height * 0.36} r={width * 0.3} fill="url(#clayBlob2)" />
           <Circle cx={width * 0.9} cy={height * 0.68} r={width * 0.28} fill="url(#clayBlob3)" />
 
-          {/* Tactile matte 3D clay torus accent */}
           <Circle
             cx={width * 0.14}
             cy={height * 0.16}
@@ -108,7 +190,6 @@ export const ThemedBackdrop: React.FC<ThemedBackdropProps> = ({
         </Svg>
       ) : (
         <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-          {/* Subtle gold hexagonal filigree lines (inspired by Images 2 & 3) */}
           <Polygon
             points={`${width - 42},46 ${width - 14},62 ${width - 14},94 ${width - 42},110 ${width - 70},94 ${width - 70},62`}
             fill="none"

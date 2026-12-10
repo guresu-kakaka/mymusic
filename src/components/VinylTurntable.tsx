@@ -98,7 +98,24 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
 
   // Per-theme vinyl material palette
   const palette =
-    theme.vinylStyle === 'lavender'
+    theme.vinylStyle === 'eva01'
+      ? {
+          haloBg: 'rgba(148, 43, 43, 0.10)',
+          haloBorder: 'rgba(190, 162, 110, 0.34)',
+          discStops: ['#1D2027', '#14171D', '#0B0D10', '#252932'],
+          grooveColor: '#BEA26E',
+          grooveOpHigh: 0.16,
+          grooveOpLow: 0.07,
+          rimStroke: 'rgba(190, 162, 110, 0.45)',
+          coverRingBorder: 'rgba(148, 43, 43, 0.78)',
+          armStops: ['#D4BC8B', '#BEA26E', '#8A734A', '#D4BC8B'],
+          pivotOuter: '#1D2027',
+          pivotInner: '#942B2B',
+          headshellBg: '#1D2027',
+          headshellAccent: '#942B2B',
+          stylusColor: '#B03A3A',
+        }
+      : theme.vinylStyle === 'lavender'
       ? {
           haloBg: 'rgba(255, 255, 255, 0.24)',
           haloBorder: 'rgba(255, 255, 255, 0.45)',
