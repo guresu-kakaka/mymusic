@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   SharedValue,
@@ -14,10 +15,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { AppTheme } from '@/theme/themes';
 import {
-  LENS_EASINGS,
   LENS_SPRINGS,
   LENS_TOKENS,
-  lensClamp,
   lensJellyScale,
 } from '@/motion/lensMotion';
 
@@ -61,21 +60,35 @@ export const LensSwipePage: React.FC<LensSwipePageProps> = ({
       lastProgress.value = curr;
       const delta = curr - prevVal;
       const dist = Math.abs(curr - index);
+      const elasticity = 0.7;
 
       if (dist < 1.05 && Math.abs(delta) > 0.0005) {
-        // Approximate px/s at 60fps from per-event page progress delta
         const speedPx = Math.abs(delta) * width * 60;
-        const targetStretch =
-          Math.min(speedPx / 3600, 0.065) * LENS_TOKENS.elasticity;
-        velocityStretch.value = withSpring(targetStretch, LENS_SPRINGS.stretch);
+        const targetStretch = Math.min(speedPx / 3600, 0.065) * elasticity;
+        velocityStretch.value = withSpring(targetStretch, {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
 
-        // Directional trailing edge bend (clamped subtle lean along travel)
-        const targetBend =
-          lensClamp(-delta * width * 0.08, -10, 10) * LENS_TOKENS.elasticity;
-        edgeBend.value = withSpring(targetBend, LENS_SPRINGS.bend);
+        const rawBend = -delta * width * 0.08;
+        const clampedBend = Math.max(-10, Math.min(10, rawBend)) * elasticity;
+        edgeBend.value = withSpring(clampedBend, {
+          stiffness: 190,
+          damping: 14,
+          mass: 1,
+        });
       } else {
-        velocityStretch.value = withSpring(0, LENS_SPRINGS.stretch);
-        edgeBend.value = withSpring(0, LENS_SPRINGS.bend);
+        velocityStretch.value = withSpring(0, {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
+        edgeBend.value = withSpring(0, {
+          stiffness: 190,
+          damping: 14,
+          mass: 1,
+        });
       }
 
       // Detect arrival on this page to fire Lens 1100ms directional optical flow
@@ -85,24 +98,30 @@ export const LensSwipePage: React.FC<LensSwipePageProps> = ({
         wasFocused.value = false;
       } else if (isSettledHere && !wasFocused.value) {
         wasFocused.value = true;
-        // Recoil stretch gently to 0 with Lens spring damping
-        velocityStretch.value = withSpring(0, LENS_SPRINGS.stretch);
-        edgeBend.value = withSpring(0, LENS_SPRINGS.bend);
-        // Directional optical flow across the top edge (1100ms per tokens.optics.flowDuration)
+        velocityStretch.value = withSpring(0, {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
+        edgeBend.value = withSpring(0, {
+          stiffness: 190,
+          damping: 14,
+          mass: 1,
+        });
         const fromRight = delta >= 0;
         flowPos.value = fromRight ? 0 : 1;
         flowPos.value = withTiming(fromRight ? 1 : 0, {
-          duration: LENS_TOKENS.flowDuration,
-          easing: LENS_EASINGS.flow,
+          duration: 1100,
+          easing: Easing.out(Easing.quad),
         });
         flowOpacity.value = withSequence(
           withTiming(1, {
-            duration: LENS_TOKENS.fast,
-            easing: LENS_EASINGS.settle,
+            duration: 160,
+            easing: Easing.out(Easing.cubic),
           }),
           withTiming(0, {
-            duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
-            easing: LENS_EASINGS.settle,
+            duration: 940,
+            easing: Easing.out(Easing.cubic),
           })
         );
       }
@@ -113,12 +132,13 @@ export const LensSwipePage: React.FC<LensSwipePageProps> = ({
   const pageStyle = useAnimatedStyle(() => {
     const delta = progress.value - index;
     const dist = Math.min(1, Math.abs(delta));
-    // Mid-swipe elastic pull + real velocity jelly stretch (area-preserving)
-    const arcStretch = Math.sin(dist * Math.PI) * 0.022 * LENS_TOKENS.elasticity;
-    const totalStretch = lensClamp(arcStretch + velocityStretch.value, -0.05, 0.075);
+    const arcStretch = Math.sin(dist * Math.PI) * 0.022 * 0.7;
+    const totalStretch = Math.max(
+      -0.05,
+      Math.min(0.075, arcStretch + velocityStretch.value)
+    );
     const { scaleX, scaleY } = lensJellyScale(totalStretch, 'x', 1);
 
-    // Subtle depth recession on outgoing/incoming pages without milky blur
     const depthScale = interpolate(dist, [0, 1], [1, 0.972], Extrapolation.CLAMP);
     const opacity = interpolate(dist, [0, 0.85, 1], [1, 0.9, 0.78], Extrapolation.CLAMP);
 
@@ -132,7 +152,6 @@ export const LensSwipePage: React.FC<LensSwipePageProps> = ({
     };
   });
 
-  // Directional narrow optical rim flow (top edge only, avoiding full-ring white border)
   const flowBeamStyle = useAnimatedStyle(() => {
     const tx = interpolate(flowPos.value, [0, 1], [-width * 0.55, width * 0.55]);
     return {
@@ -208,7 +227,6 @@ export const LensContentTransition: React.FC<LensContentTransitionProps> = ({
     }
 
     const dir = direction >= 0 ? 1 : -1;
-    // Initial impulse matching Lens `jelly.pulse` + directional entry
     translateX.value = dir * 18;
     stretch.value = 0.048 * LENS_TOKENS.elasticity;
     contentOpacity.value = 0.84;
@@ -217,20 +235,22 @@ export const LensContentTransition: React.FC<LensContentTransitionProps> = ({
     stretch.value = withSpring(0, LENS_SPRINGS.stretch);
     contentOpacity.value = withTiming(1, {
       duration: LENS_TOKENS.settleDuration,
-      easing: LENS_EASINGS.settle,
+      easing: Easing.out(Easing.cubic),
     });
 
-    // Directional optical rim flow along top edge (1100ms)
     flowPos.value = dir > 0 ? 0 : 1;
     flowPos.value = withTiming(dir > 0 ? 1 : 0, {
       duration: LENS_TOKENS.flowDuration,
-      easing: LENS_EASINGS.flow,
+      easing: Easing.out(Easing.quad),
     });
     flowOpacity.value = withSequence(
-      withTiming(0.9, { duration: LENS_TOKENS.fast, easing: LENS_EASINGS.settle }),
+      withTiming(0.9, {
+        duration: LENS_TOKENS.fast,
+        easing: Easing.out(Easing.cubic),
+      }),
       withTiming(0, {
         duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
-        easing: LENS_EASINGS.settle,
+        easing: Easing.out(Easing.cubic),
       })
     );
   }, [transitionKey, direction, translateX, stretch, contentOpacity, flowPos, flowOpacity]);

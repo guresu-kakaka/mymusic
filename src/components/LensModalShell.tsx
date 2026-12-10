@@ -11,6 +11,7 @@ import {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   interpolate,
   runOnJS,
   useAnimatedStyle,
@@ -21,7 +22,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { AppTheme } from '@/theme/themes';
 import {
-  LENS_EASINGS,
   LENS_SPRINGS,
   LENS_TOKENS,
   lensJellyScale,
@@ -80,28 +80,28 @@ export const LensModalShell: React.FC<LensModalShellProps> = ({
       flowPos.value = 0;
       flowPos.value = withTiming(1, {
         duration: LENS_TOKENS.flowDuration,
-        easing: LENS_EASINGS.flow,
+        easing: Easing.out(Easing.quad),
       });
       flowOpacity.value = withSequence(
         withTiming(0.88, {
           duration: LENS_TOKENS.fast,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         }),
         withTiming(0, {
           duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         })
       );
     } else if (mounted) {
       jellyStretch.value = withTiming(variant === 'dialog' ? -0.025 : 0.03, {
         duration: LENS_TOKENS.fast,
-        easing: LENS_EASINGS.exit,
+        easing: Easing.in(Easing.cubic),
       });
       progress.value = withTiming(
         0,
         {
           duration: variant === 'fullscreen' ? LENS_TOKENS.normal : 200,
-          easing: LENS_EASINGS.exit,
+          easing: Easing.in(Easing.cubic),
         },
         (finished) => {
           if (finished) {

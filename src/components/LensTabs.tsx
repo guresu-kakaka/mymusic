@@ -12,6 +12,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   runOnJS,
@@ -25,7 +26,6 @@ import Animated, {
 } from 'react-native-reanimated';
 import { AppTheme } from '@/theme/themes';
 import {
-  LENS_EASINGS,
   LENS_SPRINGS,
   LENS_TOKENS,
   lensClamp,
@@ -58,7 +58,7 @@ interface LensSegmentedProps<T extends string> {
  * - Clean solid theme pill (no cloudy blur on tabs).
  * - Press lifts the pill via Lens `press` spring (stiffness 310, damping 18).
  * - Horizontal drag / swipe stretches the pill along X and compresses along Y preserving
- *   area (`jellyMatrix`) + slight vertical elastic compliance (`clamp(dy * 0.25, -5, 5)`).
+ *   area (`jellyMatrix`) + slight vertical elastic compliance (`clamp(dy * 0.18, -3.5, 3.5)`).
  * - Snaps with Lens `travel` spring (stiffness 260, damping 17) and fires a subtle
  *   directional top-edge optical glint (1100ms) on arrival.
  */
@@ -98,28 +98,29 @@ export function LensSegmented<T extends string>({
     prevIdxRef.current = activeIdx;
     const delta = activeIdx - prevIdx;
 
-    // Lens travel spring (stiffness 260, damping 17)
     animIndex.value = withSpring(activeIdx, LENS_SPRINGS.travel);
 
     if (delta !== 0) {
-      // Jelly stretch impulse on selection change + optical rim flow (1100ms)
       stretch.value = withSequence(
         withTiming(Math.min(0.18, Math.abs(delta) * 0.11) * LENS_TOKENS.elasticity, {
           duration: 95,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         }),
         withSpring(0, LENS_SPRINGS.stretch)
       );
       flowPos.value = delta > 0 ? 0 : 1;
       flowPos.value = withTiming(delta > 0 ? 1 : 0, {
         duration: LENS_TOKENS.flowDuration,
-        easing: LENS_EASINGS.flow,
+        easing: Easing.out(Easing.quad),
       });
       flowOpacity.value = withSequence(
-        withTiming(0.85, { duration: LENS_TOKENS.fast, easing: LENS_EASINGS.settle }),
+        withTiming(0.85, {
+          duration: LENS_TOKENS.fast,
+          easing: Easing.out(Easing.cubic),
+        }),
         withTiming(0, {
           duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         })
       );
     }
@@ -135,12 +136,17 @@ export function LensSegmented<T extends string>({
       const diff = Math.abs(curr - prevVal);
       if (diff > 0.002 && segWidth > 0) {
         const speedPx = diff * segWidth * 60;
-        stretch.value = withSpring(
-          lensStretchFromSpeed(speedPx, LENS_TOKENS.elasticity, 0.2),
-          LENS_SPRINGS.stretch
-        );
+        stretch.value = withSpring(lensStretchFromSpeed(speedPx, 0.7, 0.2), {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
       } else {
-        stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+        stretch.value = withSpring(0, {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
       }
     },
     [segWidth, activeIdx]
@@ -160,37 +166,40 @@ export function LensSegmented<T extends string>({
     .onBegin(() => {
       isDragging.value = true;
       dragStartIdx.value = animIndex.value;
-      press.value = withSpring(1, LENS_SPRINGS.press);
+      press.value = withSpring(1, { stiffness: 310, damping: 18, mass: 1 });
     })
     .onUpdate((e) => {
       if (segWidth <= 0) return;
       const next = dragStartIdx.value + e.translationX / segWidth;
       animIndex.value = lensClamp(next, 0, count - 1);
-      // Lens segment drag vertical compliance (jelly.js: clamp(dy * .25, -10, 10))
       dragBendY.value = lensClamp(e.translationY * 0.18, -3.5, 3.5);
-      // Area-preserving stretch driven by pointer velocity
-      stretch.value = withSpring(
-        lensStretchFromSpeed(e.velocityX, LENS_TOKENS.elasticity, 0.22),
-        LENS_SPRINGS.stretch
-      );
+      stretch.value = withSpring(lensStretchFromSpeed(e.velocityX, 0.7, 0.22), {
+        stiffness: 230,
+        damping: 15,
+        mass: 1,
+      });
     })
     .onEnd((e) => {
       isDragging.value = false;
-      press.value = withSpring(0, LENS_SPRINGS.press);
-      dragBendY.value = withSpring(0, LENS_SPRINGS.bend);
-      stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+      press.value = withSpring(0, { stiffness: 310, damping: 18, mass: 1 });
+      dragBendY.value = withSpring(0, { stiffness: 190, damping: 14, mass: 1 });
+      stretch.value = withSpring(0, { stiffness: 230, damping: 15, mass: 1 });
       const projected =
         animIndex.value +
         (Math.abs(e.velocityX) > 220 ? Math.sign(e.velocityX) * 0.35 : 0);
       const snapped = Math.max(0, Math.min(count - 1, Math.round(projected)));
-      animIndex.value = withSpring(snapped, LENS_SPRINGS.travel);
+      animIndex.value = withSpring(snapped, {
+        stiffness: 260,
+        damping: 17,
+        mass: 1,
+      });
       runOnJS(commitIndex)(snapped);
     })
     .onFinalize(() => {
       isDragging.value = false;
-      press.value = withSpring(0, LENS_SPRINGS.press);
-      dragBendY.value = withSpring(0, LENS_SPRINGS.bend);
-      stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+      press.value = withSpring(0, { stiffness: 310, damping: 18, mass: 1 });
+      dragBendY.value = withSpring(0, { stiffness: 190, damping: 14, mass: 1 });
+      stretch.value = withSpring(0, { stiffness: 230, damping: 15, mass: 1 });
     });
 
   const pillStyle = useAnimatedStyle(() => {
@@ -199,7 +208,7 @@ export function LensSegmented<T extends string>({
         ? scrollProgress.value
         : animIndex.value;
     const clamped = lensClamp(idx, 0, count - 1);
-    const lift = lensLiftFromPressure(press.value);
+    const lift = lensLiftFromPressure(press.value, 0.7);
     const { scaleX, scaleY } = lensJellyScale(stretch.value, 'x', lift);
     return {
       width: segWidth,
@@ -362,20 +371,23 @@ export function LensTabStrip<T extends string>({
       stretch.value = withSequence(
         withTiming(Math.min(0.2, Math.abs(delta) * 0.1) * LENS_TOKENS.elasticity, {
           duration: 95,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         }),
         withSpring(0, LENS_SPRINGS.stretch)
       );
       flowPos.value = delta > 0 ? 0 : 1;
       flowPos.value = withTiming(delta > 0 ? 1 : 0, {
         duration: LENS_TOKENS.flowDuration,
-        easing: LENS_EASINGS.flow,
+        easing: Easing.out(Easing.quad),
       });
       flowOpacity.value = withSequence(
-        withTiming(0.88, { duration: LENS_TOKENS.fast, easing: LENS_EASINGS.settle }),
+        withTiming(0.88, {
+          duration: LENS_TOKENS.fast,
+          easing: Easing.out(Easing.cubic),
+        }),
         withTiming(0, {
           duration: LENS_TOKENS.flowDuration - LENS_TOKENS.fast,
-          easing: LENS_EASINGS.settle,
+          easing: Easing.out(Easing.cubic),
         })
       );
     }
@@ -396,12 +408,17 @@ export function LensTabStrip<T extends string>({
       const diff = Math.abs(curr - prevVal);
       if (diff > 0.002) {
         const speedPx = diff * 68 * 60;
-        stretch.value = withSpring(
-          lensStretchFromSpeed(speedPx, LENS_TOKENS.elasticity, 0.22),
-          LENS_SPRINGS.stretch
-        );
+        stretch.value = withSpring(lensStretchFromSpeed(speedPx, 0.7, 0.22), {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
       } else {
-        stretch.value = withSpring(0, LENS_SPRINGS.stretch);
+        stretch.value = withSpring(0, {
+          stiffness: 230,
+          damping: 15,
+          mass: 1,
+        });
       }
     }
   );

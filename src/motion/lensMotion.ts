@@ -1,5 +1,3 @@
-import { Easing } from 'react-native-reanimated';
-
 /**
  * Motion tokens & physical spring parameters ported directly from
  * `ruiqichenbiec/design-systems` — System 01: Lens (透镜)
@@ -69,18 +67,7 @@ export const LENS_SPRINGS = {
   },
 } as const;
 
-export const LENS_EASINGS = {
-  /** tokens.json motion.spring: cubic-bezier(.2,.9,.25,1.22) */
-  spring: Easing.bezier(0.2, 0.9, 0.25, 1.22),
-  /** optics.js sampleOpticalTransition: 1 - (1 - t)^3 */
-  settle: Easing.out(Easing.cubic),
-  /** Clean optical exit */
-  exit: Easing.in(Easing.cubic),
-  /** Optical beam flow sweep */
-  flow: Easing.out(Easing.quad),
-} as const;
-
-/** Clamp helper usable inside Reanimated UI worklets. */
+/** Clamp helper usable inside Reanimated UI worklets (zero external captures). */
 export function lensClamp(value: number, min: number, max: number): number {
   'worklet';
   return Math.max(min, Math.min(max, value));
@@ -97,7 +84,7 @@ export function lensJellyScale(
   lift = 1
 ): { scaleX: number; scaleY: number } {
   'worklet';
-  const clamped = lensClamp(stretch, -0.2, 0.34);
+  const clamped = Math.max(-0.2, Math.min(0.34, stretch));
   const along = 1 + clamped;
   const across = 1 / along;
   if (axis === 'x') {
@@ -118,7 +105,7 @@ export function lensJellyScale(
  */
 export function lensStretchFromSpeed(
   speedPxPerSec: number,
-  elasticity: number = LENS_TOKENS.elasticity,
+  elasticity = 0.7,
   maxStretch = 0.25
 ): number {
   'worklet';
@@ -129,11 +116,8 @@ export function lensStretchFromSpeed(
  * Port of `togglePose` / lift elevation from `jelly.js`:
  * `lift = 1 + clamp(pressure, 0, 1.16) * elasticity * 0.035`
  */
-export function lensLiftFromPressure(
-  pressure: number,
-  elasticity: number = LENS_TOKENS.elasticity
-): number {
+export function lensLiftFromPressure(pressure: number, elasticity = 0.7): number {
   'worklet';
-  const clamped = lensClamp(pressure, 0, 1.16);
+  const clamped = Math.max(0, Math.min(1.16, pressure));
   return 1 + clamped * elasticity * 0.035;
 }
