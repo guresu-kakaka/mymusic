@@ -37,7 +37,7 @@
 ├── plugins-example/
 │   └── custom-source-template.js          # 自定义 JS 音源插件开发模板
 ├── src/
-│   ├── types/index.ts                     # 核心领域模型、插件接口与看板娘类型
+│   ├── types/index.ts                     # 核心领域模型、插件接口
 │   ├── theme/                             # 明日方舟冷暗色板与 SVG 切角工业组件
 │   ├── mascot/                            # 静态资源映射、状态机 FSM、MascotView、悬浮贴边组件
 │   ├── db/                                # expo-sqlite 表结构、DAO 仓库、MMKV 配置存储
