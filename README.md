@@ -1,8 +1,6 @@
 # PRTS Audio Terminal — 自由音源移动端音乐 App
 
-一款基于 **React Native (TypeScript) + Expo Development Build (Prebuild)** 打造的**纯本地单机跨平台（iOS / Android）音乐播放器**。
-
-采用致敬《明日方舟》罗德岛终端（PRTS）的**冷峻工业机能风 UI**，并深度集成工作区 `美术/` 目录中的全套 **55 张 `.webp` 状态立绘 + `rig.json` 锚点微动效**看板娘助手。
+一款**纯本地单机跨平台（iOS / Android）音乐播放器**。
 
 ---
 
