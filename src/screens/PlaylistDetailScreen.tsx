@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Modal,
   Pressable,
@@ -18,6 +19,11 @@ import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
+import {
+  rematchUnmatchedInPlaylist,
+  syncExternalPlaylist,
+} from '@/services/importer/importService';
+import { extractCoreTitle } from '@/services/importer/trackMatcher';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -39,36 +45,51 @@ export const PlaylistDetailScreen: React.FC = () => {
   const [rematchQuery, setRematchQuery] = useState('');
   const [rematchCandidates, setRematchCandidates] = useState<TrackMeta[]>([]);
   const [searchingRematch, setSearchingRematch] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState('');
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    const [pl, rows] = await Promise.all([
-      PlaylistRepo.getById(playlistId),
-      PlaylistRepo.getTracks(playlistId),
-    ]);
-    setPlaylist(pl);
-    setItems(rows);
-    setLoading(false);
-  }, [playlistId]);
+  const loadData = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      const [pl, rows] = await Promise.all([
+        PlaylistRepo.getById(playlistId),
+        PlaylistRepo.getTracks(playlistId),
+      ]);
+      setPlaylist(pl);
+      setItems(rows);
+      if (!silent) setLoading(false);
+    },
+    [playlistId]
+  );
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   const playableTracks = items
     .map((it) => it.track)
     .filter((t): t is NonNullable<typeof t> => Boolean(t));
+  const unmatchedCount = items.length - playableTracks.length;
+  const canSyncRemote = Boolean(
+    playlist &&
+      playlist.originPlatform !== 'local' &&
+      (playlist.originUrl || playlist.originId)
+  );
 
   const matchRate =
     items.length > 0 ? Math.round((playableTracks.length / items.length) * 100) : 0;
 
   const openRematch = async (item: PlaylistTrackItem) => {
     setRematchItem(item);
-    const q = `${item.rawTitle} ${item.rawArtist}`.trim();
+    const core = extractCoreTitle(item.rawTitle);
+    const firstArtist = item.rawArtist
+      ? item.rawArtist.split(/\s*(?:\/|、|&|,|，)\s*/)[0]?.trim() || ''
+      : '';
+    const q = `${core} ${firstArtist}`.trim() || item.rawTitle;
     setRematchQuery(q);
     setSearchingRematch(true);
     try {
-      const res = await PluginManager.searchAll(q, { limit: 10 });
+      const res = await PluginManager.searchAll(q, { limit: 12 });
       setRematchCandidates(res.items);
     } finally {
       setSearchingRematch(false);
@@ -79,7 +100,7 @@ export const PlaylistDetailScreen: React.FC = () => {
     if (!rematchQuery.trim()) return;
     setSearchingRematch(true);
     try {
-      const res = await PluginManager.searchAll(rematchQuery.trim(), { limit: 10 });
+      const res = await PluginManager.searchAll(rematchQuery.trim(), { limit: 12 });
       setRematchCandidates(res.items);
     } finally {
       setSearchingRematch(false);
@@ -88,10 +109,74 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   const bindCandidate = async (candidate: TrackMeta) => {
     if (!rematchItem) return;
+    const targetItemId = rematchItem.id;
     const saved = await TrackRepo.upsertFromMeta(candidate);
-    await PlaylistRepo.updateItemMatch(rematchItem.id, saved.id, 'manual');
+    await PlaylistRepo.updateItemMatch(targetItemId, saved.id, 'manual');
     setRematchItem(null);
-    await loadData();
+    // Update item in-place so FlatList NEVER unmounts or scrolls back to top
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === targetItemId
+          ? {
+              ...it,
+              trackId: saved.id,
+              matchStatus: 'manual',
+              track: saved,
+            }
+          : it
+      )
+    );
+  };
+
+  const handleSyncPlaylist = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncStatus('准备拉取远端歌单更新...');
+    try {
+      const res = await syncExternalPlaylist(playlistId, (msg) =>
+        setSyncStatus(msg)
+      );
+      await loadData(true);
+      await useAppStore.getState().refreshLibrary();
+      Alert.alert(
+        '歌单更新完成',
+        `远端共 ${res.remoteTotal} 首，新增 ${res.addedCount} 首（匹配成功 ${res.matchedAddedCount} 首），补匹配成功 ${res.rematchedCount} 首。`
+      );
+    } catch (err) {
+      Alert.alert(
+        '歌单更新失败',
+        err instanceof Error ? err.message : '无法拉取远端歌单'
+      );
+    } finally {
+      setSyncing(false);
+      setSyncStatus('');
+    }
+  };
+
+  const handleRematchUnmatched = async () => {
+    if (syncing || unmatchedCount === 0) return;
+    setSyncing(true);
+    setSyncStatus('正在使用增强匹配算法重配未匹配曲目...');
+    try {
+      const res = await rematchUnmatchedInPlaylist(
+        playlistId,
+        (done, total, title) =>
+          setSyncStatus(`补匹配中 (${done}/${total})：${title}`)
+      );
+      await loadData(true);
+      Alert.alert(
+        '补匹配完成',
+        `共尝试 ${res.totalUnmatched} 首未匹配曲目，本次成功匹配 ${res.matchedNow} 首。`
+      );
+    } catch (err) {
+      Alert.alert(
+        '补匹配失败',
+        err instanceof Error ? err.message : '请稍后重试'
+      );
+    } finally {
+      setSyncing(false);
+      setSyncStatus('');
+    }
   };
 
   return (
@@ -178,6 +263,57 @@ export const PlaylistDetailScreen: React.FC = () => {
                   </Text>
                 </LinearGradient>
               </Pressable>
+
+              {(canSyncRemote || unmatchedCount > 0) ? (
+                <View style={styles.headerActionRow}>
+                  {canSyncRemote ? (
+                    <Pressable
+                      disabled={syncing}
+                      onPress={() => void handleSyncPlaylist()}
+                      style={[
+                        styles.headerSecondaryBtn,
+                        {
+                          borderColor: theme.borderStrong,
+                          opacity: syncing ? 0.55 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="refresh" size={14} color={theme.primary} />
+                      <Text style={[styles.headerSecondaryText, { color: theme.primary }]}>
+                        {syncing ? '更新中...' : '更新歌单'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+
+                  {unmatchedCount > 0 ? (
+                    <Pressable
+                      disabled={syncing}
+                      onPress={() => void handleRematchUnmatched()}
+                      style={[
+                        styles.headerSecondaryBtn,
+                        {
+                          borderColor: theme.borderStrong,
+                          opacity: syncing ? 0.55 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="sparkles-outline" size={14} color={theme.primary} />
+                      <Text style={[styles.headerSecondaryText, { color: theme.primary }]}>
+                        补匹配（{unmatchedCount}）
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {syncStatus ? (
+                <Text
+                  style={[styles.syncStatusText, { color: theme.textSecondary }]}
+                  numberOfLines={1}
+                >
+                  {syncStatus}
+                </Text>
+              ) : null}
             </View>
           }
           renderItem={({ item, index }) => {
@@ -555,5 +691,28 @@ const styles = StyleSheet.create({
   candBind: {
     fontSize: 13,
     fontWeight: '800',
+  },
+  headerActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  headerSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  headerSecondaryText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  syncStatusText: {
+    fontSize: 11.5,
+    marginTop: 8,
   },
 });

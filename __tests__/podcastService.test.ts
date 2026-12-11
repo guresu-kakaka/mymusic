@@ -4,7 +4,12 @@ import {
   parseTranscriptDocument,
 } from '@/services/podcast/rssParser';
 import { pureSha1Hex } from '@/services/podcast/podcastApis';
-import { DEFAULT_PODCAST_FEEDS } from '@/services/podcast/podcastCatalog';
+import {
+  DEFAULT_PODCAST_FEEDS,
+  EXTRA_PODCAST_LIBRARY,
+  PODCAST_LIBRARY_CATALOG,
+} from '@/services/podcast/podcastCatalog';
+import { translateLinesToChinese } from '@/services/podcast/podcastTranslator';
 
 describe('Podcast RSS, Transcript & API helpers', () => {
   test('pureSha1Hex matches RFC 3174 standard test vectors', () => {
@@ -76,9 +81,27 @@ Today we examine global markets.`;
   test('default podcast catalog includes EN and JA flagship feeds', () => {
     const enCount = DEFAULT_PODCAST_FEEDS.filter((f) => f.language === 'en').length;
     const jaCount = DEFAULT_PODCAST_FEEDS.filter((f) => f.language === 'ja').length;
+    expect(DEFAULT_PODCAST_FEEDS).toHaveLength(10);
     expect(enCount).toBeGreaterThanOrEqual(4);
     expect(jaCount).toBeGreaterThanOrEqual(4);
     expect(DEFAULT_PODCAST_FEEDS.some((f) => f.title.includes('Global News'))).toBe(true);
     expect(DEFAULT_PODCAST_FEEDS.some((f) => f.title.includes('Life Kit'))).toBe(true);
+  });
+
+  test('curated podcast library includes ZH tech & entertainment plus EN/JA feeds without duplicate URLs', async () => {
+    expect(EXTRA_PODCAST_LIBRARY.length).toBeGreaterThanOrEqual(15);
+    expect(PODCAST_LIBRARY_CATALOG.length).toBe(
+      DEFAULT_PODCAST_FEEDS.length + EXTRA_PODCAST_LIBRARY.length
+    );
+    const zhTech = PODCAST_LIBRARY_CATALOG.filter((f) => f.libraryGroup === 'zh_tech');
+    const zhEnt = PODCAST_LIBRARY_CATALOG.filter((f) => f.libraryGroup === 'zh_ent');
+    expect(zhTech.length).toBeGreaterThanOrEqual(3);
+    expect(zhEnt.length).toBeGreaterThanOrEqual(4);
+
+    const urls = PODCAST_LIBRARY_CATALOG.map((f) => f.feedUrl);
+    expect(new Set(urls).size).toBe(urls.length);
+
+    const passthrough = await translateLinesToChinese(['你好，播客世界'], 'zh');
+    expect(passthrough).toEqual(['你好，播客世界']);
   });
 });

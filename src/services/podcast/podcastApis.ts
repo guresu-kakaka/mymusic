@@ -178,10 +178,10 @@ export async function fetchFeedEpisodes(
 
 /**
  * Apple Marketing Tools RSS Top Podcasts (zero API key required).
- * Supports US, GB (UK), and JP charts.
+ * Supports CN, US, GB (UK), and JP charts.
  */
 export async function fetchAppleTopPodcasts(
-  country: 'us' | 'gb' | 'jp' = 'us',
+  country: 'cn' | 'us' | 'gb' | 'jp' = 'us',
   limit = 20
 ): Promise<DiscoveredPodcast[]> {
   const url = `https://rss.applemarketingtools.com/api/v2/${country}/podcasts/top/${limit}/podcasts.json`;
@@ -199,7 +199,10 @@ export async function fetchAppleTopPodcasts(
     };
   };
   const list = json.feed?.results ?? [];
-  const defaultLang: PodcastLanguage = country === 'jp' ? 'ja' : 'en';
+  const defaultLang: PodcastLanguage =
+    country === 'cn' ? 'zh' : country === 'jp' ? 'ja' : 'en';
+  const fallbackCategory =
+    country === 'cn' ? '中文榜' : country === 'jp' ? '日本榜' : '英美榜';
   return list
     .filter((x) => Boolean(x.id && x.name))
     .map((x) => ({
@@ -209,7 +212,7 @@ export async function fetchAppleTopPodcasts(
       author: x.artistName || '',
       artworkUrl: (x.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
       language: defaultLang,
-      category: x.genres?.[0]?.name || (country === 'jp' ? '日本榜' : '英美榜'),
+      category: x.genres?.[0]?.name || fallbackCategory,
       source: 'apple' as const,
     }));
 }
@@ -246,7 +249,7 @@ export async function lookupApplePodcastFeedUrl(
  */
 export async function searchItunesPodcasts(
   query: string,
-  country: 'us' | 'gb' | 'jp' = 'us',
+  country: 'cn' | 'us' | 'gb' | 'jp' = 'us',
   limit = 15
 ): Promise<DiscoveredPodcast[]> {
   const url = `https://itunes.apple.com/search?media=podcast&country=${country}&limit=${limit}&term=${encodeURIComponent(
@@ -274,7 +277,7 @@ export async function searchItunesPodcasts(
       artworkUrl: x.artworkUrl600 || '',
       feedUrl: x.feedUrl,
       language: detectLanguageFromCode(
-        country === 'jp' ? 'ja' : 'en',
+        country === 'cn' ? 'zh' : country === 'jp' ? 'ja' : 'en',
         `${x.collectionName} ${x.artistName}`
       ),
       category: x.primaryGenreName || '播客',

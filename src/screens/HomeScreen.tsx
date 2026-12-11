@@ -566,11 +566,16 @@ export const HomeScreen: React.FC = () => {
   const clearStatusBanner = useAppStore((s) => s.clearStatusBanner);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [pagerScrollEnabled, setPagerScrollEnabled] = useState(true);
   const [visitedIndices, setVisitedIndices] = useState<Set<number>>(
     () => new Set([0, 1])
   );
   const pagerRef = useRef<ScrollView>(null);
   const scrollProgress = useSharedValue(0);
+
+  const handleLockParentPager = useCallback((locked: boolean) => {
+    setPagerScrollEnabled(!locked);
+  }, []);
 
   const markVisited = useCallback((idx: number) => {
     setVisitedIndices((prev) => {
@@ -582,6 +587,7 @@ export const HomeScreen: React.FC = () => {
   }, []);
 
   const handleSelectTabIndex = (idx: number) => {
+    setPagerScrollEnabled(true);
     setActiveIndex(idx);
     markVisited(idx);
     pagerRef.current?.scrollTo({ x: idx * screenWidth, animated: true });
@@ -754,6 +760,7 @@ export const HomeScreen: React.FC = () => {
           ref={pagerRef}
           horizontal
           pagingEnabled
+          scrollEnabled={pagerScrollEnabled}
           showsHorizontalScrollIndicator={false}
           onScroll={handleHorizontalScroll}
           scrollEventThrottle={16}
@@ -763,7 +770,9 @@ export const HomeScreen: React.FC = () => {
             <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
               {tab.id === 'podcast' ? (
                 <View style={{ flex: 1 }}>
-                  {visitedIndices.has(idx) ? <PodcastTabView /> : null}
+                  {visitedIndices.has(idx) ? (
+                    <PodcastTabView onLockParentPager={handleLockParentPager} />
+                  ) : null}
                 </View>
               ) : (
                 <DiscoveryCategoryPage

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -21,6 +22,12 @@ import {
 } from '@/plugins/builtin/mscdPlugin';
 import { CacheManager } from '@/services/player/cacheManager';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
+import {
+  APP_REPO_NAME,
+  APP_REPO_OWNER,
+  checkAppUpdate,
+  CURRENT_APP_VERSION,
+} from '@/services/updater/appUpdater';
 import { RecommendationRepo } from '@/db/repositories';
 import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
 import { formatBytes } from '@/theme/tokens';
@@ -55,7 +62,77 @@ export const SettingsScreen: React.FC = () => {
   const [syncingMscd, setSyncingMscd] = useState(false);
   const [testingMscd, setTestingMscd] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [updatingPlugins, setUpdatingPlugins] = useState(false);
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
   const [cacheStats, setCacheStats] = useState({ count: 0, totalBytes: 0 });
+
+  const handleUpdateAllPlugins = async () => {
+    if (updatingPlugins) return;
+    setUpdatingPlugins(true);
+    try {
+      const results = await PluginManager.updateAllPlugins();
+      await refreshPlugins();
+      const updated = results.filter((r) => r.status === 'updated');
+      const upToDate = results.filter((r) => r.status === 'up_to_date');
+      const failed = results.filter((r) => r.status === 'failed');
+      const lines = results.map((r) => `• ${r.name}: ${r.message}`);
+      Alert.alert(
+        '音源脚本检查完成',
+        `已更新 ${updated.length} 个 · 已最新 ${upToDate.length} 个 · 失败 ${failed.length} 个\n\n${lines.join('\n')}`
+      );
+    } catch (err) {
+      Alert.alert(
+        '检查失败',
+        err instanceof Error ? err.message : '无法检查音源脚本更新'
+      );
+    } finally {
+      setUpdatingPlugins(false);
+    }
+  };
+
+  const handleCheckAppUpdate = async () => {
+    if (checkingAppUpdate) return;
+    setCheckingAppUpdate(true);
+    try {
+      const info = await checkAppUpdate();
+      if (info.hasUpdate) {
+        Alert.alert(
+          `发现新版本 v${info.latestVersion}`,
+          `当前版本：v${info.currentVersion}\n\n${info.releaseNotes}`,
+          [
+            { text: '稍后', style: 'cancel' },
+            {
+              text: '前往下载安装',
+              onPress: () => {
+                void Linking.openURL(info.downloadUrl);
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          '已是最新版本',
+          `当前版本 v${info.currentVersion} 已是最新。如需查看云端构建产物，也可直接前往 GitHub。`,
+          [
+            { text: '好的', style: 'cancel' },
+            {
+              text: '打开 GitHub',
+              onPress: () => {
+                void Linking.openURL(info.downloadUrl);
+              },
+            },
+          ]
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        '检查更新失败',
+        err instanceof Error ? err.message : '网络连接异常，请稍后重试'
+      );
+    } finally {
+      setCheckingAppUpdate(false);
+    }
+  };
 
   const loadCacheStats = async () => {
     setCacheStats(await CacheManager.getStats());
@@ -745,21 +822,42 @@ export const SettingsScreen: React.FC = () => {
             </Pressable>
           </View>
 
-          <Pressable
-            style={[
-              styles.outlineBtn,
-              {
-                backgroundColor: theme.surfaceSoft,
-                borderColor: theme.border,
-                borderRadius: theme.radiusPill,
-              },
-            ]}
-            onPress={() => void handleInstallLocalFile()}
-          >
-            <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-              从本地选择 .js 音源文件
-            </Text>
-          </Pressable>
+          <View style={styles.row}>
+            <Pressable
+              style={[
+                styles.outlineBtn,
+                {
+                  flex: 1,
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                  borderRadius: theme.radiusPill,
+                },
+              ]}
+              onPress={() => void handleInstallLocalFile()}
+            >
+              <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
+                本地导入 .js
+              </Text>
+            </Pressable>
+            <Pressable
+              disabled={updatingPlugins}
+              style={[
+                styles.outlineBtn,
+                {
+                  flex: 1,
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.borderStrong,
+                  borderRadius: theme.radiusPill,
+                  opacity: updatingPlugins ? 0.6 : 1,
+                },
+              ]}
+              onPress={() => void handleUpdateAllPlugins()}
+            >
+              <Text style={[styles.outlineBtnText, { color: theme.primary }]}>
+                {updatingPlugins ? '检查更新中...' : '更新全部音源'}
+              </Text>
+            </Pressable>
+          </View>
 
           <View style={styles.pluginList}>
             {plugins.map(({ plugin, record }, index) => (
@@ -835,19 +933,35 @@ export const SettingsScreen: React.FC = () => {
                     thumbColor={record.enabled ? theme.primary : theme.textMuted}
                   />
                   {!record.isBuiltin ? (
-                    <Pressable
-                      onPress={async () => {
-                        await PluginManager.uninstall(record.id);
-                        await refreshPlugins();
-                      }}
-                      style={styles.iconBtn}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={16}
-                        color={theme.danger}
-                      />
-                    </Pressable>
+                    <>
+                      <Pressable
+                        onPress={async () => {
+                          const res = await PluginManager.updatePluginFromRemote(record.id);
+                          await refreshPlugins();
+                          Alert.alert(res.name, res.message);
+                        }}
+                        style={styles.iconBtn}
+                      >
+                        <Ionicons
+                          name="refresh-outline"
+                          size={16}
+                          color={theme.primary}
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={async () => {
+                          await PluginManager.uninstall(record.id);
+                          await refreshPlugins();
+                        }}
+                        style={styles.iconBtn}
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={16}
+                          color={theme.danger}
+                        />
+                      </Pressable>
+                    </>
                   ) : null}
                 </View>
               </View>
@@ -945,6 +1059,82 @@ export const SettingsScreen: React.FC = () => {
                 </Text>
               </Pressable>
             </View>
+          </View>
+        </View>
+
+        {/* 6. App Version & Online Update */}
+        <Text
+          style={[
+            styles.sectionHeading,
+            { color: theme.textPrimary, fontFamily: theme.fontHeading },
+          ]}
+        >
+          应用版本与更新
+        </Text>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              borderRadius: theme.radiusCard,
+            },
+            cardShadow,
+          ]}
+        >
+          <View style={styles.cacheRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cacheTitle, { color: theme.textPrimary }]}>
+                音響再生装置 〇一 · v{CURRENT_APP_VERSION}
+              </Text>
+              <Text style={[styles.cacheMeta, { color: theme.textSecondary }]}>
+                {Platform.OS === 'ios' ? 'iOS IPA 构建' : 'Android APK 构建'} · GitHub 在线检查更新
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.row}>
+            <Pressable
+              disabled={checkingAppUpdate}
+              onPress={() => void handleCheckAppUpdate()}
+              style={[
+                styles.outlineBtn,
+                {
+                  flex: 1,
+                  backgroundColor: theme.primary,
+                  borderColor: theme.primary,
+                  borderRadius: theme.radiusPill,
+                  opacity: checkingAppUpdate ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.outlineBtnText, { color: theme.textOnPrimary }]}>
+                {checkingAppUpdate ? '检查中...' : '检查 App 更新'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                void Linking.openURL(
+                  Platform.OS === 'ios'
+                    ? `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/actions`
+                    : `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases`
+                );
+              }}
+              style={[
+                styles.outlineBtn,
+                {
+                  flex: 1,
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                  borderRadius: theme.radiusPill,
+                },
+              ]}
+            >
+              <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
+                打开 GitHub 下载页
+              </Text>
+            </Pressable>
           </View>
         </View>
       </ScrollView>

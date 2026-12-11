@@ -95,7 +95,12 @@ export const FullPlayerModal: React.FC = () => {
     [currentTrack]
   );
   const podcastLang = podcastExtra?.language || 'en';
-  const bilingualPairLabel = podcastLang === 'ja' ? '中日双语' : '中英双语';
+  const bilingualPairLabel =
+    podcastLang === 'zh'
+      ? '中文字幕'
+      : podcastLang === 'ja'
+        ? '中日双语'
+        : '中英双语';
 
   const activeLyricIndex = useMemo(
     () => findActiveLyricIndex(lyrics, positionMs),
@@ -501,7 +506,12 @@ export const FullPlayerModal: React.FC = () => {
                       { id: 'bilingual', label: bilingualPairLabel },
                       {
                         id: 'original',
-                        label: podcastLang === 'ja' ? '仅日语' : '仅英语',
+                        label:
+                          podcastLang === 'zh'
+                            ? '原文'
+                            : podcastLang === 'ja'
+                              ? '仅日语'
+                              : '仅英语',
                       },
                       { id: 'translated', label: '仅汉语' },
                     ]}

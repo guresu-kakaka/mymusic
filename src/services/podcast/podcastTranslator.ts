@@ -45,6 +45,10 @@ export async function translateLinesToChinese(
   onProgress?: (done: number, total: number) => void
 ): Promise<string[]> {
   if (lines.length === 0) return [];
+  if (sourceLang === 'zh') {
+    onProgress?.(lines.length, lines.length);
+    return lines.map((l) => l.replace(/\s+/g, ' ').trim());
+  }
   const sl = sourceLang === 'ja' ? 'ja' : sourceLang === 'en' ? 'en' : 'auto';
   const results: string[] = new Array(lines.length).fill('');
 
@@ -204,7 +208,7 @@ async function transcribeAudioViaWhisper(
       model,
       response_format: 'verbose_json',
     };
-    if (language === 'en' || language === 'ja') {
+    if (language === 'en' || language === 'ja' || language === 'zh') {
       params.language = language;
     }
 

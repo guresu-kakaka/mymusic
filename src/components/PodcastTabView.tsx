@@ -11,11 +11,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { PodcastEpisode, PodcastFeed, PodcastLanguage } from '@/types';
 import { PodcastRepo } from '@/db/podcastRepo';
+import {
+  BuiltinPodcastPreset,
+  PODCAST_LIBRARY_CATALOG,
+} from '@/services/podcast/podcastCatalog';
 import {
   DiscoveredPodcast,
   fetchAppleTopPodcasts,
@@ -30,7 +35,18 @@ import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { StaticSegmented } from './StaticTabs';
 
-type SubFilter = 'all' | 'en' | 'ja' | 'discover';
+type SubFilter = 'all' | 'zh' | 'en' | 'ja' | 'library';
+type LibraryCategory =
+  | 'all_curated'
+  | 'zh_tech'
+  | 'zh_ent'
+  | 'en'
+  | 'ja'
+  | 'charts';
+
+export interface PodcastTabViewProps {
+  onLockParentPager?: (locked: boolean) => void;
+}
 
 function formatPubDate(ms: number): string {
   if (!ms) return '';
@@ -50,7 +66,15 @@ function langLabel(lang: PodcastLanguage): string {
   return '播客';
 }
 
-export const PodcastTabView: React.FC = () => {
+function langBadgeBg(lang: PodcastLanguage): string {
+  if (lang === 'zh') return 'rgba(26, 158, 108, 0.9)';
+  if (lang === 'ja') return 'rgba(232, 92, 102, 0.88)';
+  return 'rgba(102, 86, 224, 0.88)';
+}
+
+export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
+  onLockParentPager,
+}) => {
   const theme = useTheme();
   const cardShadow = getCardShadow(theme);
 
@@ -59,6 +83,8 @@ export const PodcastTabView: React.FC = () => {
   const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
 
   const [subFilter, setSubFilter] = useState<SubFilter>('all');
+  const [libraryCategory, setLibraryCategory] =
+    useState<LibraryCategory>('all_curated');
   const [feeds, setFeeds] = useState<PodcastFeed[]>([]);
   const [selectedFeedId, setSelectedFeedId] = useState<string | null>(null);
   const [episodesByFeed, setEpisodesByFeed] = useState<Record<string, PodcastEpisode[]>>({});
@@ -66,11 +92,19 @@ export const PodcastTabView: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
 
   // Discover state (Apple Marketing Tools RSS + Podcast Index)
-  const [chartCountry, setChartCountry] = useState<'us' | 'gb' | 'jp'>('us');
+  const [chartCountry, setChartCountry] = useState<'cn' | 'us' | 'gb' | 'jp'>('cn');
   const [discoverList, setDiscoverList] = useState<DiscoveredPodcast[]>([]);
   const [discoverQuery, setDiscoverQuery] = useState('');
   const [loadingDiscover, setLoadingDiscover] = useState(false);
   const [subscribingId, setSubscribingId] = useState<string | null>(null);
+
+  // Ensure parent pager is always unlocked on unmount or sub-tab switch
+  useEffect(() => {
+    onLockParentPager?.(false);
+    return () => {
+      onLockParentPager?.(false);
+    };
+  }, [subFilter, onLockParentPager]);
 
   // Custom Order & RSS Manager Modal
   const [manageVisible, setManageVisible] = useState(false);
@@ -125,8 +159,8 @@ export const PodcastTabView: React.FC = () => {
       .catch(() => {});
   }, [selectedFeedId, feeds, episodesByFeed]);
 
-  // Load Apple Marketing Tools RSS chart when entering discover view
-  const loadAppleChart = useCallback(async (country: 'us' | 'gb' | 'jp') => {
+  // Load Apple Marketing Tools RSS chart when viewing charts inside Library
+  const loadAppleChart = useCallback(async (country: 'cn' | 'us' | 'gb' | 'jp') => {
     setLoadingDiscover(true);
     try {
       const items = await fetchAppleTopPodcasts(country, 20);
@@ -139,21 +173,30 @@ export const PodcastTabView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (subFilter === 'discover' && !discoverQuery.trim()) {
+    if (
+      subFilter === 'library' &&
+      libraryCategory === 'charts' &&
+      !discoverQuery.trim()
+    ) {
       void loadAppleChart(chartCountry);
     }
-  }, [subFilter, chartCountry, discoverQuery, loadAppleChart]);
+  }, [subFilter, libraryCategory, chartCountry, discoverQuery, loadAppleChart]);
 
   const handleDiscoverSearch = async () => {
     const q = discoverQuery.trim();
     if (!q) {
-      void loadAppleChart(chartCountry);
+      if (libraryCategory === 'charts') {
+        void loadAppleChart(chartCountry);
+      }
       return;
     }
+    setLibraryCategory('charts');
     setLoadingDiscover(true);
     try {
+      const searchCountry: 'cn' | 'us' | 'gb' | 'jp' =
+        /[\u4e00-\u9fff]/.test(q) ? 'cn' : /[\u3040-\u30ff]/.test(q) ? 'jp' : chartCountry;
       const [itunesRes, piRes] = await Promise.all([
-        searchItunesPodcasts(q, chartCountry, 15).catch(() => []),
+        searchItunesPodcasts(q, searchCountry, 15).catch(() => []),
         settings.podcastIndexApiKey && settings.podcastIndexApiSecret
           ? searchPodcastIndex(
               q,
@@ -175,6 +218,47 @@ export const PodcastTabView: React.FC = () => {
       setDiscoverList(merged);
     } finally {
       setLoadingDiscover(false);
+    }
+  };
+
+  const handleTogglePresetSubscription = async (preset: BuiltinPodcastPreset) => {
+    const existing = feeds.find((f) => f.feedUrl === preset.feedUrl);
+    setSubscribingId(preset.id);
+    try {
+      if (existing) {
+        await PodcastRepo.removeFeed(existing.id);
+        const updated = await PodcastRepo.listFeeds();
+        setFeeds(updated);
+        if (selectedFeedId === existing.id) setSelectedFeedId(null);
+        return;
+      }
+
+      const added = await PodcastRepo.addOrUpdateFeed({
+        id: preset.id,
+        title: preset.title,
+        author: preset.author,
+        description: preset.description,
+        feedUrl: preset.feedUrl,
+        artworkUrl: preset.artworkUrl,
+        language: preset.language,
+        category: preset.category,
+        source: 'builtin',
+      });
+      const updated = await PodcastRepo.listFeeds();
+      setFeeds(updated);
+      try {
+        const ch = await fetchFeedEpisodes(added, { maxEpisodes: 10 });
+        setEpisodesByFeed((prev) => ({ ...prev, [added.id]: ch.episodes }));
+      } catch {
+        // Feed will retry when selected or refreshed
+      }
+    } catch (err) {
+      Alert.alert(
+        '操作失败',
+        err instanceof Error ? err.message : '无法更新订阅状态'
+      );
+    } finally {
+      setSubscribingId(null);
     }
   };
 
@@ -285,10 +369,32 @@ export const PodcastTabView: React.FC = () => {
   };
 
   const visibleFeeds = useMemo(() => {
+    if (subFilter === 'zh') return feeds.filter((f) => f.language === 'zh');
     if (subFilter === 'en') return feeds.filter((f) => f.language === 'en');
     if (subFilter === 'ja') return feeds.filter((f) => f.language === 'ja');
     return feeds;
   }, [feeds, subFilter]);
+
+  const curatedLibraryList = useMemo(() => {
+    const q = discoverQuery.trim().toLowerCase();
+    return PODCAST_LIBRARY_CATALOG.filter((item) => {
+      if (libraryCategory === 'zh_tech' && item.libraryGroup !== 'zh_tech') {
+        return false;
+      }
+      if (libraryCategory === 'zh_ent' && item.libraryGroup !== 'zh_ent') {
+        return false;
+      }
+      if (libraryCategory === 'en' && item.language !== 'en') return false;
+      if (libraryCategory === 'ja' && item.language !== 'ja') return false;
+      if (!q) return true;
+      return (
+        item.title.toLowerCase().includes(q) ||
+        item.author.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q)
+      );
+    });
+  }, [libraryCategory, discoverQuery]);
 
   // Assemble episodes strictly respecting the user's custom podcast order
   const displayedEpisodes = useMemo(() => {
@@ -320,20 +426,21 @@ export const PodcastTabView: React.FC = () => {
 
   return (
     <View style={styles.root}>
-      {/* Clean Static Sub-filter Pills: All / EN / JA / Apple Discover + Sort Manager */}
+      {/* Clean Static Sub-filter Pills: All / ZH / EN / JA / Library + Sort Manager */}
       <View style={styles.subBarWrap}>
         <View style={styles.subBarFlexRow}>
           <StaticSegmented<SubFilter>
             options={[
               { id: 'all', label: '全部' },
+              { id: 'zh', label: '中文' },
               { id: 'en', label: '英语' },
               { id: 'ja', label: '日语' },
-              { id: 'discover', label: 'Apple榜' },
+              { id: 'library', label: '播客库' },
             ]}
             activeId={subFilter}
             onChange={(next) => {
               setSubFilter(next);
-              if (next !== 'discover') setSelectedFeedId(null);
+              if (next !== 'library') setSelectedFeedId(null);
             }}
             theme={theme}
             height={34}
@@ -342,16 +449,10 @@ export const PodcastTabView: React.FC = () => {
           />
           <Pressable
             onPress={() => setManageVisible(true)}
-            style={[
-              styles.sortIconBtn,
-              {
-                backgroundColor: theme.surfaceGlass,
-                borderColor: theme.borderStrong,
-              },
-            ]}
+            style={styles.sortPlainBtn}
             hitSlop={6}
           >
-            <Ionicons name="swap-vertical" size={15} color={theme.primary} />
+            <Ionicons name="swap-vertical" size={16} color={theme.primary} />
             <Text style={[styles.subPillText, { color: theme.primary }]}>
               排序
             </Text>
@@ -360,8 +461,8 @@ export const PodcastTabView: React.FC = () => {
       </View>
 
       <View style={{ flex: 1 }}>
-      {subFilter === 'discover' ? (
-        /* Apple Marketing Tools RSS + Podcast Index Discovery View */
+      {subFilter === 'library' ? (
+        /* Curated Multi-language Podcast Library + Apple 4-Region Charts & Search */
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={styles.scrollContent}
@@ -379,7 +480,7 @@ export const PodcastTabView: React.FC = () => {
               ]}
               value={discoverQuery}
               onChangeText={setDiscoverQuery}
-              placeholder="搜索 Apple / Podcast Index 全球播客..."
+              placeholder="筛选播客库，或点搜索查全球播客..."
               placeholderTextColor={theme.textMuted}
               returnKeyType="search"
               onSubmitEditing={() => void handleDiscoverSearch()}
@@ -389,29 +490,45 @@ export const PodcastTabView: React.FC = () => {
               style={[styles.discoverSearchBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={{ color: theme.textOnPrimary, fontWeight: '700', fontSize: 13 }}>
-                搜索
+                全网搜
               </Text>
             </Pressable>
           </View>
 
-          <View style={styles.countryRow}>
+          <GHScrollView
+            horizontal
+            nestedScrollEnabled
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.libCategoryRow}
+            onTouchStart={() => onLockParentPager?.(true)}
+            onTouchEnd={() => onLockParentPager?.(false)}
+            onTouchCancel={() => onLockParentPager?.(false)}
+            onScrollBeginDrag={() => onLockParentPager?.(true)}
+            onScrollEndDrag={() => onLockParentPager?.(false)}
+            onMomentumScrollEnd={() => onLockParentPager?.(false)}
+          >
             {(
               [
-                { id: 'us', label: '美国 Apple 榜' },
-                { id: 'gb', label: '英国 Apple 榜' },
-                { id: 'jp', label: '日本 Apple 榜' },
+                { id: 'all_curated', label: `精选全部 (${PODCAST_LIBRARY_CATALOG.length})` },
+                { id: 'zh_tech', label: '中文 · 科技商业' },
+                { id: 'zh_ent', label: '中文 · 游戏影视' },
+                { id: 'en', label: '英语精选' },
+                { id: 'ja', label: '日语精选' },
+                { id: 'charts', label: 'Apple 实时榜' },
               ] as const
-            ).map((c) => {
-              const active = chartCountry === c.id;
+            ).map((cat) => {
+              const active = libraryCategory === cat.id;
               return (
                 <Pressable
-                  key={c.id}
+                  key={cat.id}
                   onPress={() => {
-                    setDiscoverQuery('');
-                    setChartCountry(c.id);
+                    setLibraryCategory(cat.id);
+                    if (cat.id === 'charts') {
+                      setDiscoverQuery('');
+                    }
                   }}
                   style={[
-                    styles.countryChip,
+                    styles.libCatChip,
                     {
                       backgroundColor: active ? theme.primary : theme.surface,
                       borderColor: active ? theme.primary : theme.border,
@@ -425,97 +542,239 @@ export const PodcastTabView: React.FC = () => {
                       fontWeight: '700',
                     }}
                   >
-                    {c.label}
+                    {cat.label}
                   </Text>
                 </Pressable>
               );
             })}
-          </View>
+          </GHScrollView>
 
-          {loadingDiscover ? (
-            <View style={styles.centerBox}>
-              <ActivityIndicator color={theme.primary} size="large" />
-              <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                正在拉取 Apple Marketing Tools 实时播客榜单...
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.episodeList}>
-              {discoverList.map((item, idx) => {
-                const alreadySub = Boolean(
-                  item.feedUrl && subscribedUrls.has(item.feedUrl)
-                );
-                const busy = subscribingId === item.id;
-                return (
-                  <View
-                    key={`${item.id}_${idx}`}
-                    style={[
-                      styles.discoverCard,
-                      {
-                        backgroundColor: theme.surface,
-                        borderColor: theme.border,
-                        borderRadius: Math.min(20, theme.radiusCard),
-                      },
-                      cardShadow,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.epCover,
-                        { backgroundColor: theme.surfaceSoft },
-                      ]}
-                    >
-                      {item.artworkUrl ? (
-                        <Image
-                          source={{ uri: item.artworkUrl }}
-                          style={styles.fillImg}
-                          contentFit="cover"
-                        />
-                      ) : (
-                        <Ionicons name="mic" size={22} color={theme.primary} />
-                      )}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[styles.epTitle, { color: theme.textPrimary }]}
-                        numberOfLines={1}
-                      >
-                        {idx + 1}. {item.title}
-                      </Text>
-                      <Text
-                        style={[styles.epMeta, { color: theme.textSecondary }]}
-                        numberOfLines={1}
-                      >
-                        {item.author} · {item.category}
-                      </Text>
-                    </View>
+          {libraryCategory === 'charts' ? (
+            <>
+              <View style={styles.countryRow}>
+                {(
+                  [
+                    { id: 'cn', label: '中国榜' },
+                    { id: 'us', label: '美国榜' },
+                    { id: 'gb', label: '英国榜' },
+                    { id: 'jp', label: '日本榜' },
+                  ] as const
+                ).map((c) => {
+                  const active = chartCountry === c.id;
+                  return (
                     <Pressable
-                      disabled={alreadySub || busy}
-                      onPress={() => void handleSubscribeDiscovered(item)}
+                      key={c.id}
+                      onPress={() => {
+                        setDiscoverQuery('');
+                        setChartCountry(c.id);
+                      }}
                       style={[
-                        styles.subActionBtn,
+                        styles.countryChip,
                         {
-                          backgroundColor: alreadySub
-                            ? theme.surfaceSoft
-                            : theme.primary,
+                          backgroundColor: active ? theme.primary : theme.surface,
+                          borderColor: active ? theme.primary : theme.border,
                         },
                       ]}
                     >
                       <Text
                         style={{
-                          color: alreadySub
-                            ? theme.textMuted
-                            : theme.textOnPrimary,
+                          color: active ? theme.textOnPrimary : theme.textSecondary,
                           fontSize: 12,
                           fontWeight: '700',
                         }}
                       >
-                        {busy ? '订阅中' : alreadySub ? '已订阅' : '+ 订阅'}
+                        {c.label}
                       </Text>
                     </Pressable>
-                  </View>
-                );
-              })}
+                  );
+                })}
+              </View>
+
+              {loadingDiscover ? (
+                <View style={styles.centerBox}>
+                  <ActivityIndicator color={theme.primary} size="large" />
+                  <Text style={[styles.hintText, { color: theme.textSecondary }]}>
+                    正在拉取 Apple 实时播客榜单...
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.episodeList}>
+                  {discoverList.map((item, idx) => {
+                    const alreadySub = Boolean(
+                      item.feedUrl && subscribedUrls.has(item.feedUrl)
+                    );
+                    const busy = subscribingId === item.id;
+                    return (
+                      <View
+                        key={`${item.id}_${idx}`}
+                        style={[
+                          styles.discoverCard,
+                          {
+                            backgroundColor: theme.surface,
+                            borderColor: theme.border,
+                            borderRadius: Math.min(20, theme.radiusCard),
+                          },
+                          cardShadow,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.epCover,
+                            { backgroundColor: theme.surfaceSoft },
+                          ]}
+                        >
+                          {item.artworkUrl ? (
+                            <Image
+                              source={{ uri: item.artworkUrl }}
+                              style={styles.fillImg}
+                              contentFit="cover"
+                            />
+                          ) : (
+                            <Ionicons name="mic" size={22} color={theme.primary} />
+                          )}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[styles.epTitle, { color: theme.textPrimary }]}
+                            numberOfLines={1}
+                          >
+                            {idx + 1}. {item.title}
+                          </Text>
+                          <Text
+                            style={[styles.epMeta, { color: theme.textSecondary }]}
+                            numberOfLines={1}
+                          >
+                            {item.author} · {item.category}
+                          </Text>
+                        </View>
+                        <Pressable
+                          disabled={alreadySub || busy}
+                          onPress={() => void handleSubscribeDiscovered(item)}
+                          style={[
+                            styles.subActionBtn,
+                            {
+                              backgroundColor: alreadySub
+                                ? theme.surfaceSoft
+                                : theme.primary,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              color: alreadySub
+                                ? theme.textMuted
+                                : theme.textOnPrimary,
+                              fontSize: 12,
+                              fontWeight: '700',
+                            }}
+                          >
+                            {busy ? '订阅中' : alreadySub ? '已订阅' : '+ 订阅'}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
+          ) : (
+            <View style={styles.episodeList}>
+              {curatedLibraryList.length === 0 ? (
+                <View style={styles.centerBox}>
+                  <Ionicons name="search-outline" size={32} color={theme.textMuted} />
+                  <Text style={[styles.hintText, { color: theme.textSecondary }]}>
+                    精选库未匹配到「{discoverQuery}」，可点右上角「全网搜」查找
+                  </Text>
+                </View>
+              ) : (
+                curatedLibraryList.map((preset) => {
+                  const alreadySub = subscribedUrls.has(preset.feedUrl);
+                  const busy = subscribingId === preset.id;
+                  return (
+                    <View
+                      key={preset.id}
+                      style={[
+                        styles.discoverCard,
+                        {
+                          backgroundColor: theme.surface,
+                          borderColor: alreadySub ? theme.borderStrong : theme.border,
+                          borderRadius: Math.min(20, theme.radiusCard),
+                        },
+                        cardShadow,
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.epCover,
+                          { backgroundColor: theme.surfaceSoft },
+                        ]}
+                      >
+                        <Image
+                          source={{ uri: preset.artworkUrl }}
+                          style={styles.fillImg}
+                          contentFit="cover"
+                        />
+                        <View
+                          style={[
+                            styles.langBadge,
+                            { backgroundColor: langBadgeBg(preset.language) },
+                          ]}
+                        >
+                          <Text style={styles.langBadgeText}>
+                            {preset.language.toUpperCase()}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text
+                          style={[styles.epTitle, { color: theme.textPrimary }]}
+                          numberOfLines={1}
+                        >
+                          {preset.title}
+                        </Text>
+                        <Text
+                          style={[styles.epMeta, { color: theme.textSecondary }]}
+                          numberOfLines={1}
+                        >
+                          {preset.author} · {preset.category}
+                        </Text>
+                        <Text
+                          style={[styles.libDesc, { color: theme.textMuted }]}
+                          numberOfLines={2}
+                        >
+                          {preset.description}
+                        </Text>
+                      </View>
+                      <Pressable
+                        disabled={busy}
+                        onPress={() => void handleTogglePresetSubscription(preset)}
+                        style={[
+                          styles.subActionBtn,
+                          {
+                            backgroundColor: alreadySub
+                              ? theme.surfaceSoft
+                              : theme.primary,
+                            borderWidth: alreadySub ? 1 : 0,
+                            borderColor: theme.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: alreadySub
+                              ? theme.textSecondary
+                              : theme.textOnPrimary,
+                            fontSize: 12,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {busy ? '...' : alreadySub ? '已订阅' : '+ 订阅'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  );
+                })
+              )}
             </View>
           )}
         </ScrollView>
@@ -551,79 +810,125 @@ export const PodcastTabView: React.FC = () => {
             </Pressable>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.channelRow}
-          >
-            {visibleFeeds.map((feed) => {
-              const selected = selectedFeedId === feed.id;
-              return (
-                <Pressable
-                  key={feed.id}
-                  onPress={() =>
-                    setSelectedFeedId(selected ? null : feed.id)
-                  }
-                  style={styles.channelItem}
-                >
-                  <View
-                    style={[
-                      styles.channelCoverWrap,
-                      {
-                        borderColor: selected ? theme.primary : theme.border,
-                        borderWidth: selected ? 2.5 : 1,
-                        backgroundColor: theme.surfaceSoft,
-                      },
-                      cardShadow,
-                    ]}
+          {visibleFeeds.length === 0 ? (
+            <View
+              style={[
+                styles.emptyChannelCard,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
+                  borderRadius: Math.min(20, theme.radiusCard),
+                },
+                cardShadow,
+              ]}
+            >
+              <Ionicons name="library-outline" size={26} color={theme.primary} />
+              <Text style={[styles.emptyChannelTitle, { color: theme.textPrimary }]}>
+                {subFilter === 'zh'
+                  ? '暂未订阅中文播客'
+                  : '该语言分类下暂无已订阅播客'}
+              </Text>
+              <Text style={[styles.hintText, { color: theme.textSecondary }]}>
+                播客库已内置多档科技商业、游戏影视与英日精选播客，支持按需一键订阅
+              </Text>
+              <Pressable
+                onPress={() => {
+                  setSubFilter('library');
+                  setLibraryCategory(
+                    subFilter === 'zh'
+                      ? 'zh_tech'
+                      : subFilter === 'ja'
+                        ? 'ja'
+                        : subFilter === 'en'
+                          ? 'en'
+                          : 'all_curated'
+                  );
+                }}
+                style={[styles.goLibraryBtn, { backgroundColor: theme.primary }]}
+              >
+                <Text style={{ color: theme.textOnPrimary, fontSize: 12.5, fontWeight: '700' }}>
+                  {subFilter === 'zh' ? '去播客库挑中文播客' : '进入播客库挑选'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <GHScrollView
+              horizontal
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.channelRow}
+              onTouchStart={() => onLockParentPager?.(true)}
+              onTouchEnd={() => onLockParentPager?.(false)}
+              onTouchCancel={() => onLockParentPager?.(false)}
+              onScrollBeginDrag={() => onLockParentPager?.(true)}
+              onScrollEndDrag={() => onLockParentPager?.(false)}
+              onMomentumScrollEnd={() => onLockParentPager?.(false)}
+            >
+              {visibleFeeds.map((feed) => {
+                const selected = selectedFeedId === feed.id;
+                return (
+                  <Pressable
+                    key={feed.id}
+                    onPress={() =>
+                      setSelectedFeedId(selected ? null : feed.id)
+                    }
+                    style={styles.channelItem}
                   >
-                    {feed.artworkUrl ? (
-                      <Image
-                        source={{ uri: feed.artworkUrl }}
-                        style={styles.fillImg}
-                        contentFit="cover"
-                        transition={160}
-                      />
-                    ) : (
-                      <LinearGradient
-                        colors={theme.primaryGradient}
-                        style={styles.fillCenter}
-                      >
-                        <Ionicons name="mic" size={26} color={theme.textOnPrimary} />
-                      </LinearGradient>
-                    )}
                     <View
                       style={[
-                        styles.langBadge,
+                        styles.channelCoverWrap,
                         {
-                          backgroundColor:
-                            feed.language === 'ja'
-                              ? 'rgba(232, 92, 102, 0.88)'
-                              : 'rgba(102, 86, 224, 0.88)',
+                          borderColor: selected ? theme.primary : theme.border,
+                          borderWidth: selected ? 2.5 : 1,
+                          backgroundColor: theme.surfaceSoft,
                         },
+                        cardShadow,
                       ]}
                     >
-                      <Text style={styles.langBadgeText}>
-                        {feed.language.toUpperCase()}
-                      </Text>
+                      {feed.artworkUrl ? (
+                        <Image
+                          source={{ uri: feed.artworkUrl }}
+                          style={styles.fillImg}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <LinearGradient
+                          colors={theme.primaryGradient}
+                          style={styles.fillCenter}
+                        >
+                          <Ionicons name="mic" size={26} color={theme.textOnPrimary} />
+                        </LinearGradient>
+                      )}
+                      <View
+                        style={[
+                          styles.langBadge,
+                          {
+                            backgroundColor: langBadgeBg(feed.language),
+                          },
+                        ]}
+                      >
+                        <Text style={styles.langBadgeText}>
+                          {feed.language.toUpperCase()}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-                  <Text
-                    style={[
-                      styles.channelName,
-                      {
-                        color: selected ? theme.primary : theme.textPrimary,
-                        fontWeight: selected ? '800' : '600',
-                      },
-                    ]}
-                    numberOfLines={2}
-                  >
-                    {feed.title}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+                    <Text
+                      style={[
+                        styles.channelName,
+                        {
+                          color: selected ? theme.primary : theme.textPrimary,
+                          fontWeight: selected ? '800' : '600',
+                        },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {feed.title}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </GHScrollView>
+          )}
 
           {/* Latest Episodes Feed */}
           <View style={[styles.sectionHeader, { marginTop: 6 }]}>
@@ -705,9 +1010,11 @@ export const PodcastTabView: React.FC = () => {
                           styles.epLangChip,
                           {
                             backgroundColor:
-                              ep.language === 'ja'
-                                ? theme.coralSoft
-                                : theme.primarySoft,
+                              ep.language === 'zh'
+                                ? theme.successSoft
+                                : ep.language === 'ja'
+                                  ? theme.coralSoft
+                                  : theme.primarySoft,
                           },
                         ]}
                       >
@@ -716,7 +1023,11 @@ export const PodcastTabView: React.FC = () => {
                             styles.epLangText,
                             {
                               color:
-                                ep.language === 'ja' ? theme.coral : theme.primary,
+                                ep.language === 'zh'
+                                  ? theme.success
+                                  : ep.language === 'ja'
+                                    ? theme.coral
+                                    : theme.primary,
                             },
                           ]}
                         >
@@ -762,12 +1073,12 @@ export const PodcastTabView: React.FC = () => {
                       </Text>
                       <View style={styles.bilingualHint}>
                         <Ionicons
-                          name="language"
+                          name={ep.language === 'zh' ? 'document-text-outline' : 'language'}
                           size={12}
                           color={theme.primary}
                         />
                         <Text style={[styles.bilingualHintText, { color: theme.primary }]}>
-                          双语翻译
+                          {ep.language === 'zh' ? '中文字幕' : '双语翻译'}
                         </Text>
                       </View>
                     </View>
@@ -1249,5 +1560,43 @@ const styles = StyleSheet.create({
   resetBtnText: {
     fontSize: 12.5,
     fontWeight: '700',
+  },
+  sortPlainBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    height: 34,
+  },
+  libCategoryRow: {
+    gap: 8,
+    paddingRight: 8,
+  },
+  libCatChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  libDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 1,
+  },
+  emptyChannelCard: {
+    padding: 18,
+    borderWidth: 1,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyChannelTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  goLibraryBtn: {
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
   },
 });

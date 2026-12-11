@@ -157,8 +157,8 @@ describe('LX Music protocol adapter', () => {
     expect(plugin.name).toContain('[LX]');
   });
 
-  it('loads bundled fish and helloworld LX preset scripts cleanly', () => {
-    expect(PRESET_LX_SOURCES).toHaveLength(2);
+  it('loads all 5 bundled LX preset scripts (doubao, dujia v7, changqing, fish, helloworld) cleanly', () => {
+    expect(PRESET_LX_SOURCES).toHaveLength(5);
     for (const preset of PRESET_LX_SOURCES) {
       expect(isLxMusicScript(preset.code)).toBe(true);
       const loaded = loadPluginFromCode(preset.code);

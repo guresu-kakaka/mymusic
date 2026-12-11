@@ -23,11 +23,37 @@ export interface AggregatedSearchResult {
   errors: Record<string, string>;
 }
 
+export interface PluginUpdateResult {
+  pluginId: string;
+  name: string;
+  status: 'updated' | 'up_to_date' | 'skipped' | 'failed';
+  oldVersion: string;
+  newVersion?: string;
+  message: string;
+}
+
 const BUILTIN_PLUGINS: MusicPlugin[] = [
   mscdPlugin,
   jamendoPlugin,
   internetArchivePlugin,
 ];
+
+function extractUpdateUrlFromCode(code: string): string | null {
+  const m = code.match(/@update_url\s+(https?:\/\/[^\s*]+)/i);
+  return m ? m[1].trim() : null;
+}
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number);
+  const pb = b.replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va !== vb) return va > vb ? 1 : -1;
+  }
+  return 0;
+}
 
 class PluginManagerImpl {
   private registry = new Map<string, ManagedPlugin>();
@@ -73,12 +99,18 @@ class PluginManagerImpl {
       }
     }
 
-    // Auto-install bundled verified LX Music presets (fish & helloworld) once on upgrade/first boot
-    if (!hasFlag('lx_presets_fish_hw_v1')) {
+    // Auto-install bundled verified LX Music presets (doubao, dujia v7, changqing SVIP + fish & helloworld)
+    if (!hasFlag('lx_presets_bundle_v2')) {
       for (const preset of PRESET_LX_SOURCES) {
         try {
           const plugin = loadPluginFromCode(preset.code);
-          if (!this.registry.has(plugin.id)) {
+          const existing = this.registry.get(plugin.id);
+          const isNewTopPreset =
+            preset.key === 'doubao_agg' ||
+            preset.key === 'dujia_v7' ||
+            preset.key === 'changqing_svip';
+
+          if (!existing || isNewTopPreset) {
             const record: PluginRecord = {
               id: plugin.id,
               name: plugin.name,
@@ -88,7 +120,7 @@ class PluginManagerImpl {
               enabled: true,
               priority: preset.priority,
               isBuiltin: false,
-              createdAt: Date.now(),
+              createdAt: existing?.record.createdAt ?? Date.now(),
             };
             await PluginRepo.upsert(record);
             this.registry.set(plugin.id, { plugin, record });
@@ -98,6 +130,7 @@ class PluginManagerImpl {
         }
       }
       setFlag('lx_presets_fish_hw_v1');
+      setFlag('lx_presets_bundle_v2');
     }
 
     this.initialized = true;
@@ -190,6 +223,179 @@ class PluginManagerImpl {
     this.registry.delete(id);
   }
 
+  async updatePluginFromRemote(id: string): Promise<PluginUpdateResult> {
+    const item = this.registry.get(id);
+    if (!item) {
+      return {
+        pluginId: id,
+        name: id,
+        status: 'failed',
+        oldVersion: '0',
+        message: '未找到该音源插件',
+      };
+    }
+    const { record } = item;
+    if (record.isBuiltin) {
+      return {
+        pluginId: record.id,
+        name: record.name,
+        status: 'skipped',
+        oldVersion: record.version,
+        message: '内置音源无需脚本更新',
+      };
+    }
+
+    const remoteUrl =
+      (record.sourceUrl && /^https?:\/\//i.test(record.sourceUrl)
+        ? record.sourceUrl
+        : null) || extractUpdateUrlFromCode(record.code);
+
+    if (!remoteUrl) {
+      return {
+        pluginId: record.id,
+        name: record.name,
+        status: 'skipped',
+        oldVersion: record.version,
+        message: '未配置远程更新地址',
+      };
+    }
+
+    try {
+      const res = await withTimeout(
+        fetch(remoteUrl, {
+          headers: { 'User-Agent': 'PRTS-Audio-Terminal/1.2' },
+        }),
+        15000,
+        'Check plugin update'
+      );
+      if (!res.ok) {
+        return {
+          pluginId: record.id,
+          name: record.name,
+          status: 'failed',
+          oldVersion: record.version,
+          message: `远程拉取失败 (HTTP ${res.status})`,
+        };
+      }
+
+      const rawText = (await res.text()).trim();
+      let scriptCode = rawText;
+      let targetUrl = remoteUrl;
+
+      // Support JSON update manifests (e.g. changqing.json with version + url/downloadUrl)
+      if (rawText.startsWith('{')) {
+        try {
+          const manifest = JSON.parse(rawText) as {
+            version?: string;
+            url?: string;
+            downloadUrl?: string;
+            scriptUrl?: string;
+            updateUrl?: string;
+            code?: string;
+          };
+          if (
+            manifest.version &&
+            compareSemver(manifest.version, record.version) <= 0
+          ) {
+            return {
+              pluginId: record.id,
+              name: record.name,
+              status: 'up_to_date',
+              oldVersion: record.version,
+              newVersion: manifest.version,
+              message: `已是最新版本 (${record.version})`,
+            };
+          }
+          const dlUrl =
+            manifest.url ||
+            manifest.downloadUrl ||
+            manifest.scriptUrl ||
+            manifest.updateUrl;
+          if (manifest.code && manifest.code.length > 50) {
+            scriptCode = manifest.code;
+          } else if (dlUrl && /^https?:\/\//i.test(dlUrl)) {
+            targetUrl = dlUrl;
+            const dlRes = await withTimeout(
+              fetch(dlUrl, {
+                headers: { 'User-Agent': 'PRTS-Audio-Terminal/1.2' },
+              }),
+              15000,
+              'Download plugin script'
+            );
+            if (!dlRes.ok) {
+              return {
+                pluginId: record.id,
+                name: record.name,
+                status: 'failed',
+                oldVersion: record.version,
+                message: `新脚本下载失败 (HTTP ${dlRes.status})`,
+              };
+            }
+            scriptCode = await dlRes.text();
+          } else {
+            return {
+              pluginId: record.id,
+              name: record.name,
+              status: 'up_to_date',
+              oldVersion: record.version,
+              message: '清单中未提供可直接下载的新脚本链接',
+            };
+          }
+        } catch {
+          // Not valid JSON manifest; treat as JS script
+        }
+      }
+
+      if (scriptCode.trim() === record.code.trim()) {
+        return {
+          pluginId: record.id,
+          name: record.name,
+          status: 'up_to_date',
+          oldVersion: record.version,
+          newVersion: record.version,
+          message: `已是最新版本 (${record.version})`,
+        };
+      }
+
+      const nextPlugin = loadPluginFromCode(scriptCode, record.id);
+      const updatedRecord: PluginRecord = {
+        ...record,
+        name: nextPlugin.name || record.name,
+        version: nextPlugin.version || record.version,
+        sourceUrl: record.sourceUrl || targetUrl,
+        code: scriptCode,
+      };
+      await PluginRepo.upsert(updatedRecord);
+      this.registry.set(record.id, { plugin: nextPlugin, record: updatedRecord });
+
+      return {
+        pluginId: record.id,
+        name: updatedRecord.name,
+        status: 'updated',
+        oldVersion: record.version,
+        newVersion: updatedRecord.version,
+        message: `已更新：${record.version} → ${updatedRecord.version}`,
+      };
+    } catch (err) {
+      return {
+        pluginId: record.id,
+        name: record.name,
+        status: 'failed',
+        oldVersion: record.version,
+        message: err instanceof Error ? err.message : '更新检查失败',
+      };
+    }
+  }
+
+  async updateAllPlugins(): Promise<PluginUpdateResult[]> {
+    const customList = this.listAll().filter((m) => !m.record.isBuiltin);
+    const results: PluginUpdateResult[] = [];
+    for (const m of customList) {
+      results.push(await this.updatePluginFromRemote(m.record.id));
+    }
+    return results;
+  }
+
   async searchAll(
     query: string,
     options?: {
@@ -251,7 +457,7 @@ class PluginManagerImpl {
 
   async resolveMediaSourceWithFallback(
     track: TrackMeta,
-    maxFallbacks = 2
+    maxFallbacks = 5
   ): Promise<{
     source: MediaSourceResult;
     resolvedPluginId: string;
@@ -276,16 +482,23 @@ class PluginManagerImpl {
     // Automatic fallback to alternative enabled plugins
     const others = this.listEnabled().filter((p) => p.plugin.id !== track.pluginId);
     let attempts = 0;
+    const cleanTitle = track.title
+      .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
     for (const { plugin } of others) {
       if (attempts >= maxFallbacks) break;
       attempts += 1;
       try {
-        const searchRes = await plugin.searchTracks(
+        let searchRes = await plugin.searchTracks(
           `${track.title} ${track.artist}`.trim(),
           1,
           5
         );
+        if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
+          searchRes = await plugin.searchTracks(cleanTitle, 1, 5);
+        }
         const best = searchRes.items[0];
         if (!best) continue;
         const src = await plugin.getMediaSource(best);

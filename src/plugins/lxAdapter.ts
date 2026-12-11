@@ -924,14 +924,30 @@ export function loadLxMusicPlugin(
     },
   };
 
+  const standardAtob = (s: string): string => {
+    const bytes = base64ToBytes(s);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return bin;
+  };
+  const standardBtoa = (s: string): string => {
+    const bytes = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) {
+      bytes[i] = s.charCodeAt(i) & 0xff;
+    }
+    return bytesToBase64(bytes);
+  };
+
   const sandboxGlobal: Record<string, unknown> = {
     lx,
     Buffer: BufferShim,
     fetch,
     setTimeout,
     clearTimeout,
-    atob: (s: string) => bytesToUtf8(base64ToBytes(s)),
-    btoa: (s: string) => bytesToBase64(utf8ToBytes(s)),
+    atob: standardAtob,
+    btoa: standardBtoa,
     console: {
       log: () => {},
       warn: () => {},
@@ -950,6 +966,9 @@ export function loadLxMusicPlugin(
     'Buffer',
     'atob',
     'btoa',
+    'process',
+    'require',
+    'console',
     code
   );
   runner(
@@ -959,7 +978,10 @@ export function loadLxMusicPlugin(
     sandboxGlobal,
     BufferShim,
     sandboxGlobal.atob,
-    sandboxGlobal.btoa
+    sandboxGlobal.btoa,
+    undefined,
+    undefined,
+    sandboxGlobal.console
   );
 
   const ensureReady = async (): Promise<void> => {
