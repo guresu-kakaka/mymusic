@@ -81,3 +81,29 @@ npx expo run:ios
 
 ### 3. 编写与导入自定义 JS 音源插件
 参考 [plugins-example/custom-source-template.js](./plugins-example/custom-source-template.js)，实现 `searchTracks` 与 `getMediaSource`（可选 `getLyric`）后，在 App 内进入 **SYSTEM（设置与插件）** 页面，通过 **URL 导入** 或 **本地 `.js` 文件导入** 即可生效。
+
+---
+
+## 装机到纯血鸿蒙手机（HarmonyOS NEXT 5.0+ / API 12+）教程
+
+仓库已提供独立纯原生 ArkTS / ArkUI 工程目录 [`harmony-next/`](./harmony-next/)（支持 120Hz 原生渲染、鸿蒙 `AVPlayer + AVSession` 后台播控中心、6 套主题、MSCD 优先歌单导入与播客双语字幕）。
+
+### 方式一：原生 `.hap` 编译安装（DevEco Studio 3 步）
+
+1. **安装 DevEco Studio**：从华为开发者联盟下载安装最新 **DevEco Studio 5.x**（自带 HarmonyOS NEXT API 12 SDK、`ohpm` 与 `hvigor`）。
+2. **打开工程并自动签名**：
+   - 在 DevEco Studio 中点击 **Open**，选择本仓库内的 `harmony-next/` 目录。
+   - 用数据线连接纯血鸿蒙手机（手机需在「设置 → 系统 → 开发者选项」打开 **USB 调试**）。
+   - 点击菜单 **File → Project Structure → Signing Configs**，勾选 **Automatically generate signature** 并登录华为账号完成真机调试签名。
+3. **一键编译安装**：
+   - 点击顶部绿色 **Run ▶** 按钮（或运行 `hvigorw assembleHap`），约 15～30 秒即可将 `.hap` 安装到纯血鸿蒙手机。
+
+### 方式二：免电脑快速方案（卓易通直接装 APK）
+
+如果不想安装 DevEco Studio，也可以直接在纯血鸿蒙手机上使用华为官方兼容容器：
+
+1. 在华为应用市场搜索并安装 **「卓易通」**。
+2. 前往本仓库 [Releases 页面](https://github.com/guresu-kakaka/mymusic/releases) 下载最新 Android 安装包（如 `OnkyoUnit01-v1.2.3.apk`）。
+3. 通过「卓易通」打开并安装该 `.apk`，即可在桌面生成图标直接使用完整版功能（支持 App 内一键更新）。
+
+> 更多鸿蒙原生版细节请见 [harmony-next/README.md](./harmony-next/README.md)。
