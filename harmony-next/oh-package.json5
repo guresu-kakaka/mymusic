@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "description": "音響再生装置 〇一 — HarmonyOS NEXT (API 12+) Native ArkTS Music & Bilingual Podcast Client",
+  "dependencies": {},
+  "devDependencies": {
+    "@ohos/hypium": "1.0.19"
+  }
+}

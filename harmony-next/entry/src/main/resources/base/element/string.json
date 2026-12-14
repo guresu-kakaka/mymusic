@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "音響再生装置 〇一 鸿蒙原生音乐与双语播客客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "音響再生装置 〇一"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "音響再生装置 〇一"
+    }
+  ]
+}
