@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   asrModel: 'whisper-large-v3-turbo',
   subtitleDisplayMode: 'bilingual',
   playbackRate: 1.0,
+  autoCheckUpdate: true,
 };
 
 interface KVStore {
@@ -143,4 +144,30 @@ export function hasFlag(key: string): boolean {
 
 export function setFlag(key: string): void {
   getStore().set(`flag_${key}`, '1');
+}
+
+const LAST_UPDATE_CHECK_DATE_KEY = 'app_last_update_check_date_v1';
+const IGNORED_UPDATE_VERSION_KEY = 'app_ignored_update_version_v1';
+
+export function getLocalDateKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getLastUpdateCheckDate(): string {
+  return getStore().getString(LAST_UPDATE_CHECK_DATE_KEY) ?? '';
+}
+
+export function setLastUpdateCheckDate(dateKey: string): void {
+  getStore().set(LAST_UPDATE_CHECK_DATE_KEY, dateKey);
+}
+
+export function getIgnoredUpdateVersion(): string {
+  return getStore().getString(IGNORED_UPDATE_VERSION_KEY) ?? '';
+}
+
+export function setIgnoredUpdateVersion(version: string): void {
+  getStore().set(IGNORED_UPDATE_VERSION_KEY, version.trim());
 }

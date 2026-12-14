@@ -28,6 +28,7 @@ import {
 import { FullPlayerModal } from '@/components/FullPlayerModal';
 import { PlayerQueueDrawer } from '@/components/PlayerQueueDrawer';
 import { ThemePickerModal } from '@/components/ThemePickerModal';
+import { AppUpdateModal } from '@/components/AppUpdateModal';
 import { EvaBootSplash } from '@/components/EvaBootSplash';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 
@@ -60,6 +61,7 @@ export default function App() {
   const setQueueDrawerVisible = useAppStore((s) => s.setQueueDrawerVisible);
   const themePickerVisible = useAppStore((s) => s.themePickerVisible);
   const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
+  const checkForAppUpdateDaily = useAppStore((s) => s.checkForAppUpdateDaily);
 
   const [activeRoute, setActiveRoute] = useState<string>('Home');
   const [bootSplashVisible, setBootSplashVisible] = useState(true);
@@ -83,6 +85,11 @@ export default function App() {
       offLock();
     };
   }, [updateSettings]);
+
+  useEffect(() => {
+    if (!ready || bootSplashVisible) return;
+    void checkForAppUpdateDaily();
+  }, [ready, bootSplashVisible, checkForAppUpdateDaily]);
 
   const navTheme = useMemo(() => {
     const base = theme.isDark ? DarkTheme : DefaultTheme;
@@ -210,6 +217,9 @@ export default function App() {
                 visible={themePickerVisible}
                 onClose={() => setThemePickerVisible(false)}
               />
+
+              {/* Global In-App Update Modal */}
+              <AppUpdateModal />
             </>
           ) : null}
 

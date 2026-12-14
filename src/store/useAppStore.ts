@@ -21,11 +21,23 @@ import {
 } from '@/db/repositories';
 import { PodcastRepo } from '@/db/podcastRepo';
 import {
+  getIgnoredUpdateVersion,
+  getLastUpdateCheckDate,
+  getLocalDateKey,
   loadSearchHistory,
   loadSettings,
   pushSearchHistory,
   saveSettings,
+  setIgnoredUpdateVersion,
+  setLastUpdateCheckDate,
 } from '@/db/settingsStorage';
+import {
+  ApkDownloadProgress,
+  AppUpdateCheckResult,
+  checkAppUpdate,
+  downloadAndInstallAndroidApk,
+  triggerInstallLocalApk,
+} from '@/services/updater/appUpdater';
 import { ManagedPlugin, PluginManager } from '@/plugins/manager';
 import {
   createInitialMascotState,
@@ -164,6 +176,16 @@ interface AppStoreState {
   themePickerVisible: boolean;
   statusBanner: string | null;
 
+  // Global App Update state (shared across startup daily check & Settings)
+  updateModalVisible: boolean;
+  availableUpdate: AppUpdateCheckResult | null;
+  checkingAppUpdate: boolean;
+  downloadingUpdate: boolean;
+  downloadProgress: ApkDownloadProgress | null;
+  downloadedApkUri: string | null;
+  updateInstallNeedsPermission: boolean;
+  updateError: string | null;
+
   // Mascot state
   mascot: MascotState;
   mascotBubbleVisible: boolean;
@@ -204,6 +226,15 @@ interface AppStoreState {
   syncPlaybackProgress: (positionMs: number, durationMs: number, isPlaying: boolean) => void;
   setRecommendations: (items: RecommendationItem[]) => void;
   clearStatusBanner: () => void;
+
+  // Global App Update actions
+  checkForAppUpdateDaily: () => Promise<void>;
+  checkForAppUpdateManual: () => Promise<AppUpdateCheckResult>;
+  openUpdateModal: () => void;
+  closeUpdateModal: () => void;
+  ignoreCurrentAvailableUpdate: () => void;
+  startInAppUpdateDownload: () => Promise<void>;
+  installDownloadedUpdate: () => Promise<void>;
 }
 
 function getTodayKey(): string {
@@ -245,6 +276,15 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   queueDrawerVisible: false,
   themePickerVisible: false,
   statusBanner: null,
+
+  updateModalVisible: false,
+  availableUpdate: null,
+  checkingAppUpdate: false,
+  downloadingUpdate: false,
+  downloadProgress: null,
+  downloadedApkUri: null,
+  updateInstallNeedsPermission: false,
+  updateError: null,
 
   mascot: createInitialMascotState(),
   mascotBubbleVisible: true,
@@ -747,4 +787,119 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   setRecommendations: (items) => set({ recommendations: items }),
 
   clearStatusBanner: () => set({ statusBanner: null }),
+
+  checkForAppUpdateDaily: async () => {
+    const state = get();
+    if (!state.settings.autoCheckUpdate) return;
+    if (state.checkingAppUpdate || state.downloadingUpdate) return;
+
+    const today = getLocalDateKey();
+    if (getLastUpdateCheckDate() === today) return;
+
+    set({ checkingAppUpdate: true });
+    try {
+      const info = await checkAppUpdate();
+      setLastUpdateCheckDate(today);
+      if (info.hasUpdate) {
+        const ignored = getIgnoredUpdateVersion();
+        set({ availableUpdate: info, updateError: null });
+        if (ignored !== info.latestVersion) {
+          set({ updateModalVisible: true });
+        }
+      }
+    } catch {
+      // Silent on startup — don't nag user when offline
+    } finally {
+      set({ checkingAppUpdate: false });
+    }
+  },
+
+  checkForAppUpdateManual: async () => {
+    set({ checkingAppUpdate: true, updateError: null });
+    try {
+      const info = await checkAppUpdate();
+      setLastUpdateCheckDate(getLocalDateKey());
+      if (info.hasUpdate) {
+        set({
+          availableUpdate: info,
+          updateModalVisible: true,
+          updateError: null,
+        });
+      } else {
+        set({
+          availableUpdate: info,
+          updateModalVisible: true,
+          updateError: null,
+        });
+      }
+      return info;
+    } finally {
+      set({ checkingAppUpdate: false });
+    }
+  },
+
+  openUpdateModal: () => set({ updateModalVisible: true }),
+
+  closeUpdateModal: () => set({ updateModalVisible: false }),
+
+  ignoreCurrentAvailableUpdate: () => {
+    const ver = get().availableUpdate?.latestVersion;
+    if (ver) {
+      setIgnoredUpdateVersion(ver);
+    }
+    set({ updateModalVisible: false });
+  },
+
+  startInAppUpdateDownload: async () => {
+    const info = get().availableUpdate;
+    if (!info || !info.hasUpdate || get().downloadingUpdate) return;
+
+    set({
+      downloadingUpdate: true,
+      updateError: null,
+      downloadedApkUri: null,
+      updateInstallNeedsPermission: false,
+      downloadProgress: {
+        bytesWritten: 0,
+        totalBytes: 0,
+        percent: 0,
+        usingMirror: true,
+      },
+    });
+
+    try {
+      const { localUri, installStatus } = await downloadAndInstallAndroidApk(
+        info.downloadUrl,
+        info.latestVersion,
+        (prog) => set({ downloadProgress: prog })
+      );
+      set({
+        downloadedApkUri: localUri,
+        updateInstallNeedsPermission: installStatus === 'NEED_PERMISSION',
+      });
+      if (installStatus === 'NEED_PERMISSION') {
+        set({ updateModalVisible: true });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '安装包下载失败';
+      set({ updateError: msg, updateModalVisible: true });
+    } finally {
+      set({ downloadingUpdate: false });
+    }
+  },
+
+  installDownloadedUpdate: async () => {
+    const uri = get().downloadedApkUri;
+    if (!uri) return;
+    try {
+      const status = await triggerInstallLocalApk(uri);
+      set({
+        updateInstallNeedsPermission: status === 'NEED_PERMISSION',
+        updateError: null,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '无法拉起系统安装器';
+      set({ updateError: msg });
+    }
+  },
 }));

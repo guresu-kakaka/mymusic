@@ -309,4 +309,5 @@ export interface AppSettings {
   asrModel: string;
   subtitleDisplayMode: SubtitleDisplayMode;
   playbackRate: number;
+  autoCheckUpdate: boolean;
 }
