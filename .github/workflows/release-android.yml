@@ -62,8 +62,8 @@ jobs:
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
             2>&1 | tee ../gradle_build.log; then
             echo "=== GRADLE FAILURE SUMMARY ==="
-            grep -E "FAILURE:|What went wrong:|> |error:|Exception:|Execution failed" ../gradle_build.log | tail -n 30 | while IFS= read -r line; do
-              echo "::error::${line}"
+            awk '/\* What went wrong:/,/\* Try:/' ../gradle_build.log | head -n 9 | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::${line}"
             done
             exit 1
           fi
