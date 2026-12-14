@@ -1,8 +1,9 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const CURRENT_APP_VERSION = '1.2.1';
+export const CURRENT_APP_VERSION = '1.2.2';
 
 export interface AppUpdateCheckResult {
   hasUpdate: boolean;
@@ -10,7 +11,30 @@ export interface AppUpdateCheckResult {
   latestVersion: string;
   releaseNotes: string;
   downloadUrl: string;
+  isDirectApk: boolean;
   source: 'release' | 'main_branch';
+}
+
+export interface ApkDownloadProgress {
+  bytesWritten: number;
+  totalBytes: number;
+  percent: number;
+  usingMirror: boolean;
+}
+
+interface NativeAppInstaller {
+  canRequestPackageInstalls(): Promise<boolean>;
+  openUnknownSourcesSettings(): Promise<boolean>;
+  installApk(filePath: string): Promise<'LAUNCHED' | 'NEED_PERMISSION'>;
+}
+
+function getNativeInstaller(): NativeAppInstaller | undefined {
+  if (Platform.OS !== 'android') return undefined;
+  return NativeModules?.AppInstaller as NativeAppInstaller | undefined;
+}
+
+export function isInAppApkInstallSupported(): boolean {
+  return Boolean(getNativeInstaller()?.installApk);
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -43,7 +67,7 @@ async function fetchWithTimeout(url: string, timeoutMs = 10000): Promise<Respons
 
 /**
  * Checks GitHub Releases first (picking platform-specific .apk/.ipa asset when present),
- * then falls back to reading main branch app.json version & Actions build page.
+ * then falls back to reading main branch app.json version (with gh-proxy mirror).
  */
 export async function checkAppUpdate(
   currentVersion = CURRENT_APP_VERSION
@@ -70,13 +94,16 @@ export async function checkAppUpdate(
       const matchedAsset = assets.find((a) =>
         (a.name || '').toLowerCase().endsWith(wantedExt)
       );
+      const dlUrl =
+        matchedAsset?.browser_download_url || rel.html_url || `${repoWeb}/releases`;
       latestReleaseResult = {
         hasUpdate: compareVersions(latestVersion, currentVersion) > 0,
         currentVersion,
         latestVersion,
-        releaseNotes: (rel.body || '发现新版本，可点击下载安装。').trim(),
-        downloadUrl:
-          matchedAsset?.browser_download_url || rel.html_url || `${repoWeb}/releases`,
+        releaseNotes: (rel.body || '发现新版本，可在 App 内直接下载并安装。').trim(),
+        downloadUrl: dlUrl,
+        isDirectApk:
+          Platform.OS === 'android' && dlUrl.toLowerCase().endsWith('.apk'),
         source: 'release',
       };
       if (latestReleaseResult.hasUpdate) {
@@ -102,15 +129,21 @@ export async function checkAppUpdate(
       const latestVersion = appCfg.expo?.version || currentVersion;
       const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
       if (hasUpdate || !latestReleaseResult) {
+        const expectedApkUrl = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases/download/v${latestVersion}/OnkyoUnit01-v${latestVersion}.apk`;
         return {
           hasUpdate,
           currentVersion,
           latestVersion,
           releaseNotes: hasUpdate
-            ? `仓库已发布 v${latestVersion}，可前往 GitHub Releases / Actions 下载最新安装包。`
+            ? `仓库已发布 v${latestVersion}，如安装包仍在云端构建中，请稍候 2～3 分钟再试。`
             : `当前已是最新版本 v${currentVersion}。`,
           downloadUrl:
-            Platform.OS === 'ios' ? `${repoWeb}/actions` : `${repoWeb}/releases`,
+            Platform.OS === 'ios'
+              ? `${repoWeb}/actions`
+              : hasUpdate
+                ? expectedApkUrl
+                : `${repoWeb}/releases`,
+          isDirectApk: Platform.OS === 'android' && hasUpdate,
           source: 'main_branch',
         };
       }
@@ -124,4 +157,106 @@ export async function checkAppUpdate(
   }
 
   throw new Error('无法连接 GitHub 检查更新，请检查网络后重试');
+}
+
+export async function triggerInstallLocalApk(
+  localUri: string
+): Promise<'LAUNCHED' | 'NEED_PERMISSION'> {
+  const installer = getNativeInstaller();
+  if (!installer) {
+    throw new Error('当前设备不支持 App 内自动安装 APK');
+  }
+  return installer.installApk(localUri);
+}
+
+/**
+ * Downloads the release APK inside the app (with gh-proxy mirror + direct fallback)
+ * and immediately invokes the native Android package installer via FileProvider.
+ */
+export async function downloadAndInstallAndroidApk(
+  downloadUrl: string,
+  version: string,
+  onProgress?: (progress: ApkDownloadProgress) => void
+): Promise<{ localUri: string; installStatus: 'LAUNCHED' | 'NEED_PERMISSION' }> {
+  const installer = getNativeInstaller();
+  if (!installer) {
+    throw new Error('当前安装包未包含原生安装器，请先完成本次更新');
+  }
+  if (!FileSystem.cacheDirectory) {
+    throw new Error('无法访问应用缓存目录');
+  }
+
+  const safeVer = version.replace(/[^0-9a-zA-Z._-]/g, '_');
+  const destUri = `${FileSystem.cacheDirectory}OnkyoUnit01-v${safeVer}.apk`;
+
+  // Clean up any stale partial download first
+  await FileSystem.deleteAsync(destUri, { idempotent: true }).catch(() => {});
+
+  const candidates: Array<{ url: string; usingMirror: boolean }> = [];
+  if (/^https:\/\/github\.com\//i.test(downloadUrl)) {
+    candidates.push({
+      url: `https://gh-proxy.org/${downloadUrl}`,
+      usingMirror: true,
+    });
+  }
+  candidates.push({ url: downloadUrl, usingMirror: false });
+
+  let lastError: Error | null = null;
+  let downloadedUri: string | null = null;
+
+  for (const candidate of candidates) {
+    try {
+      await FileSystem.deleteAsync(destUri, { idempotent: true }).catch(() => {});
+      onProgress?.({
+        bytesWritten: 0,
+        totalBytes: 0,
+        percent: 0,
+        usingMirror: candidate.usingMirror,
+      });
+
+      const resumable = FileSystem.createDownloadResumable(
+        candidate.url,
+        destUri,
+        {
+          headers: {
+            'User-Agent': 'OnkyoUnit01-Updater/1.2',
+          },
+        },
+        (data) => {
+          const total = data.totalBytesExpectedToWrite > 0 ? data.totalBytesExpectedToWrite : 0;
+          const written = data.totalBytesWritten || 0;
+          const percent = total > 0 ? Math.min(100, Math.round((written / total) * 100)) : 0;
+          onProgress?.({
+            bytesWritten: written,
+            totalBytes: total,
+            percent,
+            usingMirror: candidate.usingMirror,
+          });
+        }
+      );
+
+      const res = await resumable.downloadAsync();
+      if (!res || res.status < 200 || res.status >= 300) {
+        throw new Error(`下载失败（HTTP ${res?.status ?? 'ERR'}）`);
+      }
+
+      const info = await FileSystem.getInfoAsync(res.uri);
+      const size = info.exists && 'size' in info ? info.size : 0;
+      if (!info.exists || size < 1024 * 1024) {
+        throw new Error('下载的安装包不完整，正在切换线路重试');
+      }
+
+      downloadedUri = res.uri;
+      break;
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error('下载失败');
+    }
+  }
+
+  if (!downloadedUri) {
+    throw lastError ?? new Error('安装包下载失败，请检查网络后重试');
+  }
+
+  const installStatus = await installer.installApk(downloadedUri);
+  return { localUri: downloadedUri, installStatus };
 }

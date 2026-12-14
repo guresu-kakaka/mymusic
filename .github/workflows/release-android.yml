@@ -117,5 +117,5 @@ jobs:
           else
             gh release create "$TAG" "OnkyoUnit01-${TAG}.apk" \
               --title "音響再生装置 〇一 ${TAG}" \
-              --notes "自动化构建发布：修复歌单解析与多平台兜底、歌单优先匹配 MSCD 源并排除 Fish 源、修复播客字幕重进立即定位当前播放位置、优化 App 在线更新检测。"
+              --notes "支持 Android App 内直接下载（自动镜像加速）并调用系统安装器一键更新，无需跳转浏览器；包含歌单多平台解析兜底、MSCD 优先匹配与播客字幕立即定位修复。"
           fi

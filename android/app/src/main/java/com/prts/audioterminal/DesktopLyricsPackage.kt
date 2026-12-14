@@ -10,6 +10,7 @@ class DesktopLyricsPackage : ReactPackage {
     return listOf(
       DesktopLyricsModule(reactContext),
       LxSandboxModule(reactContext),
+      AppInstallerModule(reactContext),
     )
   }
 

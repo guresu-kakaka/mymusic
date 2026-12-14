@@ -23,10 +23,15 @@ import {
 import { CacheManager } from '@/services/player/cacheManager';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 import {
+  ApkDownloadProgress,
   APP_REPO_NAME,
   APP_REPO_OWNER,
+  AppUpdateCheckResult,
   checkAppUpdate,
   CURRENT_APP_VERSION,
+  downloadAndInstallAndroidApk,
+  isInAppApkInstallSupported,
+  triggerInstallLocalApk,
 } from '@/services/updater/appUpdater';
 import { RecommendationRepo } from '@/db/repositories';
 import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
@@ -64,6 +69,11 @@ export const SettingsScreen: React.FC = () => {
   const [installing, setInstalling] = useState(false);
   const [updatingPlugins, setUpdatingPlugins] = useState(false);
   const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateCheckResult | null>(null);
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<ApkDownloadProgress | null>(null);
+  const [downloadedApkUri, setDownloadedApkUri] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const [cacheStats, setCacheStats] = useState({ count: 0, totalBytes: 0 });
 
   const handleUpdateAllPlugins = async () => {
@@ -90,38 +100,99 @@ export const SettingsScreen: React.FC = () => {
     }
   };
 
+  const startInAppDownload = async (info: AppUpdateCheckResult) => {
+    if (downloadingUpdate) return;
+    setDownloadingUpdate(true);
+    setUpdateError(null);
+    setDownloadedApkUri(null);
+    setDownloadProgress({
+      bytesWritten: 0,
+      totalBytes: 0,
+      percent: 0,
+      usingMirror: true,
+    });
+    try {
+      const { localUri, installStatus } = await downloadAndInstallAndroidApk(
+        info.downloadUrl,
+        info.latestVersion,
+        (prog) => setDownloadProgress(prog)
+      );
+      setDownloadedApkUri(localUri);
+      if (installStatus === 'NEED_PERMISSION') {
+        Alert.alert(
+          '需要开启安装权限',
+          '请在系统设置中允许「音響再生装置 〇一」安装未知应用，返回后点击下方「立即安装」即可完成更新。'
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '安装包下载失败';
+      setUpdateError(msg);
+      Alert.alert('应用内更新失败', msg);
+    } finally {
+      setDownloadingUpdate(false);
+    }
+  };
+
+  const handleInstallDownloadedApk = async () => {
+    if (!downloadedApkUri) return;
+    try {
+      const status = await triggerInstallLocalApk(downloadedApkUri);
+      if (status === 'NEED_PERMISSION') {
+        Alert.alert(
+          '需要开启安装权限',
+          '请允许安装未知应用后再点击「立即安装」。'
+        );
+      }
+    } catch (err) {
+      Alert.alert(
+        '安装失败',
+        err instanceof Error ? err.message : '无法拉起系统安装器'
+      );
+    }
+  };
+
   const handleCheckAppUpdate = async () => {
-    if (checkingAppUpdate) return;
+    if (checkingAppUpdate || downloadingUpdate) return;
     setCheckingAppUpdate(true);
+    setUpdateError(null);
     try {
       const info = await checkAppUpdate();
       if (info.hasUpdate) {
-        Alert.alert(
-          `发现新版本 v${info.latestVersion}`,
-          `当前版本：v${info.currentVersion}\n\n${info.releaseNotes}`,
-          [
-            { text: '稍后', style: 'cancel' },
-            {
-              text: '前往下载安装',
-              onPress: () => {
-                void Linking.openURL(info.downloadUrl);
+        setAvailableUpdate(info);
+        if (Platform.OS === 'android' && info.isDirectApk && isInAppApkInstallSupported()) {
+          Alert.alert(
+            `发现新版本 v${info.latestVersion}`,
+            `当前版本：v${info.currentVersion}\n\n${info.releaseNotes}`,
+            [
+              { text: '稍后', style: 'cancel' },
+              {
+                text: '立即在 App 内更新',
+                onPress: () => {
+                  void startInAppDownload(info);
+                },
               },
-            },
-          ]
-        );
+            ]
+          );
+        } else {
+          Alert.alert(
+            `发现新版本 v${info.latestVersion}`,
+            `当前版本：v${info.currentVersion}\n\n${info.releaseNotes}`,
+            [
+              { text: '稍后', style: 'cancel' },
+              {
+                text: '前往下载',
+                onPress: () => {
+                  void Linking.openURL(info.downloadUrl);
+                },
+              },
+            ]
+          );
+        }
       } else {
+        setAvailableUpdate(null);
         Alert.alert(
           '已是最新版本',
-          `当前版本 v${info.currentVersion} 已是最新。如需查看云端构建产物，也可直接前往 GitHub。`,
-          [
-            { text: '好的', style: 'cancel' },
-            {
-              text: '打开 GitHub',
-              onPress: () => {
-                void Linking.openURL(info.downloadUrl);
-              },
-            },
-          ]
+          `当前版本 v${info.currentVersion} 已是最新版本。`
         );
       }
     } catch (err) {
@@ -1088,14 +1159,117 @@ export const SettingsScreen: React.FC = () => {
                 音響再生装置 〇一 · v{CURRENT_APP_VERSION}
               </Text>
               <Text style={[styles.cacheMeta, { color: theme.textSecondary }]}>
-                {Platform.OS === 'ios' ? 'iOS IPA 构建' : 'Android APK 构建'} · GitHub 在线检查更新
+                {Platform.OS === 'ios'
+                  ? 'iOS IPA 构建 · GitHub 在线检查更新'
+                  : 'Android APK 构建 · 支持 App 内直接下载与安装'}
               </Text>
             </View>
           </View>
 
+          {availableUpdate?.hasUpdate ? (
+            <View
+              style={[
+                styles.updatePanel,
+                {
+                  backgroundColor: theme.surfaceSoft,
+                  borderColor: theme.border,
+                },
+              ]}
+            >
+              <Text style={[styles.updateTitle, { color: theme.primary }]}>
+                发现新版本 v{availableUpdate.latestVersion}
+              </Text>
+              <Text style={[styles.updateNotes, { color: theme.textSecondary }]}>
+                {availableUpdate.releaseNotes}
+              </Text>
+
+              {downloadingUpdate && downloadProgress ? (
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  <View
+                    style={[
+                      styles.updateProgressTrack,
+                      { backgroundColor: theme.border },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.updateProgressFill,
+                        {
+                          width: `${Math.max(4, downloadProgress.percent)}%`,
+                          backgroundColor: theme.primary,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.cacheMeta, { color: theme.textSecondary }]}>
+                    {downloadProgress.usingMirror ? '高速镜像下载中' : '直连下载中'} ·{' '}
+                    {downloadProgress.percent}%
+                    {downloadProgress.totalBytes > 0
+                      ? `（${formatBytes(downloadProgress.bytesWritten)} / ${formatBytes(
+                          downloadProgress.totalBytes
+                        )}）`
+                      : downloadProgress.bytesWritten > 0
+                        ? `（${formatBytes(downloadProgress.bytesWritten)}）`
+                        : ''}
+                  </Text>
+                </View>
+              ) : null}
+
+              {updateError ? (
+                <Text style={[styles.cacheMeta, { color: theme.danger }]}>
+                  {updateError}
+                </Text>
+              ) : null}
+
+              {Platform.OS === 'android' && availableUpdate.isDirectApk && isInAppApkInstallSupported() ? (
+                <View style={styles.row}>
+                  {downloadedApkUri ? (
+                    <Pressable
+                      onPress={() => void handleInstallDownloadedApk()}
+                      style={[
+                        styles.outlineBtn,
+                        {
+                          flex: 1,
+                          backgroundColor: theme.primary,
+                          borderColor: theme.primary,
+                          borderRadius: theme.radiusPill,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.outlineBtnText, { color: theme.textOnPrimary }]}>
+                        立即安装 v{availableUpdate.latestVersion}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      disabled={downloadingUpdate}
+                      onPress={() => void startInAppDownload(availableUpdate)}
+                      style={[
+                        styles.outlineBtn,
+                        {
+                          flex: 1,
+                          backgroundColor: theme.primary,
+                          borderColor: theme.primary,
+                          borderRadius: theme.radiusPill,
+                          opacity: downloadingUpdate ? 0.6 : 1,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.outlineBtnText, { color: theme.textOnPrimary }]}>
+                        {downloadingUpdate
+                          ? `下载中 ${downloadProgress?.percent ?? 0}%...`
+                          : `App 内一键更新至 v${availableUpdate.latestVersion}`}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+
           <View style={styles.row}>
             <Pressable
-              disabled={checkingAppUpdate}
+              disabled={checkingAppUpdate || downloadingUpdate}
               onPress={() => void handleCheckAppUpdate()}
               style={[
                 styles.outlineBtn,
@@ -1104,7 +1278,7 @@ export const SettingsScreen: React.FC = () => {
                   backgroundColor: theme.primary,
                   borderColor: theme.primary,
                   borderRadius: theme.radiusPill,
-                  opacity: checkingAppUpdate ? 0.6 : 1,
+                  opacity: checkingAppUpdate || downloadingUpdate ? 0.6 : 1,
                 },
               ]}
             >
@@ -1113,28 +1287,28 @@ export const SettingsScreen: React.FC = () => {
               </Text>
             </Pressable>
 
-            <Pressable
-              onPress={() => {
-                void Linking.openURL(
-                  Platform.OS === 'ios'
-                    ? `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/actions`
-                    : `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases`
-                );
-              }}
-              style={[
-                styles.outlineBtn,
-                {
-                  flex: 1,
-                  backgroundColor: theme.surfaceSoft,
-                  borderColor: theme.border,
-                  borderRadius: theme.radiusPill,
-                },
-              ]}
-            >
-              <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                打开 GitHub 下载页
-              </Text>
-            </Pressable>
+            {Platform.OS === 'ios' ? (
+              <Pressable
+                onPress={() => {
+                  void Linking.openURL(
+                    `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/actions`
+                  );
+                }}
+                style={[
+                  styles.outlineBtn,
+                  {
+                    flex: 1,
+                    backgroundColor: theme.surfaceSoft,
+                    borderColor: theme.border,
+                    borderRadius: theme.radiusPill,
+                  },
+                ]}
+              >
+                <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
+                  查看 IPA 构建
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </ScrollView>
@@ -1325,6 +1499,29 @@ const styles = StyleSheet.create({
   cacheMeta: {
     fontSize: 11.5,
     marginTop: 2,
+  },
+  updatePanel: {
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 8,
+  },
+  updateTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  updateNotes: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  updateProgressTrack: {
+    height: 6,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  updateProgressFill: {
+    height: '100%',
+    borderRadius: 999,
   },
   smallBtn: {
     paddingHorizontal: 11,
