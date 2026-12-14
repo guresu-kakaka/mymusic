@@ -21,6 +21,7 @@
     "expo-blur": "~14.0.2",
     "expo-document-picker": "~13.0.2",
     "expo-file-system": "~18.0.6",
+    "expo-font": "~13.0.4",
     "expo-image": "~2.0.4",
     "expo-linear-gradient": "~14.0.2",
     "expo-sqlite": "~15.0.6",
