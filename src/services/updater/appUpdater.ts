@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const CURRENT_APP_VERSION = '1.2.0';
+export const CURRENT_APP_VERSION = '1.2.1';
 
 export interface AppUpdateCheckResult {
   hasUpdate: boolean;
@@ -50,7 +50,8 @@ export async function checkAppUpdate(
 ): Promise<AppUpdateCheckResult> {
   const repoWeb = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}`;
 
-  // 1. Check GitHub Releases
+  // 1. Check GitHub Releases (latest published .apk/.ipa)
+  let latestReleaseResult: AppUpdateCheckResult | null = null;
   try {
     const relRes = await fetchWithTimeout(
       `https://api.github.com/repos/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases/latest`
@@ -69,7 +70,7 @@ export async function checkAppUpdate(
       const matchedAsset = assets.find((a) =>
         (a.name || '').toLowerCase().endsWith(wantedExt)
       );
-      return {
+      latestReleaseResult = {
         hasUpdate: compareVersions(latestVersion, currentVersion) > 0,
         currentVersion,
         latestVersion,
@@ -78,33 +79,49 @@ export async function checkAppUpdate(
           matchedAsset?.browser_download_url || rel.html_url || `${repoWeb}/releases`,
         source: 'release',
       };
+      if (latestReleaseResult.hasUpdate) {
+        return latestReleaseResult;
+      }
     }
   } catch {
     // Fall through to main branch check
   }
 
-  // 2. Fallback: inspect main branch app.json
-  const rawRes = await fetchWithTimeout(
-    `https://raw.githubusercontent.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/main/app.json`
-  );
-  if (!rawRes.ok) {
-    throw new Error(`检查更新失败 (HTTP ${rawRes.status})`);
+  // 2. Fallback: inspect main branch app.json (with gh-proxy mirror for mainland networks)
+  const rawUrls = [
+    `https://raw.githubusercontent.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/main/app.json`,
+    `https://gh-proxy.org/raw.githubusercontent.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/main/app.json`,
+  ];
+  for (const rawUrl of rawUrls) {
+    try {
+      const rawRes = await fetchWithTimeout(rawUrl);
+      if (!rawRes.ok) continue;
+      const appCfg = (await rawRes.json()) as {
+        expo?: { version?: string; ios?: { buildNumber?: string } };
+      };
+      const latestVersion = appCfg.expo?.version || currentVersion;
+      const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
+      if (hasUpdate || !latestReleaseResult) {
+        return {
+          hasUpdate,
+          currentVersion,
+          latestVersion,
+          releaseNotes: hasUpdate
+            ? `仓库已发布 v${latestVersion}，可前往 GitHub Releases / Actions 下载最新安装包。`
+            : `当前已是最新版本 v${currentVersion}。`,
+          downloadUrl:
+            Platform.OS === 'ios' ? `${repoWeb}/actions` : `${repoWeb}/releases`,
+          source: 'main_branch',
+        };
+      }
+    } catch {
+      // Try next mirror
+    }
   }
-  const appCfg = (await rawRes.json()) as {
-    expo?: { version?: string; ios?: { buildNumber?: string } };
-  };
-  const latestVersion = appCfg.expo?.version || currentVersion;
-  const hasUpdate = compareVersions(latestVersion, currentVersion) > 0;
 
-  return {
-    hasUpdate,
-    currentVersion,
-    latestVersion,
-    releaseNotes: hasUpdate
-      ? `仓库主分支已发布 v${latestVersion}，可前往 GitHub Releases / Actions 下载最新安装包。`
-      : `当前已是最新版本 v${currentVersion}。`,
-    downloadUrl:
-      Platform.OS === 'ios' ? `${repoWeb}/actions` : `${repoWeb}/releases`,
-    source: 'main_branch',
-  };
+  if (latestReleaseResult) {
+    return latestReleaseResult;
+  }
+
+  throw new Error('无法连接 GitHub 检查更新，请检查网络后重试');
 }
