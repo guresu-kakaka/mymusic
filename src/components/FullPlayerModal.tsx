@@ -86,6 +86,10 @@ export const FullPlayerModal: React.FC = () => {
   const lyricsListRef = useRef<FlatList>(null);
   const bilingualListRef = useRef<FlatList>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const snapTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const pendingSnapRef = useRef<boolean>(false);
+  const prevVisibleRef = useRef<boolean>(false);
+  const prevPageIndexRef = useRef<number>(0);
   const lastSubModeOrder = useRef<number>(0);
   const [subSlideDir, setSubSlideDir] = useState(1);
 
@@ -126,42 +130,117 @@ export const FullPlayerModal: React.FC = () => {
     toastTimerRef.current = setTimeout(() => setToastText(null), 1800);
   };
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    };
-  }, []);
+  const clearSnapTimers = () => {
+    for (const t of snapTimersRef.current) clearTimeout(t);
+    snapTimersRef.current = [];
+  };
 
-  useEffect(() => {
-    if (pageIndex !== 1) return;
+  const scrollActiveListToIndex = (animated: boolean) => {
+    if (!visible || pageIndex !== 1) return;
     if (isPodcast && activeBilingualIndex >= 0 && bilingualSubtitles.length > 0) {
+      const clamped = Math.min(activeBilingualIndex, bilingualSubtitles.length - 1);
       try {
         bilingualListRef.current?.scrollToIndex({
-          index: activeBilingualIndex,
-          animated: true,
+          index: clamped,
+          animated,
           viewPosition: 0.36,
         });
       } catch {
-        // Ignore initial layout race
+        // Handled by onScrollToIndexFailed / retry timer
       }
     } else if (!isPodcast && activeLyricIndex >= 0 && lyrics.length > 0) {
+      const clamped = Math.min(activeLyricIndex, lyrics.length - 1);
       try {
         lyricsListRef.current?.scrollToIndex({
-          index: activeLyricIndex,
-          animated: true,
+          index: clamped,
+          animated,
           viewPosition: 0.42,
         });
       } catch {
-        // Ignore initial layout race
+        // Handled by onScrollToIndexFailed / retry timer
       }
     }
+  };
+
+  const handleListScrollFailed = (
+    listRef: React.RefObject<FlatList | null>,
+    viewPosition: number,
+    info: { index: number; averageItemLength: number }
+  ) => {
+    const estOffset = Math.max(0, info.averageItemLength * info.index - 120);
+    listRef.current?.scrollToOffset({ offset: estOffset, animated: false });
+    const t = setTimeout(() => {
+      try {
+        listRef.current?.scrollToIndex({
+          index: info.index,
+          animated: false,
+          viewPosition,
+        });
+      } catch {
+        // Ignore if modal closed before retry
+      }
+    }, 85);
+    snapTimersRef.current.push(t);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      clearSnapTimers();
+    };
+  }, []);
+
+  // Re-opening Modal on Android remounts ScrollView & FlatList at offset 0.
+  // Restore pager page & immediately snap subtitle/lyric list to current playback position.
+  useEffect(() => {
+    const justOpened = visible && !prevVisibleRef.current;
+    const justEnteredSubPage = visible && pageIndex === 1 && prevPageIndexRef.current !== 1;
+    prevVisibleRef.current = visible;
+    prevPageIndexRef.current = pageIndex;
+
+    if (!visible) {
+      clearSnapTimers();
+      pendingSnapRef.current = false;
+      return;
+    }
+
+    if (justOpened && pageIndex === 1) {
+      clearSnapTimers();
+      const tPager = setTimeout(() => {
+        pagerRef.current?.scrollTo({ x: screenWidth, animated: false });
+      }, 16);
+      snapTimersRef.current.push(tPager);
+    }
+
+    if (pageIndex !== 1) return;
+
+    const shouldSnapInstant = justOpened || justEnteredSubPage;
+    if (shouldSnapInstant) {
+      if (!justOpened) clearSnapTimers();
+      pendingSnapRef.current = true;
+      scrollActiveListToIndex(false);
+      // Second snap after Modal + FlatList initial layout settles
+      const t1 = setTimeout(() => {
+        scrollActiveListToIndex(false);
+      }, 70);
+      const t2 = setTimeout(() => {
+        scrollActiveListToIndex(false);
+        pendingSnapRef.current = false;
+      }, 220);
+      snapTimersRef.current.push(t1, t2);
+      return;
+    }
+
+    scrollActiveListToIndex(true);
   }, [
+    visible,
     activeLyricIndex,
     activeBilingualIndex,
     pageIndex,
     lyrics.length,
     bilingualSubtitles.length,
     isPodcast,
+    screenWidth,
   ]);
 
   if (!currentTrack) return null;
@@ -645,7 +724,19 @@ export const FullPlayerModal: React.FC = () => {
                         style={styles.lyricsList}
                         contentContainerStyle={styles.bilingualListContent}
                         showsVerticalScrollIndicator={false}
-                        onScrollToIndexFailed={() => {}}
+                        onLayout={() => {
+                          if (pendingSnapRef.current && visible && pageIndex === 1) {
+                            scrollActiveListToIndex(false);
+                          }
+                        }}
+                        onContentSizeChange={() => {
+                          if (pendingSnapRef.current && visible && pageIndex === 1) {
+                            scrollActiveListToIndex(false);
+                          }
+                        }}
+                        onScrollToIndexFailed={(info) =>
+                          handleListScrollFailed(bilingualListRef, 0.36, info)
+                        }
                         renderItem={({ item, index }) => {
                           const active = index === activeBilingualIndex;
                           return (
@@ -732,7 +823,14 @@ export const FullPlayerModal: React.FC = () => {
                 style={styles.lyricsList}
                 contentContainerStyle={styles.lyricsContent}
                 showsVerticalScrollIndicator={false}
-                onScrollToIndexFailed={() => {}}
+                onLayout={() => {
+                  if (pendingSnapRef.current && visible && pageIndex === 1) {
+                    scrollActiveListToIndex(false);
+                  }
+                }}
+                onScrollToIndexFailed={(info) =>
+                  handleListScrollFailed(lyricsListRef, 0.42, info)
+                }
                 renderItem={({ item, index }) => {
                   const active = index === activeLyricIndex;
                   return (

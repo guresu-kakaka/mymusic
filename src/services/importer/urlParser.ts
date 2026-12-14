@@ -69,7 +69,8 @@ export function parsePlaylistReference(
   if (!trimmed) return null;
 
   // Extract first URL if the user pasted a full share message ("分享歌单 xxx https://...")
-  const urlMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
+  // Restrict to RFC 3986 ASCII URL chars so adjacent Chinese text like "（来自@网易云音乐）" is never swallowed.
+  const urlMatch = trimmed.match(/https?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/i);
   const candidate = urlMatch ? cleanExtractedUrl(urlMatch[0]) : trimmed;
 
   // 1. NetEase Cloud Music URL patterns (desktop /#/playlist, mobile y.music.163.com, short 163cn.tv)
@@ -258,9 +259,12 @@ export function parsePlaylistReference(
   return null;
 }
 
-function looksLikeAntiBotGate(html: string, status: number): boolean {
+function looksLikeAntiBotGate(body: string, status: number): boolean {
   if (status === 403 || status === 429) return true;
-  const lower = html.toLowerCase();
+  const trimmed = body.trim();
+  // Never false-positive on valid JSON payloads (e.g. a track titled "Captcha")
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return false;
+  const lower = trimmed.toLowerCase();
   return (
     lower.includes('captcha') ||
     lower.includes('verify you are human') ||
@@ -303,12 +307,74 @@ async function resolveShortRedirect(url: string): Promise<string> {
             'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/124.0.0.0 Mobile Safari/537.36',
         },
       }),
-      8000,
+      9000,
       'Resolve redirect'
     );
+    if (res.url && res.url !== url) {
+      const parsed = parsePlaylistReference(res.url);
+      if (parsed?.playlistId) return res.url;
+    }
+    const html = await res.text().catch(() => '');
+    if (html) {
+      const metaRefresh = html.match(
+        /<meta[^>]*http-equiv=["']refresh["'][^>]*content=["'][^"']*url=([^"'>\s]+)/i
+      );
+      if (metaRefresh?.[1]) return decodeHtmlEntities(metaRefresh[1]);
+      const jsRedirect = html.match(
+        /(?:window\.)?location(?:\.href)?\s*=\s*["'](https?:\/\/[^"']+)["']/i
+      );
+      if (jsRedirect?.[1]) return decodeHtmlEntities(jsRedirect[1]);
+      const canonical = html.match(
+        /<link[^>]*rel=["']canonical["'][^>]*href=["'](https?:\/\/[^"']+)["']/i
+      );
+      if (canonical?.[1]) return decodeHtmlEntities(canonical[1]);
+      const embedded = html.match(
+        /https?:\/\/(?:y\.music\.163\.com|music\.163\.com|y\.qq\.com|i\.y\.qq\.com|music\.apple\.com|www\.kugou\.com|m\.kugou\.com)\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/i
+      );
+      if (embedded?.[0]) return decodeHtmlEntities(embedded[0]);
+    }
     return res.url || url;
   } catch {
     return url;
+  }
+}
+
+async function fetchMetingPlaylistFallback(
+  server: 'netease' | 'tencent' | 'kugou',
+  playlistId: string
+): Promise<RawImportTrack[]> {
+  try {
+    const url =
+      `https://api.qijieya.cn/meting/?server=${encodeURIComponent(server)}` +
+      `&type=playlist&id=${encodeURIComponent(playlistId)}`;
+    const res = await withTimeout(
+      fetch(url, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36',
+        },
+      }),
+      9000,
+      `Fetch Meting ${server} playlist`
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as Array<{
+      name?: string;
+      title?: string;
+      artist?: string;
+      author?: string;
+    }>;
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((item) => {
+        const title = (item.name || item.title || '').trim();
+        if (!title) return null;
+        const artist = (item.artist || item.author || '').trim() || 'Unknown Artist';
+        return { title, artist } as RawImportTrack;
+      })
+      .filter((t): t is RawImportTrack => Boolean(t));
+  } catch {
+    return [];
   }
 }
 
@@ -385,6 +451,7 @@ async function fetchNeteasePlaylistMetadata(
 ): Promise<ImportedPlaylistMetadata> {
   const headers = {
     Referer: 'https://music.163.com/',
+    Cookie: 'os=pc; appver=2.9.7',
     'User-Agent':
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36',
   };
@@ -450,9 +517,10 @@ async function fetchNeteasePlaylistMetadata(
     }
   }
 
-  // Playlist: try v6/playlist/detail first, fallback to legacy playlist/detail
+  // Playlist: try v6/playlist/detail, v3/playlist/detail, and legacy playlist/detail
   const urls = [
     `https://music.163.com/api/v6/playlist/detail?id=${encodeURIComponent(playlistId)}&n=1000`,
+    `https://music.163.com/api/v3/playlist/detail?id=${encodeURIComponent(playlistId)}&n=1000`,
     `https://music.163.com/api/playlist/detail?id=${encodeURIComponent(playlistId)}`,
   ];
 
@@ -528,6 +596,69 @@ async function fetchNeteasePlaylistMetadata(
     } catch {
       // Try next fallback URL
     }
+  }
+
+  // Fallback 1: Meting NetEase playlist API
+  const metingTracks = await fetchMetingPlaylistFallback('netease', playlistId);
+  if (metingTracks.length > 0) {
+    return {
+      platform: 'netease',
+      originId: playlistId,
+      originUrl,
+      name: `网易云歌单 ${playlistId}`,
+      tracks: metingTracks,
+    };
+  }
+
+  // Fallback 2: NetEase public web SSR page (<ul class="f-hide"><li><a href="/song?id=...">Title</a></li>)
+  try {
+    const htmlRes = await withTimeout(
+      fetch(`https://music.163.com/playlist?id=${encodeURIComponent(playlistId)}`, {
+        headers,
+      }),
+      9000,
+      'Fetch NetEase playlist HTML'
+    );
+    const html = await htmlRes.text();
+    if (!looksLikeAntiBotGate(html, htmlRes.status)) {
+      const ulMatch = html.match(/<ul[^>]*class=["'][^"']*f-hide[^"']*["'][^>]*>([\s\S]*?)<\/ul>/i);
+      const songIds: number[] = [];
+      const fallbackTitles: RawImportTrack[] = [];
+      if (ulMatch?.[1]) {
+        const aRe = /<a[^>]*href=["']\/song\?id=(\d+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+        let m: RegExpExecArray | null;
+        while ((m = aRe.exec(ulMatch[1])) !== null) {
+          const idNum = Number(m[1]);
+          const title = decodeHtmlEntities(m[2].replace(/<[^>]+>/g, '').trim());
+          if (idNum > 0) songIds.push(idNum);
+          if (title) fallbackTitles.push({ title, artist: 'Unknown Artist' });
+        }
+      }
+      if (songIds.length > 0) {
+        const hydrated = await fetchNeteaseSongsByIds(songIds);
+        const tracks: RawImportTrack[] = [];
+        for (let i = 0; i < songIds.length; i++) {
+          const found = hydrated.get(songIds[i]) ?? fallbackTitles[i];
+          if (found) tracks.push(found);
+        }
+        if (tracks.length > 0) {
+          const titleMatch = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i);
+          const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
+          return {
+            platform: 'netease',
+            originId: playlistId,
+            originUrl,
+            name: titleMatch?.[1]
+              ? decodeHtmlEntities(titleMatch[1].trim())
+              : `网易云歌单 ${playlistId}`,
+            coverUrl: upgradeHttps(imgMatch?.[1]),
+            tracks,
+          };
+        }
+      }
+    }
+  } catch {
+    // Ignore HTML fallback error
   }
 
   return {
@@ -809,37 +940,44 @@ async function fetchAppleMusicMetadata(
   }
 
   // 2. Fetch public Apple Music web page (works for editorial playlists, user-shared pl.u-xxx playlists, and albums)
-  try {
-    const res = await withTimeout(
-      fetch(ref.normalizedUrl, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        },
-      }),
-      12000,
-      'Fetch Apple Music page'
-    );
+  const candidateUrls = [ref.normalizedUrl];
+  if (storefront === 'cn' && ref.normalizedUrl.includes('/cn/')) {
+    candidateUrls.push(ref.normalizedUrl.replace('/cn/', '/us/'));
+  }
 
-    const html = await res.text();
-    if (!looksLikeAntiBotGate(html, res.status)) {
-      const parsed = parseAppleMusicHtml(html, fallbackName);
-      if (parsed.tracks.length > 0) {
-        return {
-          platform: 'apple',
-          originId: ref.playlistId,
-          originUrl: ref.normalizedUrl,
-          name: parsed.name,
-          description: parsed.description,
-          coverUrl: parsed.coverUrl,
-          tracks: parsed.tracks,
-        };
+  for (const targetUrl of candidateUrls) {
+    try {
+      const res = await withTimeout(
+        fetch(targetUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          },
+        }),
+        18000,
+        'Fetch Apple Music page'
+      );
+
+      const html = await res.text();
+      if (!looksLikeAntiBotGate(html, res.status)) {
+        const parsed = parseAppleMusicHtml(html, fallbackName);
+        if (parsed.tracks.length > 0) {
+          return {
+            platform: 'apple',
+            originId: ref.playlistId,
+            originUrl: ref.normalizedUrl,
+            name: parsed.name,
+            description: parsed.description,
+            coverUrl: parsed.coverUrl,
+            tracks: parsed.tracks,
+          };
+        }
       }
+    } catch {
+      // Try next storefront or iTunes Lookup fallback
     }
-  } catch {
-    // Fall through to iTunes Lookup fallback for numeric albums
   }
 
   // 3. Fallback to official iTunes Lookup API for numeric album/song IDs
@@ -872,199 +1010,190 @@ async function fetchQQPlaylistMetadata(
   playlistId: string,
   originUrl: string
 ): Promise<ImportedPlaylistMetadata> {
-  const apiUrl =
-    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg` +
-    `?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`;
+  const qqUrls = [
+    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
+    `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
+  ];
 
-  const res = await withTimeout(
-    fetch(apiUrl, {
-      headers: {
-        Referer: 'https://y.qq.com/',
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
-      },
-    }),
-    9000,
-    'Fetch QQ playlist'
-  );
+  for (const apiUrl of qqUrls) {
+    try {
+      const res = await withTimeout(
+        fetch(apiUrl, {
+          headers: {
+            Referer: 'https://y.qq.com/',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+          },
+        }),
+        9000,
+        'Fetch QQ playlist'
+      );
 
-  const text = await res.text();
-  if (looksLikeAntiBotGate(text, res.status)) {
-    return {
-      platform: 'qq',
-      originId: playlistId,
-      originUrl,
-      name: `QQ 歌单 ${playlistId}`,
-      tracks: [],
-      blockedByPlatform: true,
-      blockReason: '当前链接受平台访问限制或安全校验，请改用「文本批量导入」兜底。',
-    };
-  }
+      const text = await res.text();
+      if (looksLikeAntiBotGate(text, res.status)) continue;
 
-  try {
-    const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
-    const data = JSON.parse(jsonText) as {
-      cdlist?: Array<{
-        dissname?: string;
-        desc?: string;
-        logo?: string;
-        songlist?: Array<{
-          songname?: string;
-          singer?: Array<{ name?: string }>;
-          albumname?: string;
-          interval?: number;
+      const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
+      const data = JSON.parse(jsonText) as {
+        cdlist?: Array<{
+          dissname?: string;
+          desc?: string;
+          logo?: string;
+          songlist?: Array<{
+            songname?: string;
+            singer?: Array<{ name?: string }>;
+            albumname?: string;
+            interval?: number;
+          }>;
         }>;
-      }>;
-    };
-
-    const cd = data.cdlist?.[0];
-    if (!cd || !cd.songlist || cd.songlist.length === 0) {
-      return {
-        platform: 'qq',
-        originId: playlistId,
-        originUrl,
-        name: cd?.dissname || `QQ 歌单 ${playlistId}`,
-        tracks: [],
-        blockedByPlatform: true,
-        blockReason: '未读取到公开曲目（可能为私密歌单或接口限制），建议使用「文本批量导入」。',
       };
+
+      const cd = data.cdlist?.[0];
+      if (!cd || !cd.songlist || cd.songlist.length === 0) continue;
+
+      const tracks: RawImportTrack[] = cd.songlist
+        .filter((s) => Boolean(s.songname))
+        .map((s) => ({
+          title: s.songname!.trim(),
+          artist:
+            (s.singer ?? [])
+              .map((sg) => sg.name)
+              .filter(Boolean)
+              .join(' / ') || 'Unknown Artist',
+          album: s.albumname || undefined,
+          durationMs: s.interval ? s.interval * 1000 : undefined,
+        }));
+
+      if (tracks.length > 0) {
+        return {
+          platform: 'qq',
+          originId: playlistId,
+          originUrl,
+          name: cd.dissname || `QQ 歌单 ${playlistId}`,
+          description: cd.desc,
+          coverUrl: upgradeHttps(cd.logo),
+          tracks,
+        };
+      }
+    } catch {
+      // Try next QQ endpoint
     }
+  }
 
-    const tracks: RawImportTrack[] = cd.songlist
-      .filter((s) => Boolean(s.songname))
-      .map((s) => ({
-        title: s.songname!.trim(),
-        artist:
-          (s.singer ?? [])
-            .map((sg) => sg.name)
-            .filter(Boolean)
-            .join(' / ') || 'Unknown Artist',
-        album: s.albumname || undefined,
-        durationMs: s.interval ? s.interval * 1000 : undefined,
-      }));
-
-    return {
-      platform: 'qq',
-      originId: playlistId,
-      originUrl,
-      name: cd.dissname || `QQ 歌单 ${playlistId}`,
-      description: cd.desc,
-      coverUrl: upgradeHttps(cd.logo),
-      tracks,
-    };
-  } catch {
+  const metingTracks = await fetchMetingPlaylistFallback('tencent', playlistId);
+  if (metingTracks.length > 0) {
     return {
       platform: 'qq',
       originId: playlistId,
       originUrl,
       name: `QQ 歌单 ${playlistId}`,
-      tracks: [],
-      blockedByPlatform: true,
-      blockReason: 'QQ 音乐返回格式已变更或被风控拦截，请切换「文本批量导入」。',
+      tracks: metingTracks,
     };
   }
+
+  return {
+    platform: 'qq',
+    originId: playlistId,
+    originUrl,
+    name: `QQ 歌单 ${playlistId}`,
+    tracks: [],
+    blockedByPlatform: true,
+    blockReason: '未读取到 QQ 音乐公开曲目（可能为私密歌单或接口风控），请确认公开或使用「文本批量导入」。',
+  };
 }
 
 async function fetchKugouPlaylistMetadata(
   playlistId: string,
   originUrl: string
 ): Promise<ImportedPlaylistMetadata> {
-  const apiUrl = `https://m.kugou.com/plist/list/${encodeURIComponent(playlistId)}?json=true`;
-
-  const res = await withTimeout(
-    fetch(apiUrl, {
-      headers: {
-        Referer: 'https://m.kugou.com/',
-        'User-Agent':
-          'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
-      },
-    }),
-    9000,
-    'Fetch Kugou playlist'
-  );
-
-  const text = await res.text();
-  if (looksLikeAntiBotGate(text, res.status)) {
-    return {
-      platform: 'kugou',
-      originId: playlistId,
-      originUrl,
-      name: `酷狗歌单 ${playlistId}`,
-      tracks: [],
-      blockedByPlatform: true,
-      blockReason: '当前酷狗链接受平台访问限制，请改用「文本批量导入」兜底。',
-    };
-  }
-
   try {
-    const data = JSON.parse(text) as {
-      info?: {
-        list?: {
-          specialname?: string;
-          intro?: string;
-          imgurl?: string;
-        };
-      };
-      list?: {
-        list?: {
-          info?: Array<{
-            filename?: string;
-            duration?: number;
-            remark?: string;
-          }>;
-        };
-      };
-    };
+    const apiUrl = `https://m.kugou.com/plist/list/${encodeURIComponent(playlistId)}?json=true`;
+    const res = await withTimeout(
+      fetch(apiUrl, {
+        headers: {
+          Referer: 'https://m.kugou.com/',
+          'User-Agent':
+            'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+        },
+      }),
+      9000,
+      'Fetch Kugou playlist'
+    );
 
-    const meta = data.info?.list;
-    const rawList = data.list?.list?.info ?? [];
-    if (rawList.length === 0) {
-      return {
-        platform: 'kugou',
-        originId: playlistId,
-        originUrl,
-        name: meta?.specialname || `酷狗歌单 ${playlistId}`,
-        tracks: [],
-        blockedByPlatform: true,
-        blockReason: '未能从酷狗公开接口获取曲目列表，建议使用「文本批量导入」。',
+    const text = await res.text();
+    if (!looksLikeAntiBotGate(text, res.status)) {
+      const data = JSON.parse(text) as {
+        info?: {
+          list?: {
+            specialname?: string;
+            intro?: string;
+            imgurl?: string;
+          };
+        };
+        list?: {
+          list?: {
+            info?: Array<{
+              filename?: string;
+              duration?: number;
+              remark?: string;
+            }>;
+          };
+        };
       };
+
+      const meta = data.info?.list;
+      const rawList = data.list?.list?.info ?? [];
+      if (rawList.length > 0) {
+        const tracks: RawImportTrack[] = rawList
+          .filter((item) => Boolean(item.filename))
+          .map((item) => {
+            const parts = item.filename!.split(/\s*-\s*/);
+            const artist = parts.length >= 2 ? parts[0].trim() : 'Unknown Artist';
+            const title =
+              parts.length >= 2 ? parts.slice(1).join(' - ').trim() : item.filename!.trim();
+            return {
+              title,
+              artist,
+              album: item.remark || undefined,
+              durationMs: item.duration ? item.duration * 1000 : undefined,
+            };
+          });
+        if (tracks.length > 0) {
+          return {
+            platform: 'kugou',
+            originId: playlistId,
+            originUrl,
+            name: meta?.specialname || `酷狗歌单 ${playlistId}`,
+            description: meta?.intro,
+            coverUrl: upgradeHttps(meta?.imgurl?.replace('{size}', '400')),
+            tracks,
+          };
+        }
+      }
     }
-
-    const tracks: RawImportTrack[] = rawList
-      .filter((item) => Boolean(item.filename))
-      .map((item) => {
-        const parts = item.filename!.split(/\s*-\s*/);
-        const artist = parts.length >= 2 ? parts[0].trim() : 'Unknown Artist';
-        const title =
-          parts.length >= 2 ? parts.slice(1).join(' - ').trim() : item.filename!.trim();
-        return {
-          title,
-          artist,
-          album: item.remark || undefined,
-          durationMs: item.duration ? item.duration * 1000 : undefined,
-        };
-      });
-
-    return {
-      platform: 'kugou',
-      originId: playlistId,
-      originUrl,
-      name: meta?.specialname || `酷狗歌单 ${playlistId}`,
-      description: meta?.intro,
-      coverUrl: upgradeHttps(meta?.imgurl?.replace('{size}', '400')),
-      tracks,
-    };
   } catch {
+    // Try Meting fallback
+  }
+
+  const metingTracks = await fetchMetingPlaylistFallback('kugou', playlistId);
+  if (metingTracks.length > 0) {
     return {
       platform: 'kugou',
       originId: playlistId,
       originUrl,
       name: `酷狗歌单 ${playlistId}`,
-      tracks: [],
-      blockedByPlatform: true,
-      blockReason: '酷狗公开页结构变更或受限，请改用「文本批量导入」。',
+      tracks: metingTracks,
     };
   }
+
+  return {
+    platform: 'kugou',
+    originId: playlistId,
+    originUrl,
+    name: `酷狗歌单 ${playlistId}`,
+    tracks: [],
+    blockedByPlatform: true,
+    blockReason: '未能从酷狗公开接口获取曲目列表，请改用「文本批量导入」。',
+  };
 }
 
 /* ============================================================================

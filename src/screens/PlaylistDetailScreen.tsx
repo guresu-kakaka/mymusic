@@ -23,7 +23,11 @@ import {
   rematchUnmatchedInPlaylist,
   syncExternalPlaylist,
 } from '@/services/importer/importService';
-import { extractCoreTitle } from '@/services/importer/trackMatcher';
+import {
+  extractCoreTitle,
+  isExcludedPlaylistPlugin,
+  PREFERRED_PLAYLIST_PLUGIN_ID,
+} from '@/services/importer/trackMatcher';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -79,6 +83,24 @@ export const PlaylistDetailScreen: React.FC = () => {
   const matchRate =
     items.length > 0 ? Math.round((playableTracks.length / items.length) * 100) : 0;
 
+  const sortRematchCandidates = (list: TrackMeta[]): TrackMeta[] =>
+    list
+      .filter((c) => !isExcludedPlaylistPlugin(c.pluginId))
+      .sort((a, b) => {
+        const aMscd = a.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID ? 0 : 1;
+        const bMscd = b.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID ? 0 : 1;
+        return aMscd - bMscd;
+      });
+
+  const formatSourceTag = (pluginId: string): string => {
+    if (pluginId === 'builtin_mscd') return 'MSCD';
+    if (pluginId === 'builtin_jamendo') return 'Jamendo';
+    if (pluginId === 'builtin_internet_archive') return 'Archive';
+    const managed = PluginManager.getPlugin(pluginId);
+    if (managed?.name) return managed.name.replace(/\s*\[LX\]$/i, '');
+    return pluginId.replace(/^(builtin_|lx_)/, '');
+  };
+
   const openRematch = async (item: PlaylistTrackItem) => {
     setRematchItem(item);
     const core = extractCoreTitle(item.rawTitle);
@@ -90,7 +112,7 @@ export const PlaylistDetailScreen: React.FC = () => {
     setSearchingRematch(true);
     try {
       const res = await PluginManager.searchAll(q, { limit: 12 });
-      setRematchCandidates(res.items);
+      setRematchCandidates(sortRematchCandidates(res.items));
     } finally {
       setSearchingRematch(false);
     }
@@ -101,7 +123,7 @@ export const PlaylistDetailScreen: React.FC = () => {
     setSearchingRematch(true);
     try {
       const res = await PluginManager.searchAll(rematchQuery.trim(), { limit: 12 });
-      setRematchCandidates(res.items);
+      setRematchCandidates(sortRematchCandidates(res.items));
     } finally {
       setSearchingRematch(false);
     }
@@ -507,7 +529,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                         style={[styles.candSub, { color: theme.textSecondary }]}
                         numberOfLines={1}
                       >
-                        {item.artist} · {formatDurationMs(item.durationMs)}
+                        [{formatSourceTag(item.pluginId)}] {item.artist} · {formatDurationMs(item.durationMs)}
                       </Text>
                     </View>
                     <Text style={[styles.candBind, { color: theme.primary }]}>

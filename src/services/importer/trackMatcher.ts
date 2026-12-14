@@ -210,6 +210,12 @@ export function scoreTrackCandidate(
   );
 }
 
+export const PREFERRED_PLAYLIST_PLUGIN_ID = 'builtin_mscd';
+
+export function isExcludedPlaylistPlugin(pluginId: string): boolean {
+  return pluginId.startsWith('lx_fish');
+}
+
 export function selectBestMatch(
   raw: RawImportTrack,
   candidates: TrackMeta[],
@@ -217,10 +223,22 @@ export function selectBestMatch(
 ): { track: TrackMeta | null; score: number } {
   let best: TrackMeta | null = null;
   let bestScore = -1;
+  let bestRankScore = -1;
 
   for (const cand of candidates) {
+    if (isExcludedPlaylistPlugin(cand.pluginId)) continue;
     const score = scoreTrackCandidate(raw, cand);
-    if (score > bestScore) {
+    // Strongly prefer MSCD over other sources when both are valid matches
+    const sourceBonus =
+      score >= minScoreThreshold && cand.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID
+        ? 12
+        : 0;
+    const rankScore = score + sourceBonus;
+    if (
+      rankScore > bestRankScore ||
+      (rankScore === bestRankScore && score > bestScore)
+    ) {
+      bestRankScore = rankScore;
       bestScore = score;
       best = cand;
     }
@@ -268,7 +286,10 @@ function buildSearchQueries(raw: RawImportTrack): string[] {
 }
 
 /**
- * Multi-round progressive search matcher: maximizes match rate across all enabled sources.
+ * Multi-round progressive search matcher:
+ * 1) Always prioritizes MSCD (`builtin_mscd`) first
+ * 2) Never matches `lx_fish*` sources
+ * 3) Falls back to other enabled non-fish sources only when MSCD has no strong match
  */
 export async function matchSingleTrack(
   raw: RawImportTrack
@@ -281,22 +302,58 @@ export async function matchSingleTrack(
     score: 0,
   };
 
+  const addCandidates = (items: TrackMeta[]) => {
+    for (const item of items) {
+      if (isExcludedPlaylistPlugin(item.pluginId)) continue;
+      const key = `${item.pluginId}:${item.id}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        allCandidates.push(item);
+      }
+    }
+  };
+
+  // Phase 1: Prioritize MSCD source first
+  for (let i = 0; i < queries.length; i++) {
+    const q = queries[i];
+    try {
+      const mscdRes = await PluginManager.searchAll(q, {
+        pluginId: PREFERRED_PLAYLIST_PLUGIN_ID,
+        limit: 10,
+      });
+      addCandidates(mscdRes.items);
+      const picked = selectBestMatch(raw, allCandidates, 34);
+      if (picked.track) {
+        bestSoFar = picked;
+      }
+      if (bestSoFar.track && bestSoFar.score >= 48) {
+        return {
+          raw,
+          matchedTrack: bestSoFar.track,
+          score: bestSoFar.score,
+          status: 'matched',
+        };
+      }
+    } catch {
+      // Continue to next query or multi-source fallback
+    }
+  }
+
+  // Phase 2: Fallback to all other enabled non-fish sources
   for (let i = 0; i < queries.length; i++) {
     const q = queries[i];
     try {
       const searchRes = await PluginManager.searchAll(q, { limit: 10 });
-      for (const item of searchRes.items) {
-        const key = `${item.pluginId}:${item.id}`;
-        if (!seenKeys.has(key)) {
-          seenKeys.add(key);
-          allCandidates.push(item);
-        }
-      }
+      addCandidates(searchRes.items);
       const picked = selectBestMatch(raw, allCandidates, 34);
-      if (picked.score > bestSoFar.score) {
+      if (
+        picked.track &&
+        (!bestSoFar.track ||
+          picked.track.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID ||
+          picked.score > bestSoFar.score + 12)
+      ) {
         bestSoFar = picked;
       }
-      // Early exit when we already found a strong match
       if (bestSoFar.track && bestSoFar.score >= 56) {
         break;
       }

@@ -99,7 +99,7 @@ class PluginManagerImpl {
       }
     }
 
-    // Auto-install bundled verified LX Music presets (doubao, dujia v7, changqing SVIP + fish & helloworld)
+    // Auto-install bundled verified LX Music presets (doubao, dujia v7, changqing SVIP + helloworld; fish disabled)
     if (!hasFlag('lx_presets_bundle_v2')) {
       for (const preset of PRESET_LX_SOURCES) {
         try {
@@ -109,6 +109,7 @@ class PluginManagerImpl {
             preset.key === 'doubao_agg' ||
             preset.key === 'dujia_v7' ||
             preset.key === 'changqing_svip';
+          const isFish = preset.key === 'fish' || plugin.id.startsWith('lx_fish');
 
           if (!existing || isNewTopPreset) {
             const record: PluginRecord = {
@@ -117,7 +118,7 @@ class PluginManagerImpl {
               version: plugin.version,
               sourceUrl: preset.sourceUrl,
               code: preset.code,
-              enabled: true,
+              enabled: !isFish,
               priority: preset.priority,
               isBuiltin: false,
               createdAt: existing?.record.createdAt ?? Date.now(),
@@ -131,6 +132,23 @@ class PluginManagerImpl {
       }
       setFlag('lx_presets_fish_hw_v1');
       setFlag('lx_presets_bundle_v2');
+    }
+
+    // One-time v3 migration: prioritize MSCD first (-10) and disable fish source
+    if (!hasFlag('lx_presets_bundle_v3')) {
+      const mscdEntry = this.registry.get('builtin_mscd');
+      if (mscdEntry && mscdEntry.record.priority !== -10) {
+        await PluginRepo.setPriority('builtin_mscd', -10);
+        mscdEntry.record = { ...mscdEntry.record, priority: -10, enabled: true };
+        await PluginRepo.setEnabled('builtin_mscd', true);
+      }
+      for (const [id, entry] of this.registry.entries()) {
+        if (id.startsWith('lx_fish') && entry.record.enabled) {
+          await PluginRepo.setEnabled(id, false);
+          entry.record = { ...entry.record, enabled: false };
+        }
+      }
+      setFlag('lx_presets_bundle_v3');
     }
 
     this.initialized = true;
@@ -457,7 +475,7 @@ class PluginManagerImpl {
 
   async resolveMediaSourceWithFallback(
     track: TrackMeta,
-    maxFallbacks = 5
+    maxFallbacks = 8
   ): Promise<{
     source: MediaSourceResult;
     resolvedPluginId: string;
@@ -479,8 +497,15 @@ class PluginManagerImpl {
       }
     }
 
-    // Automatic fallback to alternative enabled plugins
-    const others = this.listEnabled().filter((p) => p.plugin.id !== track.pluginId);
+    // Automatic fallback to alternative enabled plugins (always prioritize MSCD first, deprioritize fish)
+    const others = this.listEnabled()
+      .filter((p) => p.plugin.id !== track.pluginId)
+      .sort((a, b) => {
+        const rank = (id: string) =>
+          id === 'builtin_mscd' ? -2 : id.startsWith('lx_fish') ? 2 : 0;
+        const diff = rank(a.plugin.id) - rank(b.plugin.id);
+        return diff !== 0 ? diff : a.record.priority - b.record.priority;
+      });
     let attempts = 0;
     const cleanTitle = track.title
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')

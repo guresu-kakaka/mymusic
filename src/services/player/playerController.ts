@@ -113,7 +113,7 @@ export async function resolveAndPlayTrack(
       headers = { 'User-Agent': 'LuminaMusic/1.1 PodcastClient' };
     } else {
       const meta = localTrackToMeta(track);
-      const resolved = await PluginManager.resolveMediaSourceWithFallback(meta, 2);
+      const resolved = await PluginManager.resolveMediaSourceWithFallback(meta, 8);
       if (!resolved) {
         throw new Error(`所有已启用音源均无法播放《${track.title}》`);
       }
@@ -204,7 +204,7 @@ export async function cacheTrackOffline(
   } else {
     const resolved = await PluginManager.resolveMediaSourceWithFallback(
       localTrackToMeta(track),
-      2
+      8
     );
     mediaSource = resolved?.source ?? null;
   }

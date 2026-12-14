@@ -110,8 +110,7 @@ export const ImportWizardScreen: React.FC = () => {
     try {
       const meta = await fetchExternalPlaylist(urlInput, platformHint);
       if (meta.blockedByPlatform) {
-        setNotice(meta.blockReason ?? '链接读取受限，请切换文本批量导入。');
-        setMode('text');
+        setNotice(meta.blockReason ?? '链接读取受限，请检查链接或切换文本批量导入。');
         return;
       }
       setPlaylistName(meta.name);

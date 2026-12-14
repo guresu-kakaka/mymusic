@@ -69,9 +69,10 @@ describe('QQ & Kugou URL parser', () => {
     expect(album?.playlistId).toBe('18918');
     expect(album?.resourceType).toBe('album');
 
-    const shortLink = parsePlaylistReference('https://163cn.tv/abcXYZ1');
+    const shortLink = parsePlaylistReference('https://163cn.tv/abcXYZ1（来自@网易云音乐）');
     expect(shortLink?.platform).toBe('netease');
     expect(shortLink?.playlistId).toBe('');
+    expect(shortLink?.normalizedUrl).toBe('https://163cn.tv/abcXYZ1');
   });
 
   it('parses Apple Music editorial/user playlists, albums, songs, and direct pl IDs', () => {
@@ -253,5 +254,39 @@ describe('Track normalizer & matcher', () => {
 
     const best = selectBestMatch(raw, [bad, good]);
     expect(best.track?.id).toBe('1');
+  });
+
+  it('prefers MSCD over LX sources and completely excludes fish source', () => {
+    const raw = { title: '晴天', artist: '周杰伦', durationMs: 269000 };
+    const fishCand: TrackMeta = {
+      id: 'fish-1',
+      pluginId: 'lx_fish_music',
+      title: '晴天',
+      artist: '周杰伦',
+      durationMs: 269000,
+    };
+    const lxCand: TrackMeta = {
+      id: 'lx-1',
+      pluginId: 'lx_doubao_agg',
+      title: '晴天',
+      artist: '周杰伦',
+      durationMs: 269000,
+    };
+    const mscdCand: TrackMeta = {
+      id: '186016',
+      pluginId: 'builtin_mscd',
+      title: '晴天',
+      artist: '周杰伦',
+      durationMs: 269000,
+    };
+
+    // Even when fish & lx appear first, MSCD wins
+    const picked = selectBestMatch(raw, [fishCand, lxCand, mscdCand]);
+    expect(picked.track?.pluginId).toBe('builtin_mscd');
+    expect(picked.track?.id).toBe('186016');
+
+    // If only fish is present, it must NOT be selected
+    const fishOnly = selectBestMatch(raw, [fishCand]);
+    expect(fishOnly.track).toBeNull();
   });
 });
