@@ -1,10 +1,16 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
-import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { AppTheme, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { MiniPlayerBar } from './MiniPlayerBar';
 
 export type RootTabKey = 'Home' | 'Mine';
@@ -14,10 +20,161 @@ interface PersistentBottomBarProps {
   onSelectTab: (tab: RootTabKey) => void;
 }
 
+type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
+
+const DOCK_TABS: Array<{
+  key: RootTabKey;
+  label: string;
+  icon: IoniconName;
+  iconActive: IoniconName;
+}> = [
+  { key: 'Home', label: '首页', icon: 'home-outline', iconActive: 'home' },
+  { key: 'Mine', label: '我的', icon: 'person-outline', iconActive: 'person' },
+];
+
+const DOCK_SPRING = { damping: 24, stiffness: 300, mass: 0.6 };
+
 /**
- * Clean, zero-animation persistent bottom dock:
+ * Extra transparency applied to the bottom dock on top of the user setting,
+ * so the album art behind the glass always stays visible.
+ */
+const DOCK_TRANSPARENCY_BONUS = 22;
+
+const DockTabItem: React.FC<{
+  label: string;
+  icon: IoniconName;
+  iconActive: IoniconName;
+  active: boolean;
+  onPress: () => void;
+  activeColor: string;
+  inactiveColor: string;
+}> = ({ label, icon, iconActive, active, onPress, activeColor, inactiveColor }) => {
+  const progress = useSharedValue(active ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withSpring(active ? 1 : 0, {
+      damping: 20,
+      stiffness: 280,
+      mass: 0.6,
+    });
+  }, [active, progress]);
+
+  const iconMotion = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 + progress.value * 0.08 }],
+  }));
+  const onStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const offStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
+
+  return (
+    <Pressable style={styles.tabItem} onPress={onPress} hitSlop={6}>
+      <Animated.View style={[styles.tabInner, iconMotion]}>
+        <View style={styles.iconStack}>
+          <Animated.View style={offStyle}>
+            <Ionicons name={icon} size={22} color={inactiveColor} />
+          </Animated.View>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.centerBox, onStyle]}
+          >
+            <Ionicons name={iconActive} size={22} color={activeColor} />
+          </Animated.View>
+        </View>
+
+        <View style={styles.labelStack}>
+          <Animated.View style={offStyle}>
+            <Text style={[styles.tabLabel, { color: inactiveColor, fontWeight: '600' }]}>
+              {label}
+            </Text>
+          </Animated.View>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, styles.centerBox, onStyle]}
+          >
+            <Text style={[styles.tabLabel, { color: activeColor, fontWeight: '800' }]}>
+              {label}
+            </Text>
+          </Animated.View>
+        </View>
+      </Animated.View>
+    </Pressable>
+  );
+};
+
+/**
+ * Tab row with a highlight pill that glides between 首页 / 我的.
+ */
+const DockTabRow: React.FC<{
+  activeTab: RootTabKey;
+  onSelectTab: (tab: RootTabKey) => void;
+  theme: AppTheme;
+  radius: number;
+  rowHeight: number;
+}> = ({ activeTab, onSelectTab, theme, radius, rowHeight }) => {
+  const [rowWidth, setRowWidth] = useState(0);
+  const activeIndex = activeTab === 'Mine' ? 1 : 0;
+  const itemWidth = rowWidth > 0 ? rowWidth / DOCK_TABS.length : 0;
+  const pillWidth = Math.max(0, itemWidth - 14);
+  const pillHeight = rowHeight - 12;
+
+  const pillShift = useSharedValue(0);
+  const pillOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (itemWidth <= 0) return;
+    const target = activeIndex * itemWidth + 7;
+    if (pillOpacity.value === 0) {
+      pillShift.value = target;
+      pillOpacity.value = withTiming(1, { duration: 240 });
+    } else {
+      pillShift.value = withSpring(target, DOCK_SPRING);
+    }
+  }, [activeIndex, itemWidth, pillShift, pillOpacity]);
+
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: pillOpacity.value,
+    transform: [{ translateX: pillShift.value }],
+  }));
+
+  return (
+    <View
+      style={styles.tabRow}
+      onLayout={(e) => setRowWidth(e.nativeEvent.layout.width)}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.dockPill,
+          {
+            width: pillWidth,
+            height: pillHeight,
+            borderRadius: radius,
+            backgroundColor: theme.primarySoft,
+            borderColor: theme.borderStrong,
+          },
+          pillStyle,
+        ]}
+      />
+      {DOCK_TABS.map((tab) => (
+        <DockTabItem
+          key={tab.key}
+          label={tab.label}
+          icon={tab.icon}
+          iconActive={tab.iconActive}
+          active={activeTab === tab.key}
+          onPress={() => onSelectTab(tab.key)}
+          activeColor={theme.dockActive}
+          inactiveColor={theme.dockInactive}
+        />
+      ))}
+    </View>
+  );
+};
+
+/**
+ * Persistent bottom dock:
  * - Glass mode ON (default): two stacked floating frosted-glass capsules over a soft theme edge fade
  * - Glass mode OFF: flush solid bottom bar matching the original layout
+ * Both modes animate the active pill, icon and label on tab changes.
  */
 export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
   activeRoute,
@@ -29,74 +186,28 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
   );
-  const glass = getGlassPalette(theme, glassTransparency);
+  const glass = getGlassPalette(
+    theme,
+    Math.min(90, glassTransparency + DOCK_TRANSPARENCY_BONUS)
+  );
 
   const isMine =
     activeRoute === 'Mine' ||
     activeRoute === 'PlaylistDetail' ||
     activeRoute === 'ImportWizard' ||
     activeRoute === 'Settings';
-  const isHome = !isMine;
+  const activeTab: RootTabKey = isMine ? 'Mine' : 'Home';
 
-  const renderTabItems = () => (
-    <>
-      <Pressable
-        style={styles.tabItem}
-        onPress={() => onSelectTab('Home')}
-        hitSlop={6}
-      >
-        <Ionicons
-          name={isHome ? 'home' : 'home-outline'}
-          size={22}
-          color={isHome ? theme.dockActive : theme.dockInactive}
-        />
-        <Text
-          style={[
-            styles.tabLabel,
-            {
-              color: isHome ? theme.dockActive : theme.dockInactive,
-              fontWeight: isHome ? '800' : '600',
-            },
-          ]}
-        >
-          首页
-        </Text>
-      </Pressable>
-
-      <Pressable
-        style={styles.tabItem}
-        onPress={() => onSelectTab('Mine')}
-        hitSlop={6}
-      >
-        <Ionicons
-          name={isMine ? 'person' : 'person-outline'}
-          size={22}
-          color={isMine ? theme.dockActive : theme.dockInactive}
-        />
-        <Text
-          style={[
-            styles.tabLabel,
-            {
-              color: isMine ? theme.dockActive : theme.dockInactive,
-              fontWeight: isMine ? '800' : '600',
-            },
-          ]}
-        >
-          我的
-        </Text>
-      </Pressable>
-    </>
-  );
+  const dockRadius = endfield ? 6 : 24;
 
   if (glassEnabled) {
-    const dockRadius = endfield ? 6 : 28;
     return (
       <View pointerEvents="box-none" style={styles.floatingRoot}>
         <LinearGradient
           pointerEvents="none"
           colors={glass.bottomFade}
           locations={glass.bottomFadeLocations}
-          style={styles.bottomFeather}
+          style={[styles.bottomFeather, { opacity: 0.34 }]}
         />
 
         <MiniPlayerBar floatingGlass />
@@ -126,7 +237,7 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
           <LinearGradient
             pointerEvents="none"
             colors={glass.capsuleSheen}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { opacity: 0.4 }]}
           />
           <View
             pointerEvents="none"
@@ -135,7 +246,13 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
               { backgroundColor: glass.specularTop },
             ]}
           />
-          <View style={styles.glassTabRow}>{renderTabItems()}</View>
+          <DockTabRow
+            activeTab={activeTab}
+            onSelectTab={onSelectTab}
+            theme={theme}
+            radius={endfield ? 0 : 18}
+            rowHeight={56}
+          />
         </View>
       </View>
     );
@@ -156,7 +273,13 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
           },
         ]}
       >
-        {renderTabItems()}
+        <DockTabRow
+          activeTab={activeTab}
+          onSelectTab={onSelectTab}
+          theme={theme}
+          radius={endfield ? 0 : 18}
+          rowHeight={54}
+        />
       </View>
     </View>
   );
@@ -193,7 +316,7 @@ const styles = StyleSheet.create({
   glassDockCapsule: {
     marginHorizontal: 14,
     height: 56,
-    borderWidth: 1,
+    borderWidth: 0.75,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },
@@ -208,20 +331,44 @@ const styles = StyleSheet.create({
     right: 18,
     height: StyleSheet.hairlineWidth,
   },
-  glassTabRow: {
+  tabRow: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-around',
+    position: 'relative',
+  },
+  dockPill: {
+    position: 'absolute',
+    left: 0,
+    top: 6,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
     height: '100%',
+  },
+  tabInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  iconStack: {
+    width: 24,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabLabel: {
     fontSize: 11,
+  },
+  centerBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  labelStack: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

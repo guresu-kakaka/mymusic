@@ -23,7 +23,12 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
   );
-  const glass = getGlassPalette(theme, glassTransparency);
+  // Bottom capsules sit lower than the header, so they get extra transparency
+  // to keep the album art behind the glass clearly visible.
+  const glass = getGlassPalette(
+    theme,
+    Math.min(90, glassTransparency + 22)
+  );
   const endfield = isEndfieldTheme(theme);
   const currentTrack = useAppStore((s) => s.currentTrack);
   const isPlaying = useAppStore((s) => s.isPlaying);
@@ -88,7 +93,7 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
           <LinearGradient
             pointerEvents="none"
             colors={glass.capsuleSheen}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { opacity: 0.4 }]}
           />
           <View
             pointerEvents="none"
@@ -240,7 +245,7 @@ const styles = StyleSheet.create({
   },
   glassOuter: {
     marginHorizontal: 14,
-    borderWidth: 1,
+    borderWidth: 0.75,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 8 },

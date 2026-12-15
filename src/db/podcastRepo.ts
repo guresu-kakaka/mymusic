@@ -106,10 +106,10 @@ export const PodcastRepo = {
       return mapFeedRow(existing);
     }
 
-    const minRow = await db.getFirstAsync<{ minOrder: number | null }>(
-      `SELECT MIN(sort_order) as minOrder FROM podcast_feeds`
+    const maxRow = await db.getFirstAsync<{ maxOrder: number | null }>(
+      `SELECT MAX(sort_order) as maxOrder FROM podcast_feeds`
     );
-    const nextOrder = (minRow?.minOrder ?? 0) - 1;
+    const nextOrder = (maxRow?.maxOrder ?? -1) + 1;
     const now = Date.now();
     const id =
       input.id ||

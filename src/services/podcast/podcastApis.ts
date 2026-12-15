@@ -285,6 +285,101 @@ export async function searchItunesPodcasts(
     }));
 }
 
+const LANG_DISCOVER_QUERIES: Record<'zh' | 'en' | 'ja', string[]> = {
+  zh: [
+    '故事',
+    '科技',
+    '商业',
+    '文化',
+    '历史',
+    '影视',
+    '心理',
+    '新闻',
+    '喜剧',
+    '音乐',
+    '访谈',
+    '播客',
+    '财经',
+    '读书',
+    '科学',
+    '旅行',
+  ],
+  en: [
+    'news',
+    'science',
+    'technology',
+    'history',
+    'storytelling',
+    'business',
+    'english',
+    'comedy',
+    'culture',
+    'psychology',
+    'design',
+    'music',
+    'economics',
+    'philosophy',
+    'documentary',
+    'interview',
+  ],
+  ja: [
+    'ニュース',
+    '雑談',
+    '歴史',
+    'テクノロジー',
+    'カルチャー',
+    'お笑い',
+    '日本語',
+    'ラジオ',
+    'ビジネス',
+    '科学',
+    '映画',
+    '音楽',
+    '本',
+    '英語',
+    'ゲーム',
+    '旅行',
+  ],
+};
+
+/**
+ * Infinite-scroll paginated podcast discovery per language ('zh' | 'en' | 'ja'):
+ * - Page 0: Apple Podcasts Top 50 regional charts (CN / US+GB / JP)
+ * - Page 1+: Live iTunes Search API topic rotation (20 shows per query, deduplicated by caller)
+ */
+export async function fetchLanguagePodcastDiscoverPage(
+  lang: 'zh' | 'en' | 'ja',
+  page: number
+): Promise<DiscoveredPodcast[]> {
+  if (page <= 0) {
+    if (lang === 'en') {
+      const [us, gb] = await Promise.all([
+        fetchAppleTopPodcasts('us', 40).catch(() => []),
+        fetchAppleTopPodcasts('gb', 30).catch(() => []),
+      ]);
+      return [...us, ...gb].map((item) => ({ ...item, language: 'en' }));
+    }
+    const country = lang === 'zh' ? 'cn' : 'jp';
+    const chart = await fetchAppleTopPodcasts(country, 50).catch(() => []);
+    return chart.map((item) => ({ ...item, language: lang }));
+  }
+
+  const queries = LANG_DISCOVER_QUERIES[lang];
+  const q1 = queries[(page - 1) % queries.length];
+  const q2 = queries[(page + 4) % queries.length];
+  const country: 'cn' | 'us' | 'gb' | 'jp' =
+    lang === 'zh' ? 'cn' : lang === 'ja' ? 'jp' : page % 2 === 0 ? 'gb' : 'us';
+
+  const [r1, r2] = await Promise.all([
+    searchItunesPodcasts(q1, country, 18).catch(() => []),
+    searchItunesPodcasts(q2, country, 14).catch(() => []),
+  ]);
+  return [...r1, ...r2].map((item) => ({
+    ...item,
+    language: lang,
+  }));
+}
+
 /**
  * Podcast Index API v1.0 search (uses official SHA-1 X-Auth headers when user provides Key & Secret).
  */

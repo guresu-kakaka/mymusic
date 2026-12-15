@@ -16,7 +16,13 @@ import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  runOnJS,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { getCardShadow, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
@@ -50,6 +56,41 @@ const HOME_TABS: Array<{ id: HomeTopTabId; label: string }> = [
     label: c.label,
   })),
 ];
+
+/**
+ * One pager page. Instead of fading / scaling the whole (heavy) page tree on
+ * the JS thread, a cheap solid veil driven on the UI thread cross-dims the
+ * outgoing page and lifts the incoming one. Zero layout work, no layer scaling.
+ */
+const PagerPage: React.FC<{
+  index: number;
+  progress: SharedValue<number>;
+  width: number;
+  veilColor: string;
+  children: React.ReactNode;
+}> = ({ index, progress, width, veilColor, children }) => {
+  const veilStyle = useAnimatedStyle(() => {
+    const distance = Math.min(1, Math.abs(progress.value - index));
+    return { opacity: Math.min(1, distance * 1.35) * 0.6 };
+  });
+
+  return (
+    <View style={{ width, flex: 1 }}>
+      {children}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: veilColor },
+          veilStyle,
+        ]}
+      />
+    </View>
+  );
+};
+
+/** Podcast tab is heavy; keep it out of the tab-switch re-render path. */
+const PodcastPage = React.memo(PodcastTabView);
 
 interface DiscoveryCategoryPageProps {
   categoryId: DiscoveryCategoryId;
@@ -621,6 +662,14 @@ export const HomeScreen: React.FC = () => {
   );
   const pagerRef = useRef<ScrollView>(null);
   const scrollProgress = useSharedValue(0);
+  // UI-thread mirrors so the pager never waits on React for motion values
+  const pageWidthSV = useSharedValue(screenWidth);
+  const lastPageSV = useSharedValue(0);
+  const programmaticX = useSharedValue(-1);
+
+  useEffect(() => {
+    pageWidthSV.value = screenWidth;
+  }, [screenWidth, pageWidthSV]);
 
   const buildCollectionTracks = useCallback(
     async (
@@ -726,24 +775,52 @@ export const HomeScreen: React.FC = () => {
   }, []);
 
   const handleSelectTabIndex = (idx: number) => {
+    if (idx === activeIndex) return;
     setPagerScrollEnabled(true);
     setActiveIndex(idx);
     markVisited(idx);
+    lastPageSV.value = idx;
+    programmaticX.value = idx * screenWidth;
     pagerRef.current?.scrollTo({ x: idx * screenWidth, animated: true });
   };
 
-  const handleHorizontalScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (screenWidth <= 0) return;
-    const prog = e.nativeEvent.contentOffset.x / screenWidth;
-    scrollProgress.value = prog;
-    const nearest = Math.max(
-      0,
-      Math.min(HOME_TABS.length - 1, Math.round(prog))
-    );
-    if (nearest !== activeIndex) {
-      setActiveIndex(nearest);
-      markVisited(nearest);
-    }
+  const handleSwipeIndex = useCallback(
+    (idx: number) => {
+      setActiveIndex(idx);
+      markVisited(idx);
+    },
+    [markVisited]
+  );
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      const width = pageWidthSV.value;
+      if (width <= 0) return;
+      const offset = e.contentOffset.x;
+      scrollProgress.value = offset / width;
+
+      // Programmatic jumps (tab tap) keep the strip pinned on the target tab,
+      // so the pill glides once instead of hopping through every page.
+      if (programmaticX.value >= 0) {
+        if (Math.abs(offset - programmaticX.value) < 2) {
+          programmaticX.value = -1;
+        }
+        return;
+      }
+
+      const nearest = Math.max(
+        0,
+        Math.min(HOME_TABS.length - 1, Math.round(offset / width))
+      );
+      if (nearest !== lastPageSV.value) {
+        lastPageSV.value = nearest;
+        runOnJS(handleSwipeIndex)(nearest);
+      }
+    },
+  });
+
+  const releaseProgrammaticLock = () => {
+    programmaticX.value = -1;
   };
 
   return (
@@ -829,6 +906,7 @@ export const HomeScreen: React.FC = () => {
               {
                 backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
                 borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
+                borderWidth: glassEnabled ? 0.75 : 1,
                 borderRadius: isEndfieldTheme(theme) ? 0 : 20,
                 overflow: 'hidden',
               },
@@ -839,16 +917,18 @@ export const HomeScreen: React.FC = () => {
             {glassEnabled ? (
               <>
                 <BlurView
-                  intensity={glass.intensity}
+                  intensity={Math.max(18, glass.intensity - 8)}
                   tint={glass.blurTint}
                   experimentalBlurMethod="dimezisBlurView"
                   style={StyleSheet.absoluteFill}
                 />
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={glass.capsuleSheen}
-                  style={StyleSheet.absoluteFill}
-                />
+                {!theme.isDark ? (
+                  <LinearGradient
+                    pointerEvents="none"
+                    colors={glass.capsuleSheen}
+                    style={StyleSheet.absoluteFill}
+                  />
+                ) : null}
               </>
             ) : null}
             <View
@@ -897,7 +977,7 @@ export const HomeScreen: React.FC = () => {
           </Pressable>
         </View>
 
-        {/* Clean Static Category Tab Strip (zero motion effects) */}
+        {/* Category strip with a liquid, animated active pill */}
         <StaticTabStrip
           options={HOME_TABS}
           activeIndex={activeIndex}
@@ -931,22 +1011,30 @@ export const HomeScreen: React.FC = () => {
 
       {/* Full-Screen Horizontal Swipeable Pager */}
       <View style={styles.pagerWrap}>
-        <ScrollView
-          ref={pagerRef}
+        <Animated.ScrollView
+          ref={pagerRef as any}
           horizontal
           pagingEnabled
           scrollEnabled={pagerScrollEnabled}
           showsHorizontalScrollIndicator={false}
-          onScroll={handleHorizontalScroll}
+          onScroll={scrollHandler}
+          onScrollEndDrag={releaseProgrammaticLock}
+          onMomentumScrollEnd={releaseProgrammaticLock}
           scrollEventThrottle={16}
           style={styles.pager}
         >
           {HOME_TABS.map((tab, idx) => (
-            <View key={tab.id} style={{ width: screenWidth, flex: 1 }}>
+            <PagerPage
+              key={tab.id}
+              index={idx}
+              progress={scrollProgress}
+              width={screenWidth}
+              veilColor={theme.bgBase}
+            >
               {tab.id === 'podcast' ? (
                 <View style={{ flex: 1 }}>
                   {visitedIndices.has(idx) ? (
-                    <PodcastTabView
+                    <PodcastPage
                       onLockParentPager={handleLockParentPager}
                       topInset={glassEnabled ? headerHeight : 0}
                     />
@@ -964,9 +1052,9 @@ export const HomeScreen: React.FC = () => {
                   onOpenRecommendHero={handleOpenRecommendHero}
                 />
               )}
-            </View>
+            </PagerPage>
           ))}
-        </ScrollView>
+        </Animated.ScrollView>
       </View>
 
       {/* For You Vertical Swipe Discovery Player */}

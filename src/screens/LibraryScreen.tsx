@@ -125,6 +125,7 @@ export const LibraryScreen: React.FC = () => {
             {
               backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
               borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
+              borderWidth: glassEnabled ? 0.75 : 1,
               overflow: 'hidden',
             },
             theme.id === 'lavender' ? cardShadow : undefined,
@@ -134,16 +135,18 @@ export const LibraryScreen: React.FC = () => {
           {glassEnabled ? (
             <>
               <BlurView
-                intensity={glass.intensity}
+                intensity={Math.max(18, glass.intensity - 8)}
                 tint={glass.blurTint}
                 experimentalBlurMethod="dimezisBlurView"
                 style={StyleSheet.absoluteFill}
               />
-              <LinearGradient
-                pointerEvents="none"
-                colors={glass.capsuleSheen}
-                style={StyleSheet.absoluteFill}
-              />
+              {!theme.isDark ? (
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={glass.capsuleSheen}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
             </>
           ) : null}
           <View

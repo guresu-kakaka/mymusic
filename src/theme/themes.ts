@@ -573,13 +573,13 @@ export function getGlassPalette(
   const t = clampedPct / 100; // higher = more transparent
   const solid = 1 - t;
 
-  // Translucent capsule fill: airy & genuinely see-through at default 62% (~0.37)
-  const fillAlpha = Math.max(0.12, Math.min(0.80, 0.10 + solid * 0.72));
-  // Smooth multi-stop top mist: tapers gradually past the header edge
-  const topMax = Math.max(0.56, Math.min(0.96, 0.54 + solid * 0.42));
-  // Light whisper at the very bottom edge so scrolling covers stay vivid behind glass capsules
-  const bottomMax = Math.max(0.14, Math.min(0.62, 0.12 + solid * 0.50));
-  const intensity = Math.round(30 + solid * 30);
+  // Dark themes use tint='dark' + low dark fillAlpha so glass stays deep, clear & non-milky;
+  // Light themes use tint='light' + airy translucent white/pastel fill matching Image 2.
+  const darkFillAlpha = Math.max(0.14, Math.min(0.76, 0.10 + solid * 0.68));
+  const lightFillAlpha = Math.max(0.14, Math.min(0.74, 0.10 + solid * 0.66));
+  const topMax = Math.max(0.58, Math.min(0.96, 0.56 + solid * 0.40));
+  const bottomMax = Math.max(0.14, Math.min(0.56, 0.12 + solid * 0.44));
+  const intensity = Math.round(24 + solid * 28);
 
   const buildTopFade = (
     r: number,
@@ -600,7 +600,7 @@ export function getGlassPalette(
     b: number
   ): [string, string, string] => [
     rgba(r, g, b, 0),
-    rgba(r, g, b, bottomMax * 0.36),
+    rgba(r, g, b, bottomMax * 0.34),
     rgba(r, g, b, bottomMax),
   ];
 
@@ -610,23 +610,24 @@ export function getGlassPalette(
   const bottomFadeLocations: [number, number, number] = [0, 0.54, 1];
 
   const lightSheen: [string, string] = [
-    rgba(255, 255, 255, 0.30 + t * 0.18),
-    rgba(255, 255, 255, 0.04),
+    rgba(255, 255, 255, 0.28 + t * 0.14),
+    rgba(255, 255, 255, 0.03),
   ];
+  // Zero milky white haze on dark themes: clean obsidian glass refraction
   const darkSheen: [string, string] = [
-    rgba(255, 255, 255, 0.10 + t * 0.06),
-    rgba(0, 0, 0, 0.06),
+    rgba(255, 255, 255, 0.03),
+    rgba(0, 0, 0, 0.12),
   ];
 
   switch (theme.id) {
     case 'lavender':
       return {
-        blurTint: 'default',
+        blurTint: 'light',
         intensity,
-        capsuleBg: rgba(248, 244, 255, fillAlpha),
+        capsuleBg: rgba(250, 247, 255, lightFillAlpha),
         capsuleSheen: lightSheen,
-        capsuleBorder: rgba(255, 255, 255, 0.78),
-        specularTop: rgba(255, 255, 255, 0.94),
+        capsuleBorder: rgba(125, 92, 246, 0.24),
+        specularTop: rgba(255, 255, 255, 0.92),
         topFade: buildTopFade(244, 241, 252),
         topFadeLocations,
         bottomFade: buildBottomFade(244, 241, 252),
@@ -634,12 +635,12 @@ export function getGlassPalette(
       };
     case 'ivoryGold':
       return {
-        blurTint: 'default',
+        blurTint: 'light',
         intensity,
-        capsuleBg: rgba(252, 249, 242, fillAlpha),
+        capsuleBg: rgba(252, 249, 242, lightFillAlpha),
         capsuleSheen: lightSheen,
-        capsuleBorder: rgba(194, 150, 64, 0.36),
-        specularTop: rgba(255, 255, 255, 0.90),
+        capsuleBorder: rgba(194, 150, 64, 0.34),
+        specularTop: rgba(255, 255, 255, 0.88),
         topFade: buildTopFade(252, 251, 247),
         topFadeLocations,
         bottomFade: buildBottomFade(252, 251, 247),
@@ -647,12 +648,12 @@ export function getGlassPalette(
       };
     case 'endfieldLight':
       return {
-        blurTint: 'default',
+        blurTint: 'light',
         intensity,
-        capsuleBg: rgba(244, 245, 247, fillAlpha),
+        capsuleBg: rgba(244, 245, 247, lightFillAlpha),
         capsuleSheen: lightSheen,
-        capsuleBorder: rgba(22, 22, 22, 0.24),
-        specularTop: rgba(255, 255, 255, 0.88),
+        capsuleBorder: rgba(22, 22, 22, 0.22),
+        specularTop: rgba(255, 255, 255, 0.86),
         topFade: buildTopFade(236, 238, 239),
         topFadeLocations,
         bottomFade: buildBottomFade(236, 238, 239),
@@ -660,12 +661,12 @@ export function getGlassPalette(
       };
     case 'endfieldDark':
       return {
-        blurTint: 'default',
+        blurTint: 'dark',
         intensity,
-        capsuleBg: rgba(22, 24, 28, fillAlpha),
+        capsuleBg: rgba(18, 20, 24, darkFillAlpha),
         capsuleSheen: darkSheen,
-        capsuleBorder: rgba(255, 250, 0, 0.30),
-        specularTop: rgba(255, 255, 255, 0.18),
+        capsuleBorder: rgba(255, 250, 0, 0.28),
+        specularTop: rgba(255, 250, 0, 0.14),
         topFade: buildTopFade(17, 18, 20),
         topFadeLocations,
         bottomFade: buildBottomFade(17, 18, 20),
@@ -673,12 +674,12 @@ export function getGlassPalette(
       };
     case 'obsidianGold':
       return {
-        blurTint: 'default',
+        blurTint: 'dark',
         intensity,
-        capsuleBg: rgba(20, 18, 15, fillAlpha),
+        capsuleBg: rgba(16, 15, 13, darkFillAlpha),
         capsuleSheen: darkSheen,
-        capsuleBorder: rgba(215, 175, 90, 0.34),
-        specularTop: rgba(240, 207, 130, 0.28),
+        capsuleBorder: rgba(215, 175, 90, 0.36),
+        specularTop: rgba(240, 207, 130, 0.20),
         topFade: buildTopFade(10, 10, 12),
         topFadeLocations,
         bottomFade: buildBottomFade(10, 10, 12),
@@ -687,12 +688,12 @@ export function getGlassPalette(
     case 'eva01':
     default:
       return {
-        blurTint: 'default',
+        blurTint: 'dark',
         intensity,
-        capsuleBg: rgba(22, 24, 29, fillAlpha),
+        capsuleBg: rgba(16, 18, 22, darkFillAlpha),
         capsuleSheen: darkSheen,
-        capsuleBorder: rgba(190, 162, 110, 0.34),
-        specularTop: rgba(234, 224, 200, 0.24),
+        capsuleBorder: rgba(190, 162, 110, 0.36),
+        specularTop: rgba(212, 188, 139, 0.20),
         topFade: buildTopFade(12, 14, 17),
         topFadeLocations,
         bottomFade: buildBottomFade(12, 14, 17),

@@ -34,6 +34,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { StaticSegmented } from './StaticTabs';
+import { PodcastMasonryFeed } from './PodcastMasonryFeed';
 
 type SubFilter = 'all' | 'zh' | 'en' | 'ja' | 'library';
 type LibraryCategory =
@@ -298,7 +299,10 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
       } catch {
         // Ignore immediate fetch failure
       }
-      Alert.alert('订阅成功', `已将「${added.title}」加入你的播客列表顶部。`);
+      Alert.alert(
+        '订阅成功',
+        `已将「${added.title}」加入「全部 → 我的播客频道」（原顺序不变）。`
+      );
     } catch (err) {
       Alert.alert(
         '订阅失败',
@@ -421,8 +425,25 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
     setPlayerModalVisible(true);
   };
 
+  const handlePlayMasonryEpisode = async (
+    ep: PodcastEpisode,
+    openSubtitles: boolean
+  ) => {
+    const meta = podcastEpisodeToTrackMeta(ep);
+    await playTrack(meta, [meta]);
+    if (openSubtitles) {
+      void useAppStore.getState().translateCurrentPodcast(false);
+    }
+    setPlayerModalVisible(true);
+  };
+
   const subscribedUrls = useMemo(
     () => new Set(feeds.map((f) => f.feedUrl)),
+    [feeds]
+  );
+
+  const subscribedTitles = useMemo(
+    () => new Set(feeds.map((f) => f.title.trim().toLowerCase())),
     [feeds]
   );
 
@@ -785,8 +806,18 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
             </View>
           )}
         </ScrollView>
+      ) : subFilter === 'zh' || subFilter === 'en' || subFilter === 'ja' ? (
+        /* Infinite Masonry Discovery Stream for 中文 / 英语 / 日语 with '+' subscribe */
+        <PodcastMasonryFeed
+          language={subFilter}
+          subscribedUrls={subscribedUrls}
+          subscribedTitles={subscribedTitles}
+          subscribingId={subscribingId}
+          onSubscribeItem={handleSubscribeDiscovered}
+          onPlayEpisode={handlePlayMasonryEpisode}
+        />
       ) : (
-        /* Subscribed Feeds Shelf + Ordered Episodes Stream */
+        /* '全部' tab: preserved original My Podcasts Shelf + Ordered Episodes Stream */
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={styles.scrollContent}
@@ -831,30 +862,20 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
             >
               <Ionicons name="library-outline" size={26} color={theme.primary} />
               <Text style={[styles.emptyChannelTitle, { color: theme.textPrimary }]}>
-                {subFilter === 'zh'
-                  ? '暂未订阅中文播客'
-                  : '该语言分类下暂无已订阅播客'}
+                暂无已订阅播客频道
               </Text>
               <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                播客库已内置多档科技商业、游戏影视与英日精选播客，支持按需一键订阅
+                可在中文 / 英语 / 日语瀑布流卡片点「+」，或进入播客库一键订阅
               </Text>
               <Pressable
                 onPress={() => {
                   setSubFilter('library');
-                  setLibraryCategory(
-                    subFilter === 'zh'
-                      ? 'zh_tech'
-                      : subFilter === 'ja'
-                        ? 'ja'
-                        : subFilter === 'en'
-                          ? 'en'
-                          : 'all_curated'
-                  );
+                  setLibraryCategory('all_curated');
                 }}
                 style={[styles.goLibraryBtn, { backgroundColor: theme.primary }]}
               >
                 <Text style={{ color: theme.textOnPrimary, fontSize: 12.5, fontWeight: '700' }}>
-                  {subFilter === 'zh' ? '去播客库挑中文播客' : '进入播客库挑选'}
+                  进入播客库挑选
                 </Text>
               </Pressable>
             </View>
