@@ -58,23 +58,28 @@ jobs:
           chmod +x android/gradlew
           cat << 'EOF' > /tmp/maven-mirror.gradle
           def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-          settingsEvaluated { settings ->
-            settings.pluginManagement.repositories {
-              maven { url mirrorUrl }
+          def redirectMavenCentral = { repos ->
+            repos.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url != null) {
+                def u = repo.url.toString()
+                if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                  repo.setUrl(mirrorUrl)
+                }
+              }
             }
-            settings.dependencyResolutionManagement.repositories {
-              maven { url mirrorUrl }
-            }
+          }
+          beforeSettings { settings ->
+            settings.pluginManagement.repositories.maven { url = mirrorUrl }
+            redirectMavenCentral(settings.pluginManagement.repositories)
+            redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
           }
           allprojects {
             buildscript {
-              repositories {
-                maven { url mirrorUrl }
-              }
+              redirectMavenCentral(repositories)
+              repositories.maven { url = mirrorUrl }
             }
-            repositories {
-              maven { url mirrorUrl }
-            }
+            redirectMavenCentral(repositories)
+            repositories.maven { url = mirrorUrl }
           }
           EOF
           cd android
@@ -117,5 +122,5 @@ jobs:
           else
             gh release create "$TAG" "OnkyoUnit01-${TAG}.apk" \
               --title "音響再生装置 〇一 ${TAG}" \
-              --notes "新增全主题自适应上下悬浮毛玻璃效果（可在切换界面风格弹窗与设置页随时开关）；推荐页新增 For You（全屏上下滑动随机切歌）、Daily 30、歌手漫游、新歌推荐侧滑大卡与分组横滑歌单；重设计专辑色水彩双层旋转唱片盘面与极简磨砂唱臂。"
+              --notes "优化顶栏 6 段无硬边自然雾面渐变与底栏高通透毛玻璃效果，新增「毛玻璃通透度（10%–90%）」实时调节滑块与快捷预设；包含 For You 竖滑随机发现、Daily 30、水彩旋转唱片与全主题悬浮毛玻璃。"
           fi
