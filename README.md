@@ -107,3 +107,21 @@ npx expo run:ios
 3. 通过「卓易通」打开并安装该 `.apk`，即可在桌面生成图标直接使用完整版功能（支持 App 内一键更新）。
 
 > 更多鸿蒙原生版细节请见 [harmony-next/README.md](./harmony-next/README.md)。
+
+---
+
+## 播客（Podcast）与 AI 双语字幕翻译使用指南
+
+### 1. 播客订阅与播放
+1. **内置精选播客**：首次启动默认预置 10 个英语/日语播客（BBC Global News、BBC 6 Minute English、NPR Life Kit / Planet Money、TED Talks Daily、NHK ラジオニュース、YUYUの日本語Podcast、Nihongo con Teppei 等），并在播客库中提供中文科技、中文泛娱乐、英语、日语分类扩展库。
+2. **搜索与榜单发现**：在播客页面可直接通过 **Apple Podcasts / iTunes** 公开接口检索播客或浏览热门榜单；如需扩展搜索，可在 **设置** 中选填 `Podcast Index API Key / Secret`。
+3. **自定义 RSS 订阅**：支持直接粘贴任意标准播客 RSS/XML 订阅地址进行订阅、刷新单集与播放。
+
+### 2. 播客语音转写与双语字幕翻译
+1. **配置 ASR 语音识别 Key**：
+   - 进入 **设置与风格 → 播客与 AI 字幕**。
+   - 默认支持 **Groq Whisper**（`https://api.groq.com/openai/v1`，模型 `whisper-large-v3-turbo`），也可切换为自定义 OpenAI 兼容接口（修改 `asrBaseUrl` 与 `asrModel`）。
+   - 填入对应的 `ASR API Key` 并保存。
+2. **生成与切换双语字幕**：
+   - 播放外语播客单集时，在全屏播放器中触发**字幕生成 / 翻译**，系统会自动下载音频片段进行 Whisper 转写并翻译为中文。
+   - 支持在设置或播放器中切换字幕显示模式（双语对照 / 仅原文 / 仅译文），并支持点击字幕行跳转播放进度。
