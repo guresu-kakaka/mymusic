@@ -84,6 +84,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   subtitleDisplayMode: 'bilingual',
   playbackRate: 1.0,
   autoCheckUpdate: true,
+  podcastIndexApiKey: '',
+  podcastIndexApiSecret: '',
 };
 
 export class StorageService {
@@ -146,6 +148,8 @@ export class StorageService {
         subtitleDisplayMode: DEFAULT_SETTINGS.subtitleDisplayMode,
         playbackRate: DEFAULT_SETTINGS.playbackRate,
         autoCheckUpdate: DEFAULT_SETTINGS.autoCheckUpdate,
+        podcastIndexApiKey: DEFAULT_SETTINGS.podcastIndexApiKey,
+        podcastIndexApiSecret: DEFAULT_SETTINGS.podcastIndexApiSecret,
       };
     }
     try {
@@ -166,6 +170,9 @@ export class StorageService {
           parsed.autoCheckUpdate !== undefined
             ? parsed.autoCheckUpdate
             : DEFAULT_SETTINGS.autoCheckUpdate,
+        podcastIndexApiKey: parsed.podcastIndexApiKey ?? DEFAULT_SETTINGS.podcastIndexApiKey,
+        podcastIndexApiSecret:
+          parsed.podcastIndexApiSecret ?? DEFAULT_SETTINGS.podcastIndexApiSecret,
       };
     } catch {
       return DEFAULT_SETTINGS;

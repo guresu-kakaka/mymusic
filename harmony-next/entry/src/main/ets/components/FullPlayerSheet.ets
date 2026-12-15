@@ -10,6 +10,7 @@ import {
 } from '../model/Types';
 import { AppIcon } from './AppIcon';
 import uiMaterial from '@ohos.arkui.uiMaterial';
+import { backDispatcher } from '../service/BackDispatcher';
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明玻璃光感。 */
 function withAlpha(hex: string, alpha: number): string {
@@ -65,6 +66,7 @@ export struct FullPlayerSheet {
   private lastSnappedIdx: number = -1;
   private lyricUserPaused: boolean = false;
   private lyricResumeTimer: number = -1;
+  private unregisterBack: (() => void) | null = null;
 
   // 官方沉浸液态玻璃：THIN 材质 + 低透明染色 + 按压交互光感。
   private immersiveGlass(): uiMaterial.ImmersiveMaterial {
@@ -78,7 +80,22 @@ export struct FullPlayerSheet {
     });
   }
 
+  aboutToAppear(): void {
+    // 系统返回：播放队列抽屉打开时先关抽屉，否则交给 Index 关闭整个播放页。
+    this.unregisterBack = backDispatcher.register(() => {
+      if (this.queueVisible) {
+        this.toggleQueue(false);
+        return true;
+      }
+      return false;
+    });
+  }
+
   aboutToDisappear(): void {
+    if (this.unregisterBack) {
+      this.unregisterBack();
+      this.unregisterBack = null;
+    }
     if (this.lyricResumeTimer >= 0) {
       clearTimeout(this.lyricResumeTimer);
     }

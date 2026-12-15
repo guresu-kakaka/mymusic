@@ -11,9 +11,12 @@ import {
   DEFAULT_PODCAST_FEEDS,
   episodeToTrack,
   fetchFeedEpisodes,
+  searchPodcastDirectory,
+  PodcastDirectoryEntry,
 } from '../service/PodcastService';
 import uiMaterial from '@ohos.arkui.uiMaterial';
 import { AppIcon } from './AppIcon';
+import { backDispatcher } from '../service/BackDispatcher';
 
 type PodcastSubTab = 'all' | 'zh' | 'en' | 'ja' | 'library';
 
@@ -80,15 +83,27 @@ function withAlpha(hex: string, alpha: number): string {
 export struct PodcastView {
   @Prop theme: ThemePalette;
   @Prop feeds: PodcastFeed[];
+  @Prop podcastIndexApiKey: string = '';
+  @Prop podcastIndexApiSecret: string = '';
   onSaveFeeds: (next: PodcastFeed[]) => void = () => {};
   onPlayEpisode: (track: TrackItem, queue: TrackItem[]) => void = () => {};
+  onOpenSettings: () => void = () => {};
 
   @State subTab: PodcastSubTab = 'all';
   @State selectedFeedId: string = '';
   @State episodes: PodcastEpisode[] = [];
   @State loading: boolean = false;
+  @State loadError: boolean = false;
   @State customRssUrl: string = '';
   @State orderSheetVisible: boolean = false;
+  @State dirQuery: string = '';
+  @State dirSearching: boolean = false;
+  @State dirSearched: boolean = false;
+  @State dirEntries: PodcastDirectoryEntry[] = [];
+  @State dirAppleError: string = '';
+  @State dirIndexError: string = '';
+  @State dirIndexConfigured: boolean = false;
+  private unregisterBack: (() => void) | null = null;
   // 各频道已拉取的单集（按发布时间倒序）；排序变化时本地轮转重排，避免重复网络请求。
   private feedEpisodeCache: Map<string, PodcastEpisode[]> = new Map<string, PodcastEpisode[]>();
 
@@ -104,7 +119,31 @@ export struct PodcastView {
   }
 
   aboutToAppear(): void {
+    // 系统返回：排序弹层 / 单频道详情优先逐级退出，否则不消费（交给 Index）。
+    this.unregisterBack = backDispatcher.register(() => {
+      if (this.orderSheetVisible) {
+        this.orderSheetVisible = false;
+        return true;
+      }
+      if (this.dirSearched) {
+        this.clearDirectorySearch();
+        return true;
+      }
+      if (this.selectedFeedId) {
+        this.selectedFeedId = '';
+        void this.loadEpisodes();
+        return true;
+      }
+      return false;
+    });
     void this.loadEpisodes();
+  }
+
+  aboutToDisappear(): void {
+    if (this.unregisterBack) {
+      this.unregisterBack();
+      this.unregisterBack = null;
+    }
   }
 
   private async loadEpisodes(): Promise<void> {
@@ -112,19 +151,25 @@ export struct PodcastView {
       return;
     }
     this.loading = true;
-    const targets = this.selectedFeedId
-      ? this.orderedFeeds().filter((f: PodcastFeed) => f.id === this.selectedFeedId)
-      : this.orderedFeeds();
-    // 并发拉取所有订阅源；每个源内部先按发布时间倒序，再按频道顺序轮转聚合。
-    const lists: PodcastEpisode[][] = await Promise.all(
-      targets.map((f: PodcastFeed) => fetchFeedEpisodes(f, this.selectedFeedId ? 15 : 4))
-    );
-    for (let i = 0; i < targets.length; i++) {
-      const sorted = lists[i].slice().sort((a: PodcastEpisode, b: PodcastEpisode) => b.pubDateMs - a.pubDateMs);
-      this.feedEpisodeCache.set(targets[i].id, sorted);
+    this.loadError = false;
+    try {
+      const targets = this.selectedFeedId
+        ? this.orderedFeeds().filter((f: PodcastFeed) => f.id === this.selectedFeedId)
+        : this.orderedFeeds();
+      // 并发拉取所有订阅源；每个源内部先按发布时间倒序，再按频道顺序轮转聚合。
+      const lists: PodcastEpisode[][] = await Promise.all(
+        targets.map((f: PodcastFeed) => fetchFeedEpisodes(f, this.selectedFeedId ? 15 : 4))
+      );
+      for (let i = 0; i < targets.length; i++) {
+        const sorted = lists[i].slice().sort((a: PodcastEpisode, b: PodcastEpisode) => b.pubDateMs - a.pubDateMs);
+        this.feedEpisodeCache.set(targets[i].id, sorted);
+      }
+      this.assembleFromOrder(targets);
+    } catch (err) {
+      this.loadError = true;
+    } finally {
+      this.loading = false;
     }
-    this.assembleFromOrder(targets);
-    this.loading = false;
   }
 
   // 对齐安卓：聚合视图按用户频道顺序，每轮每源取最新一集，共 3 轮（round-robin）。
@@ -163,6 +208,82 @@ export struct PodcastView {
       const next = this.feeds.concat([feed]);
       this.onSaveFeeds(next);
     }
+  }
+
+  private directoryFeedId(e: PodcastDirectoryEntry): string {
+    return `${e.source === 'apple' ? 'apple' : 'pi'}_${e.sourceId}`;
+  }
+
+  private normalizeFeedKey(url: string): string {
+    return (url || '').trim().replace(/\/+$/, '').toLowerCase();
+  }
+
+  // 目录结果可能与已订阅源是同一个 RSS（Apple/Index 重复或手动添加），按 id + feedUrl 双重判定。
+  private findSubscribedDirectoryFeed(e: PodcastDirectoryEntry): PodcastFeed | null {
+    const dirId = this.directoryFeedId(e);
+    const urlKey = this.normalizeFeedKey(e.feedUrl);
+    for (let i = 0; i < this.feeds.length; i++) {
+      const f = this.feeds[i];
+      if (f.id === dirId) {
+        return f;
+      }
+      if (urlKey && this.normalizeFeedKey(f.feedUrl) === urlKey) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  private toggleDirectorySubscribe(e: PodcastDirectoryEntry): void {
+    const existing = this.findSubscribedDirectoryFeed(e);
+    if (existing) {
+      this.onSaveFeeds(this.feeds.filter((f) => f.id !== existing.id));
+      return;
+    }
+    const feed: PodcastFeed = {
+      id: this.directoryFeedId(e),
+      title: e.title,
+      author: e.author,
+      description: e.description,
+      feedUrl: e.feedUrl,
+      artworkUrl: e.artworkUrl,
+      language: e.language,
+      category: e.category || (e.source === 'apple' ? 'Apple Podcasts' : 'Podcast Index'),
+      sortOrder: this.feeds.length + 1,
+    };
+    this.onSaveFeeds(this.feeds.concat([feed]));
+  }
+
+  private async runDirectorySearch(): Promise<void> {
+    const q = this.dirQuery.trim();
+    if (!q || this.dirSearching) {
+      return;
+    }
+    this.dirSearching = true;
+    this.dirSearched = true;
+    this.dirAppleError = '';
+    this.dirIndexError = '';
+    try {
+      const r = await searchPodcastDirectory(
+        q,
+        this.podcastIndexApiKey,
+        this.podcastIndexApiSecret
+      );
+      this.dirEntries = r.entries;
+      this.dirAppleError = r.appleError;
+      this.dirIndexError = r.indexError;
+      this.dirIndexConfigured = r.indexConfigured;
+    } finally {
+      this.dirSearching = false;
+    }
+  }
+
+  private clearDirectorySearch(): void {
+    this.dirSearched = false;
+    this.dirEntries = [];
+    this.dirAppleError = '';
+    this.dirIndexError = '';
+    this.dirQuery = '';
   }
 
   private copyFeed(f: PodcastFeed, order: number): PodcastFeed {
@@ -288,10 +409,10 @@ export struct PodcastView {
       .padding({ left: 16, right: 16 })
 
       if (this.subTab === 'library') {
-        // Selectable Podcast Library + Custom RSS
+        // 播客库：目录搜索（Apple / Podcast Index）+ 自定义 RSS + 精选
         Column({ space: 10 }) {
           Row({ space: 8 }) {
-            TextInput({ placeholder: '输入自定义 RSS 播客地址...', text: this.customRssUrl })
+            TextInput({ placeholder: '搜索播客（Apple / Index）', text: this.dirQuery })
               .layoutWeight(1)
               .height(38)
               .fontSize(13)
@@ -300,75 +421,238 @@ export struct PodcastView {
               .backgroundColor(this.theme.surfaceSoft)
               .borderRadius(this.theme.isEndfield ? 0 : 12)
               .onChange((v: string) => {
-                this.customRssUrl = v;
+                this.dirQuery = v;
+              })
+              .onSubmit(() => {
+                void this.runDirectorySearch();
               })
 
-            Button('添加')
+            Button('搜索')
               .height(38)
+              .padding({ left: 16, right: 16 })
               .backgroundColor(this.theme.primary)
               .fontColor(this.theme.textOnPrimary)
+              .fontSize(13)
               .onClick(() => {
-                const url = this.customRssUrl.trim();
-                if (!url.startsWith('http')) {
-                  return;
-                }
-                const custom: PodcastFeed = {
-                  id: `custom_${Date.now()}`,
-                  title: '自定义 RSS 播客',
-                  author: 'RSS',
-                  description: url,
-                  feedUrl: url,
-                  artworkUrl: '',
-                  language: 'en',
-                  category: '自定义',
-                  sortOrder: this.feeds.length + 1,
-                };
-                this.onSaveFeeds(this.feeds.concat([custom]));
-                this.customRssUrl = '';
+                void this.runDirectorySearch();
               })
           }
           .padding({ left: 16, right: 16 })
 
-          List({ space: 10 }) {
-            ForEach(ALL_CURATED_PODCASTS, (feed: PodcastFeed) => {
-              ListItem() {
-                Row({ space: 12 }) {
-                  Image(feed.artworkUrl)
-                    .width(52)
-                    .height(52)
-                    .borderRadius(this.theme.isEndfield ? 0 : 12)
-                    .backgroundColor(this.theme.surfaceSoft)
-                  Column({ space: 3 }) {
-                    Text(`[${this.langBadge(feed.language)}] ${feed.title}`)
-                      .fontSize(14)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor(this.theme.textPrimary)
-                      .maxLines(1)
-                    Text(feed.description)
-                      .fontSize(11.5)
-                      .fontColor(this.theme.textSecondary)
-                      .maxLines(2)
-                  }
+          if (this.dirSearched) {
+            if (!this.dirIndexConfigured) {
+              Row({ space: 6 }) {
+                Text('Podcast Index 未配置 Key，当前仅搜索 Apple Podcasts')
+                  .fontSize(11)
+                  .fontColor(this.theme.textMuted)
                   .layoutWeight(1)
-                  .alignItems(HorizontalAlign.Start)
-
-                  Button(this.isSubscribed(feed.id) ? '已订阅' : '+ 订阅')
-                    .height(32)
-                    .fontSize(12)
-                    .backgroundColor(this.isSubscribed(feed.id) ? this.theme.surfaceSoft : this.theme.primary)
-                    .fontColor(this.isSubscribed(feed.id) ? this.theme.textSecondary : this.theme.textOnPrimary)
-                    .onClick(() => this.toggleSubscribe(feed))
-                }
-                .width('100%')
-                .padding(12)
-                .backgroundColor(this.theme.surface)
-                .borderRadius(this.theme.radiusCard)
-                .border({ width: 1, color: this.theme.border })
+                Text('去设置')
+                  .fontSize(11)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.theme.primary)
+                  .onClick(() => this.onOpenSettings())
               }
-            })
+              .width('100%')
+              .padding({ left: 16, right: 16 })
+            }
+
+            if (this.dirAppleError) {
+              Text(this.dirAppleError)
+                .fontSize(11)
+                .fontColor('#E5484D')
+                .width('100%')
+                .padding({ left: 16, right: 16 })
+            }
+            if (this.dirIndexError) {
+              Text(this.dirIndexError)
+                .fontSize(11)
+                .fontColor('#E5484D')
+                .width('100%')
+                .padding({ left: 16, right: 16 })
+            }
+
+            if (this.dirSearching) {
+              Column({ space: 8 }) {
+                LoadingProgress().width(30).height(30).color(this.theme.primary)
+                Text('正在搜索播客目录...')
+                  .fontSize(12.5)
+                  .fontColor(this.theme.textSecondary)
+              }
+              .layoutWeight(1)
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+            } else if (this.dirEntries.length === 0) {
+              Column({ space: 8 }) {
+                Text('未找到相关播客')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.theme.textPrimary)
+                Text('换个关键词，或清空搜索后手动添加 RSS')
+                  .fontSize(12)
+                  .fontColor(this.theme.textMuted)
+                Button('清空搜索')
+                  .height(34)
+                  .margin({ top: 4 })
+                  .padding({ left: 20, right: 20 })
+                  .borderRadius(this.theme.radiusPill)
+                  .backgroundColor(this.theme.surfaceSoft)
+                  .fontColor(this.theme.textSecondary)
+                  .fontSize(12.5)
+                  .onClick(() => this.clearDirectorySearch())
+              }
+              .layoutWeight(1)
+              .width('100%')
+              .justifyContent(FlexAlign.Center)
+              .padding({ left: 32, right: 32 })
+            } else {
+              List({ space: 10 }) {
+                ForEach(this.dirEntries, (entry: PodcastDirectoryEntry) => {
+                  ListItem() {
+                    Row({ space: 12 }) {
+                      Image(entry.artworkUrl)
+                        .width(52)
+                        .height(52)
+                        .borderRadius(this.theme.isEndfield ? 0 : 12)
+                        .backgroundColor(this.theme.surfaceSoft)
+                        .objectFit(ImageFit.Cover)
+                      Column({ space: 3 }) {
+                        Text(entry.title)
+                          .fontSize(14)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor(this.theme.textPrimary)
+                          .maxLines(1)
+                          .width('100%')
+                        Row({ space: 6 }) {
+                          Text(entry.author || '未知作者')
+                            .fontSize(11.5)
+                            .fontColor(this.theme.textSecondary)
+                            .maxLines(1)
+                            .layoutWeight(1)
+                          Text(entry.source === 'apple' ? 'Apple' : 'Index')
+                            .fontSize(9.5)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor(this.theme.primary)
+                            .backgroundColor(this.theme.primarySoft)
+                            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
+                            .borderRadius(6)
+                        }
+                        .width('100%')
+                        Text(entry.description)
+                          .fontSize(11.5)
+                          .fontColor(this.theme.textMuted)
+                          .maxLines(2)
+                          .width('100%')
+                      }
+                      .layoutWeight(1)
+                      .alignItems(HorizontalAlign.Start)
+
+                      Button(this.findSubscribedDirectoryFeed(entry) ? '已订阅' : '+ 订阅')
+                        .height(32)
+                        .fontSize(12)
+                        .backgroundColor(
+                          this.findSubscribedDirectoryFeed(entry)
+                            ? this.theme.surfaceSoft
+                            : this.theme.primary
+                        )
+                        .fontColor(
+                          this.findSubscribedDirectoryFeed(entry)
+                            ? this.theme.textSecondary
+                            : this.theme.textOnPrimary
+                        )
+                        .onClick(() => this.toggleDirectorySubscribe(entry))
+                    }
+                    .width('100%')
+                    .padding(12)
+                    .backgroundColor(this.theme.surface)
+                    .borderRadius(this.theme.radiusCard)
+                    .border({ width: 1, color: this.theme.border })
+                  }
+                }, (entry: PodcastDirectoryEntry) => `${entry.source}_${entry.sourceId}`)
+              }
+              .layoutWeight(1)
+              .padding({ left: 16, right: 16, bottom: 150 })
+            }
+          } else {
+            Row({ space: 8 }) {
+              TextInput({ placeholder: '输入自定义 RSS 播客地址...', text: this.customRssUrl })
+                .layoutWeight(1)
+                .height(38)
+                .fontSize(13)
+                .fontColor(this.theme.textPrimary)
+                .placeholderColor(this.theme.textMuted)
+                .backgroundColor(this.theme.surfaceSoft)
+                .borderRadius(this.theme.isEndfield ? 0 : 12)
+                .onChange((v: string) => {
+                  this.customRssUrl = v;
+                })
+
+              Button('添加')
+                .height(38)
+                .backgroundColor(this.theme.primary)
+                .fontColor(this.theme.textOnPrimary)
+                .onClick(() => {
+                  const url = this.customRssUrl.trim();
+                  if (!url.startsWith('http')) {
+                    return;
+                  }
+                  const custom: PodcastFeed = {
+                    id: `custom_${Date.now()}`,
+                    title: '自定义 RSS 播客',
+                    author: 'RSS',
+                    description: url,
+                    feedUrl: url,
+                    artworkUrl: '',
+                    language: 'en',
+                    category: '自定义',
+                    sortOrder: this.feeds.length + 1,
+                  };
+                  this.onSaveFeeds(this.feeds.concat([custom]));
+                  this.customRssUrl = '';
+                })
+            }
+            .padding({ left: 16, right: 16 })
+
+            List({ space: 10 }) {
+              ForEach(ALL_CURATED_PODCASTS, (feed: PodcastFeed) => {
+                ListItem() {
+                  Row({ space: 12 }) {
+                    Image(feed.artworkUrl)
+                      .width(52)
+                      .height(52)
+                      .borderRadius(this.theme.isEndfield ? 0 : 12)
+                      .backgroundColor(this.theme.surfaceSoft)
+                    Column({ space: 3 }) {
+                      Text(`[${this.langBadge(feed.language)}] ${feed.title}`)
+                        .fontSize(14)
+                        .fontWeight(FontWeight.Bold)
+                        .fontColor(this.theme.textPrimary)
+                        .maxLines(1)
+                      Text(feed.description)
+                        .fontSize(11.5)
+                        .fontColor(this.theme.textSecondary)
+                        .maxLines(2)
+                    }
+                    .layoutWeight(1)
+                    .alignItems(HorizontalAlign.Start)
+
+                    Button(this.isSubscribed(feed.id) ? '已订阅' : '+ 订阅')
+                      .height(32)
+                      .fontSize(12)
+                      .backgroundColor(this.isSubscribed(feed.id) ? this.theme.surfaceSoft : this.theme.primary)
+                      .fontColor(this.isSubscribed(feed.id) ? this.theme.textSecondary : this.theme.textOnPrimary)
+                      .onClick(() => this.toggleSubscribe(feed))
+                  }
+                  .width('100%')
+                  .padding(12)
+                  .backgroundColor(this.theme.surface)
+                  .borderRadius(this.theme.radiusCard)
+                  .border({ width: 1, color: this.theme.border })
+                }
+              })
+            }
+            .layoutWeight(1)
+            .padding({ left: 16, right: 16, bottom: 150 })
           }
-          .layoutWeight(1)
-          .padding({ left: 16, right: 16, bottom: 150 })
         }
         .layoutWeight(1)
       } else {
@@ -479,6 +763,32 @@ export struct PodcastView {
           }
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
+        } else if (this.filteredEpisodes().length === 0) {
+          Column({ space: 10 }) {
+            Text(this.loadError ? '播客单集加载失败' : '暂无最新单集')
+              .fontSize(14)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.theme.textPrimary)
+            Text(this.loadError ? '网络连接超时或受限，可点击下方按钮重试' : '订阅频道后，将自动聚合最新单集')
+              .fontSize(12)
+              .fontColor(this.theme.textMuted)
+              .textAlign(TextAlign.Center)
+            Button('重新加载')
+              .height(38)
+              .margin({ top: 6 })
+              .padding({ left: 24, right: 24 })
+              .borderRadius(this.theme.radiusPill)
+              .backgroundColor(this.theme.primary)
+              .fontColor(this.theme.textOnPrimary)
+              .fontSize(13)
+              .onClick(() => {
+                void this.loadEpisodes();
+              })
+          }
+          .width('100%')
+          .layoutWeight(1)
+          .justifyContent(FlexAlign.Center)
+          .padding({ left: 32, right: 32 })
         } else {
           List({ space: 10 }) {
             ForEach(this.filteredEpisodes(), (ep: PodcastEpisode) => {

@@ -26,6 +26,8 @@ export struct SettingsSheet {
   @State metingUrl: string = '';
   @State neteaseUrl: string = '';
   @State asrKey: string = '';
+  @State piKey: string = '';
+  @State piSecret: string = '';
   @State quality: number = 320;
   @State savedTip: string = '';
 
@@ -33,6 +35,8 @@ export struct SettingsSheet {
     this.metingUrl = this.settings.mscdMetingBaseUrl;
     this.neteaseUrl = this.settings.mscdNeteaseBaseUrl;
     this.asrKey = this.settings.asrApiKey;
+    this.piKey = this.settings.podcastIndexApiKey;
+    this.piSecret = this.settings.podcastIndexApiSecret;
     this.quality = this.settings.mscdQuality;
   }
 
@@ -50,6 +54,8 @@ export struct SettingsSheet {
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: this.settings.playbackRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
+      podcastIndexApiKey: this.settings.podcastIndexApiKey,
+      podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
     };
     this.onSaveSettings(next);
   }
@@ -68,6 +74,8 @@ export struct SettingsSheet {
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: this.settings.playbackRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
+      podcastIndexApiKey: this.piKey.trim(),
+      podcastIndexApiSecret: this.piSecret.trim(),
     };
     this.onSaveSettings(next);
     this.savedTip = '设置已保存';
@@ -218,10 +226,56 @@ export struct SettingsSheet {
           .backgroundColor(this.theme.surface)
           .borderRadius(this.theme.radiusCard)
           .border({ width: 1, color: this.theme.border })
+
+          // 3. Podcast Index 目录源（Apple 搜索无需密钥）
+          Text('播客目录 · Podcast Index')
+            .fontSize(14.5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.theme.textPrimary)
+            .width('100%')
+
+          Column({ space: 10 }) {
+            Text('Apple Podcasts 搜索无需密钥；Podcast Index 需在 podcastindex.org 免费申请 API Key 与 Secret，填写后在「播客库」搜索时自动聚合。')
+              .fontSize(11.5)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+
+            Text('API Key')
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+            TextInput({ placeholder: 'Podcast Index API Key', text: this.piKey })
+              .height(40)
+              .fontSize(13)
+              .fontColor(this.theme.textPrimary)
+              .backgroundColor(this.theme.surfaceSoft)
+              .onChange((v: string) => {
+                this.piKey = v;
+              })
+
+            Text('API Secret')
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+            TextInput({ placeholder: 'Podcast Index API Secret', text: this.piSecret })
+              .type(InputType.Password)
+              .height(40)
+              .fontSize(13)
+              .fontColor(this.theme.textPrimary)
+              .backgroundColor(this.theme.surfaceSoft)
+              .onChange((v: string) => {
+                this.piSecret = v;
+              })
+          }
+          .padding(14)
+          .backgroundColor(this.theme.surface)
+          .borderRadius(this.theme.radiusCard)
+          .border({ width: 1, color: this.theme.border })
         }
-        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
+        .padding({ left: 16, right: 16, top: 16, bottom: 28 })
       }
       .layoutWeight(1)
+      .clip(true)
 
       // 固定底部玻璃操作栏（系统沉浸光感仅对 Tabs 底栏/标题栏/弹窗等生效，自定义底栏使用同规格毛玻璃）
       Column({ space: 6 }) {

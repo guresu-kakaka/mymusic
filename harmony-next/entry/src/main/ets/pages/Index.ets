@@ -35,6 +35,7 @@ import { ImportWizardSheet } from '../components/ImportWizardSheet';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AppIcon } from '../components/AppIcon';
 import uiMaterial from '@ohos.arkui.uiMaterial';
+import { backDispatcher } from '../service/BackDispatcher';
 
 interface CatRect {
   x: number;
@@ -42,6 +43,8 @@ interface CatRect {
 }
 
 const HOME_CATEGORIES: string[] = ['推荐', '播客', '华语', '欧美', '日语', '动漫'];
+
+const SEARCH_PAGE_SIZE: number = 20;
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明主题光感。 */
 function withAlpha(hex: string, alpha: number): string {
@@ -302,6 +305,9 @@ struct Index {
   @State searchQuery: string = '';
   @State searchResults: TrackItem[] = [];
   @State searching: boolean = false;
+  @State searchLoadingMore: boolean = false;
+  @State searchPage: number = 0;
+  @State searchHasMore: boolean = true;
   @State searchHistory: string[] = [];
   @State cachedTracks: CachedTrack[] = [];
   @State cachingId: string = '';
@@ -388,6 +394,58 @@ struct Index {
     if (this.unsubscribePlayer) {
       this.unsubscribePlayer();
     }
+  }
+
+  // 系统返回（侧滑手势 / 返回键）统一分发：
+  // 本应用没有使用 router/Navigation 路由栈，覆盖层与子页面都是状态切换，
+  // 不拦截的话侧滑会直接退出到桌面。这里按“最深层优先”逐级关闭。
+  onBackPress(): boolean {
+    // 1. 子组件内部更深一层的面板（播放队列、播客排序/单源、歌单换源等）优先消费。
+    if (backDispatcher.dispatch()) {
+      return true;
+    }
+    // 2. Index 内联弹层。
+    if (this.createPlaylistVisible) {
+      this.setCreatePlaylistVisible(false);
+      return true;
+    }
+    if (this.cacheSheetVisible) {
+      this.cacheSheetVisible = false;
+      return true;
+    }
+    // 3. 一级全屏覆盖层（播放器可盖在歌单详情之上，故先判播放器）。
+    if (this.fullPlayerVisible) {
+      this.setFullPlayerVisible(false);
+      return true;
+    }
+    if (this.settingsVisible) {
+      this.setSettingsVisible(false);
+      return true;
+    }
+    if (this.importVisible) {
+      this.setImportVisible(false);
+      return true;
+    }
+    if (this.getActivePlaylist() !== null) {
+      this.setActivePlaylist('');
+      return true;
+    }
+    // 4. 搜索模式先退出。
+    if (this.searchMode) {
+      this.setSearchMode(false);
+      return true;
+    }
+    // 5. 非首页 Tab 先回到首页。
+    if (this.rootTab !== 'home') {
+      this.switchTab('home');
+      return true;
+    }
+    // 6. 启动屏展示期间拦截，避免误退。
+    if (this.bootSplashVisible) {
+      return true;
+    }
+    // 首页：交给系统默认行为（退出应用）。
+    return false;
   }
 
   private async loadHomeCategory(cat: string): Promise<void> {
@@ -622,12 +680,52 @@ struct Index {
     }
     this.addSearchHistory(q);
     this.searching = true;
+    this.searchPage = 0;
+    this.searchHasMore = true;
     try {
-      this.searchResults = await searchMscdTracks(q, this.settings, 20);
+      const items = await searchMscdTracks(q, this.settings, SEARCH_PAGE_SIZE, 0);
+      this.searchResults = items;
+      this.searchHasMore = items.length >= SEARCH_PAGE_SIZE;
     } catch {
       this.searchResults = [];
+      this.searchHasMore = false;
     } finally {
       this.searching = false;
+    }
+  }
+
+  // 滚动到底加载下一页；按歌曲 id 去重，避免网易云 offset 边界重复。
+  private async loadMoreSearch(): Promise<void> {
+    const q = this.searchQuery.trim();
+    if (!q || this.searching || this.searchLoadingMore || !this.searchHasMore) {
+      return;
+    }
+    this.searchLoadingMore = true;
+    const nextPage = this.searchPage + 1;
+    try {
+      const items = await searchMscdTracks(
+        q,
+        this.settings,
+        SEARCH_PAGE_SIZE,
+        nextPage * SEARCH_PAGE_SIZE
+      );
+      if (items.length > 0) {
+        const existing = new Set<string>(this.searchResults.map((t) => t.id));
+        const merged = this.searchResults.slice();
+        for (let i = 0; i < items.length; i++) {
+          if (!existing.has(items[i].id)) {
+            merged.push(items[i]);
+            existing.add(items[i].id);
+          }
+        }
+        this.searchResults = merged;
+        this.searchPage = nextPage;
+      }
+      this.searchHasMore = items.length >= SEARCH_PAGE_SIZE;
+    } catch {
+      // 保留已加载结果，下次触底可重试。
+    } finally {
+      this.searchLoadingMore = false;
     }
   }
 
@@ -696,6 +794,8 @@ struct Index {
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: this.settings.playbackRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
+      podcastIndexApiKey: this.settings.podcastIndexApiKey,
+      podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
     });
   }
 
@@ -716,6 +816,8 @@ struct Index {
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: nextRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
+      podcastIndexApiKey: this.settings.podcastIndexApiKey,
+      podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
     });
   }
 
@@ -1073,6 +1175,9 @@ struct Index {
         this.searchQuery = '';
         this.searchResults = [];
         this.searching = false;
+        this.searchLoadingMore = false;
+        this.searchPage = 0;
+        this.searchHasMore = true;
       }
     });
   }
@@ -1138,7 +1243,11 @@ struct Index {
 
   private playFavorites(): void {
     if (this.favorites.length === 0) {
-      promptAction.showToast({ message: '还没有收藏歌曲', duration: 2000 });
+      promptAction.showToast({
+        message: '还没有收藏歌曲',
+        duration: 2000,
+        bottom: this.currentTrack ? 218 : 120,
+      });
       return;
     }
     this.playTrack(this.favorites[0], this.favorites);
@@ -1147,7 +1256,11 @@ struct Index {
 
   private playRecent(): void {
     if (this.recentTracks.length === 0) {
-      promptAction.showToast({ message: '还没有播放记录', duration: 2000 });
+      promptAction.showToast({
+        message: '还没有播放记录',
+        duration: 2000,
+        bottom: this.currentTrack ? 218 : 120,
+      });
       return;
     }
     this.playTrack(this.recentTracks[0], this.recentTracks);
@@ -1725,12 +1838,35 @@ struct Index {
                   })
                 }
               })
+
+              if (this.searchResults.length > 0) {
+                ListItem() {
+                  Row({ space: 8 }) {
+                    if (this.searchLoadingMore) {
+                      LoadingProgress().width(18).height(18).color(this.theme.primary)
+                      Text('正在加载更多...')
+                        .fontSize(12)
+                        .fontColor(this.theme.textMuted)
+                    } else if (!this.searchHasMore) {
+                      Text('没有更多结果了')
+                        .fontSize(12)
+                        .fontColor(this.theme.textMuted)
+                    }
+                  }
+                  .width('100%')
+                  .justifyContent(FlexAlign.Center)
+                  .padding({ top: 8, bottom: 8 })
+                }
+              }
             }
             .width('100%')
             .height('100%')
             .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 150 })
             .onScroll((_x: number, y: number) => this.onContentScroll(y))
             .onReachStart(() => this.onContentReachStart())
+            .onReachEnd(() => {
+              void this.loadMoreSearch();
+            })
             .transition(contentTransition())
           }
         } else if (this.rootTab === 'home') {
@@ -1739,6 +1875,11 @@ struct Index {
               PodcastView({
                 theme: this.theme,
                 feeds: this.podcastFeeds,
+                podcastIndexApiKey: this.settings.podcastIndexApiKey,
+                podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
+                onOpenSettings: () => {
+                  this.setSettingsVisible(true);
+                },
                 onSaveFeeds: (next: PodcastFeed[]) => {
                   this.podcastFeeds = next;
                   StorageService.getInstance().savePodcastFeeds(next);
@@ -2055,7 +2196,7 @@ struct Index {
                 .width('100%')
               }
             }
-            .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 150 })
+            .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 196 })
           }
           .width('100%')
           .height('100%')
@@ -2250,26 +2391,30 @@ struct Index {
           // MiniPlayer floating glass card
           Column() {
           Row({ space: 12 }) {
-            Image(this.currentTrack?.coverUrl || $r('app.media.startIcon'))
-              .width(42)
-              .height(42)
-              .borderRadius(this.theme.isEndfield ? 0 : 10)
-              .backgroundColor(this.theme.surfaceSoft)
+            // 封面 + 歌名 + 中间弹性留白整体可点展开；右侧播放/下一首按钮独立响应。
+            Row({ space: 12 }) {
+              Image(this.currentTrack?.coverUrl || $r('app.media.startIcon'))
+                .width(42)
+                .height(42)
+                .borderRadius(this.theme.isEndfield ? 0 : 10)
+                .backgroundColor(this.theme.surfaceSoft)
 
-            Column({ space: 2 }) {
-              Text(this.currentTrack ? this.currentTrack.title : '音響再生装置 〇一')
-                .fontSize(13.5)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(this.theme.textPrimary)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(this.currentTrack ? this.currentTrack.artist : '下滑首页发现喜欢的旋律')
-                .fontSize(11)
-                .fontColor(this.theme.textSecondary)
-                .maxLines(1)
+              Column({ space: 2 }) {
+                Text(this.currentTrack ? this.currentTrack.title : '音響再生装置 〇一')
+                  .fontSize(13.5)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.theme.textPrimary)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                Text(this.currentTrack ? this.currentTrack.artist : '下滑首页发现喜欢的旋律')
+                  .fontSize(11)
+                  .fontColor(this.theme.textSecondary)
+                  .maxLines(1)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
             }
             .layoutWeight(1)
-            .alignItems(HorizontalAlign.Start)
             .onClick(() => {
               if (this.currentTrack) {
                 this.setFullPlayerVisible(true);
@@ -2527,6 +2672,8 @@ struct Index {
               subtitleDisplayMode: mode,
               playbackRate: this.settings.playbackRate,
               autoCheckUpdate: this.settings.autoCheckUpdate,
+              podcastIndexApiKey: this.settings.podcastIndexApiKey,
+              podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
             });
           },
           onTranslatePodcast: () => {

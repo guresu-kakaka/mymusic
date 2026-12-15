@@ -8,6 +8,7 @@ import {
 } from '../model/Types';
 import { AppIcon } from './AppIcon';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
+import { backDispatcher } from '../service/BackDispatcher';
 
 @Component
 export struct PlaylistDetailSheet {
@@ -27,6 +28,25 @@ export struct PlaylistDetailSheet {
   @State searchingRematch: boolean = false;
   @State batchRematching: boolean = false;
   @State statusTip: string = '';
+  private unregisterBack: (() => void) | null = null;
+
+  aboutToAppear(): void {
+    // 系统返回：手动换源面板打开时先关闭它，否则交给 Index 关闭整个歌单详情。
+    this.unregisterBack = backDispatcher.register(() => {
+      if (this.rematchRow !== null) {
+        this.rematchRow = null;
+        return true;
+      }
+      return false;
+    });
+  }
+
+  aboutToDisappear(): void {
+    if (this.unregisterBack) {
+      this.unregisterBack();
+      this.unregisterBack = null;
+    }
+  }
 
   private playableTracks(): TrackItem[] {
     const out: TrackItem[] = [];

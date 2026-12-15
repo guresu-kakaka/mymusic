@@ -138,6 +138,8 @@ export interface AppSettings {
   subtitleDisplayMode: SubtitleDisplayMode;
   playbackRate: number;
   autoCheckUpdate: boolean;
+  podcastIndexApiKey: string;
+  podcastIndexApiSecret: string;
 }
 
 export interface ThemePalette {

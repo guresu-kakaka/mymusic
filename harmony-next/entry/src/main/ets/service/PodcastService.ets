@@ -1,4 +1,6 @@
 import { http } from '@kit.NetworkKit';
+import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+import { util } from '@kit.ArkTS';
 import {
   AppSettings,
   BilingualSubtitleLine,
@@ -421,4 +423,266 @@ export async function generatePodcastBilingualSubtitles(
     });
   }
   return lines;
+}
+
+// ==================== 播客目录搜索：Apple Podcasts / Podcast Index ====================
+
+export type PodcastDirectorySource = 'apple' | 'podcastindex';
+
+export interface PodcastDirectoryEntry {
+  source: PodcastDirectorySource;
+  sourceId: string;
+  title: string;
+  author: string;
+  description: string;
+  feedUrl: string;
+  artworkUrl: string;
+  language: PodcastLanguage;
+  category: string;
+}
+
+export interface PodcastDirectoryResult {
+  entries: PodcastDirectoryEntry[];
+  appleError: string;
+  indexError: string;
+  indexConfigured: boolean;
+}
+
+function detectPodcastLanguage(text: string): PodcastLanguage {
+  if (/[\u3040-\u30ff]/.test(text)) {
+    return 'ja';
+  }
+  if (/[\u4e00-\u9fff]/.test(text)) {
+    return 'zh';
+  }
+  return 'en';
+}
+
+function upgradeAppleArtwork(url: string): string {
+  if (!url) {
+    return '';
+  }
+  return url.replace(/\/\d+x\d+bb\.(jpg|jpeg|png|webp)/i, '/600x600bb.$1');
+}
+
+function normalizeFeedUrl(url: string): string {
+  return (url || '').trim().replace(/\/+$/, '').toLowerCase();
+}
+
+interface ApplePodcastRaw {
+  collectionId?: number;
+  collectionName?: string;
+  artistName?: string;
+  feedUrl?: string;
+  artworkUrl100?: string;
+  primaryGenreName?: string;
+  description?: string;
+}
+
+interface AppleSearchResponse {
+  resultCount?: number;
+  results?: ApplePodcastRaw[];
+}
+
+/** Apple iTunes Search：免密钥，返回可直接订阅的 RSS feedUrl。 */
+export async function searchApplePodcasts(
+  term: string,
+  limit: number = 20
+): Promise<PodcastDirectoryEntry[]> {
+  const q = term.trim();
+  if (!q) {
+    return [];
+  }
+  const url =
+    `https://itunes.apple.com/search?media=podcast&limit=${limit}` +
+    `&term=${encodeURIComponent(q)}`;
+  const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 10000);
+  if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) {
+    throw new Error(`Apple search HTTP ${res.statusCode}`);
+  }
+  const data = JSON.parse(res.body) as AppleSearchResponse;
+  const out: PodcastDirectoryEntry[] = [];
+  const results = data.results ?? [];
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    const feedUrl = upgradeHttps((r.feedUrl ?? '').trim());
+    const title = (r.collectionName ?? '').trim();
+    if (!feedUrl || !title) {
+      continue;
+    }
+    const author = (r.artistName ?? '').trim();
+    const genre = (r.primaryGenreName ?? '').trim();
+    const description = (r.description ?? '').trim() || genre;
+    out.push({
+      source: 'apple',
+      sourceId: String(r.collectionId ?? feedUrl),
+      title,
+      author,
+      description,
+      feedUrl,
+      artworkUrl: upgradeAppleArtwork(r.artworkUrl100 ?? ''),
+      language: detectPodcastLanguage(`${title} ${author} ${description}`),
+      category: genre,
+    });
+  }
+  return out;
+}
+
+async function sha1Hex(text: string): Promise<string> {
+  const md = cryptoFramework.createMd('SHA1');
+  const encoder = new util.TextEncoder();
+  const bytes = encoder.encodeInto(text);
+  md.updateSync({ data: bytes });
+  const digest = md.digestSync();
+  let hex = '';
+  for (let i = 0; i < digest.data.length; i++) {
+    hex += digest.data[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+interface PiFeedRaw {
+  id?: number;
+  title?: string;
+  author?: string;
+  url?: string;
+  artwork?: string;
+  description?: string;
+  language?: string;
+  categories?: Object;
+}
+
+interface PiSearchResponse {
+  status?: string;
+  feeds?: PiFeedRaw[];
+}
+
+function piCategoriesToString(cats: Object | undefined): string {
+  if (!cats) {
+    return '';
+  }
+  if (Array.isArray(cats)) {
+    const arr = cats as string[];
+    const parts: string[] = [];
+    for (let i = 0; i < arr.length; i++) {
+      parts.push(String(arr[i]));
+    }
+    return parts.join(' / ');
+  }
+  const rec = cats as Record<string, Object>;
+  const keys = Object.keys(rec);
+  const parts: string[] = [];
+  for (let i = 0; i < keys.length; i++) {
+    parts.push(String(rec[keys[i]]));
+  }
+  return parts.join(' / ');
+}
+
+function mapPiLanguage(raw: string, fallbackText: string): PodcastLanguage {
+  const l = (raw || '').toLowerCase();
+  if (l.startsWith('zh')) {
+    return 'zh';
+  }
+  if (l.startsWith('ja')) {
+    return 'ja';
+  }
+  if (l.startsWith('en')) {
+    return 'en';
+  }
+  return detectPodcastLanguage(fallbackText);
+}
+
+/** Podcast Index：需在 podcastindex.org 申请 API Key/Secret，按官方规则生成 SHA1 鉴权头。 */
+export async function searchPodcastIndex(
+  term: string,
+  apiKey: string,
+  apiSecret: string,
+  limit: number = 20
+): Promise<PodcastDirectoryEntry[]> {
+  const q = term.trim();
+  if (!q || !apiKey || !apiSecret) {
+    return [];
+  }
+  const date = Math.floor(Date.now() / 1000).toString();
+  const auth = await sha1Hex(`${apiKey}${apiSecret}${date}`);
+  const url =
+    `https://api.podcastindex.org/api/1.0/search/byterm?q=${encodeURIComponent(q)}` +
+    `&max=${limit}`;
+  const headers: Record<string, string> = {};
+  headers['X-Auth-Key'] = apiKey;
+  headers['X-Auth-Date'] = date;
+  headers['Authorization'] = auth;
+  headers['User-Agent'] = 'MymusicHarmony/1.2';
+  const res = await httpRequestText(url, http.RequestMethod.GET, headers, undefined, 10000);
+  if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) {
+    throw new Error(`Podcast Index HTTP ${res.statusCode}`);
+  }
+  const data = JSON.parse(res.body) as PiSearchResponse;
+  const out: PodcastDirectoryEntry[] = [];
+  const feeds = data.feeds ?? [];
+  for (let i = 0; i < feeds.length; i++) {
+    const f = feeds[i];
+    const feedUrl = upgradeHttps((f.url ?? '').trim());
+    const title = (f.title ?? '').trim();
+    if (!feedUrl || !title) {
+      continue;
+    }
+    const author = (f.author ?? '').trim();
+    const description = (f.description ?? '').trim();
+    out.push({
+      source: 'podcastindex',
+      sourceId: String(f.id ?? feedUrl),
+      title,
+      author,
+      description,
+      feedUrl,
+      artworkUrl: upgradeHttps((f.artwork ?? '').trim()),
+      language: mapPiLanguage(f.language ?? '', `${title} ${author} ${description}`),
+      category: piCategoriesToString(f.categories),
+    });
+  }
+  return out;
+}
+
+/** 聚合两个目录源：Apple 优先，按 RSS 地址去重；单源失败不影响另一源。 */
+export async function searchPodcastDirectory(
+  term: string,
+  piApiKey: string,
+  piApiSecret: string
+): Promise<PodcastDirectoryResult> {
+  const result: PodcastDirectoryResult = {
+    entries: [],
+    appleError: '',
+    indexError: '',
+    indexConfigured: !!(piApiKey.trim() && piApiSecret.trim()),
+  };
+  const seen = new Set<string>();
+  const pushUnique = (list: PodcastDirectoryEntry[]): void => {
+    for (let i = 0; i < list.length; i++) {
+      const key = normalizeFeedUrl(list[i].feedUrl);
+      if (key && seen.has(key)) {
+        continue;
+      }
+      if (key) {
+        seen.add(key);
+      }
+      result.entries.push(list[i]);
+    }
+  };
+
+  try {
+    pushUnique(await searchApplePodcasts(term));
+  } catch {
+    result.appleError = 'Apple Podcasts 搜索失败，请检查网络后重试';
+  }
+
+  if (result.indexConfigured) {
+    try {
+      pushUnique(await searchPodcastIndex(term, piApiKey.trim(), piApiSecret.trim()));
+    } catch {
+      result.indexError = 'Podcast Index 搜索失败，请检查 Key/Secret 或网络';
+    }
+  }
+
+  return result;
 }

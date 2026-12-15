@@ -278,9 +278,11 @@ export struct ImportWizardSheet {
             .border({ width: 1, color: this.theme.border })
           }
         }
+        .width('100%')
         .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.safeBottomVp })
       }
       .layoutWeight(1)
+      .align(Alignment.TopStart)
     }
     .width('100%')
     .height('100%')
