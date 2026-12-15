@@ -86,13 +86,13 @@ npx expo run:ios
 
 ## 装机到纯血鸿蒙手机（HarmonyOS NEXT 5.0+ / API 12+）教程
 
-仓库已提供独立纯原生 ArkTS / ArkUI 工程目录 [`harmony-next/`](./harmony-next/)（支持 120Hz 原生渲染、鸿蒙 `AVPlayer + AVSession` 后台播控中心、6 套主题、MSCD 优先歌单导入与播客双语字幕）。
+仓库已提供独立纯原生 ArkTS / ArkUI 工程目录 [`harmonyOS/`](./harmonyOS/)（支持 120Hz 原生渲染、鸿蒙 `AVPlayer + AVSession` 后台播控中心、6 套主题、MSCD 优先歌单导入与播客双语字幕）。
 
 ### 方式一：原生 `.hap` 编译安装（DevEco Studio 3 步）
 
 1. **安装 DevEco Studio**：从华为开发者联盟下载安装最新 **DevEco Studio 5.x**（自带 HarmonyOS NEXT API 12 SDK、`ohpm` 与 `hvigor`）。
 2. **打开工程并自动签名**：
-   - 在 DevEco Studio 中点击 **Open**，选择本仓库内的 `harmony-next/` 目录。
+   - 在 DevEco Studio 中点击 **Open**，选择本仓库内的 `harmonyOS/` 目录。
    - 用数据线连接纯血鸿蒙手机（手机需在「设置 → 系统 → 开发者选项」打开 **USB 调试**）。
    - 点击菜单 **File → Project Structure → Signing Configs**，勾选 **Automatically generate signature** 并登录华为账号完成真机调试签名。
 3. **一键编译安装**：
@@ -106,7 +106,7 @@ npx expo run:ios
 2. 前往本仓库 [Releases 页面](https://github.com/guresu-kakaka/mymusic/releases) 下载最新 Android 安装包（如 `OnkyoUnit01-v1.2.3.apk`）。
 3. 通过「卓易通」打开并安装该 `.apk`，即可在桌面生成图标直接使用完整版功能（支持 App 内一键更新）。
 
-> 更多鸿蒙原生版细节请见 [harmony-next/README.md](./harmony-next/README.md)。
+> 更多鸿蒙原生版细节请见 [harmonyOS/README.md](./harmonyOS/README.md)。
 
 ---
 

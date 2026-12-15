@@ -21,7 +21,7 @@ coverage/
 .hvigor/
 .idea/
 oh_modules/
-harmony-next/entry/build/
+harmonyOS/entry/build/
 .sign/
 .signing/
 *.cer

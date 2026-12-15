@@ -13,7 +13,7 @@
 ## 编译与装机到纯血鸿蒙手机（3 步）
 1. **安装 DevEco Studio**：从华为开发者联盟下载安装最新 **DevEco Studio 5.x**（自带 HarmonyOS NEXT API 12 SDK、ohpm 与 hvigor）。
 2. **打开工程并自动签名**：
-   - 在 DevEco Studio 中点击 **Open**，选择本目录：`harmony-next/`。
+   - 在 DevEco Studio 中点击 **Open**，选择本目录：`harmonyOS/`。
    - 用数据线连接纯血鸿蒙手机（手机需在「设置 → 系统 → 开发者选项」打开 **USB 调试**）。
    - 点击菜单 **File → Project Structure → Signing Configs**，勾选 **Automatically generate signature** 并登录华为账号完成真机调试签名。
 3. **一键编译安装**：
