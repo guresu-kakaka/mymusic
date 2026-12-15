@@ -16,7 +16,7 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     author: 'BBC World Service',
     description: 'BBC 全球每日新闻播客，英式标准发音精听首选',
     feedUrl: 'https://podcasts.files.bbci.co.uk/p02nq0gn.rss',
-    artworkUrl: 'https://ichef.bbci.co.uk/images/ic/640x640/p02nq0gn.jpg',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/f1/4f/d1/f14fd1cf-7b5c-0bb7-683d-325c83bb089e/mza_17540730169954302156.jpg/600x600bb.jpg',
     language: 'en',
     category: '新闻资讯',
     sortOrder: 0,
@@ -27,7 +27,7 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     author: 'NPR',
     description: 'NPR 实用生活技巧指南，清晰美式口语与实用表达',
     feedUrl: 'https://feeds.npr.org/510338/podcast.xml',
-    artworkUrl: 'https://media.npr.org/assets/img/2022/09/23/life-kit_tile_npr-network-01_sq-7252748b2d5b20d1741579a0f1215499c2f0c526.jpg',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ef/be/84/efbe842a-b2b0-53fd-efe7-3b90eaeda8f0/mza_266205389945852937.jpg/600x600bb.jpg',
     language: 'en',
     category: '生活技能',
     sortOrder: 1,
@@ -38,7 +38,7 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     author: 'BBC Learning English',
     description: '每期 6 分钟地道英式对话，话题轻松易跟读',
     feedUrl: 'https://podcasts.files.bbci.co.uk/p02pc9tn.rss',
-    artworkUrl: 'https://ichef.bbci.co.uk/images/ic/640x640/p02pc9tn.jpg',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ba/98/35/ba9835eb-1ef3-60e4-bf05-3d141b8d1c7a/mza_3844641997714022659.jpg/600x600bb.jpg',
     language: 'en',
     category: '英语精听',
     sortOrder: 2,
@@ -47,12 +47,23 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     id: 'ted_talks_daily',
     title: 'TED Talks Daily',
     author: 'TED',
-    description: '每日精选 TED 演讲音频，拓宽视野与进阶听力',
-    feedUrl: 'https://feeds.feedburner.com/TEDTalks_audio',
-    artworkUrl: 'https://pi.tedcdn.com/r/talkstar-assets.s3.amazonaws.com/production/playlists/playlist_398/reconnect_with_nature.jpg',
+    description: '每日精选 TED 英文演讲，涵盖科技、心理与前沿思想',
+    feedUrl: 'https://feeds.acast.com/public/shows/67587e77c705e441797aff96',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/2e/cf/99/2ecf996f-71f7-604f-b0a0-43116b9d6619/mza_10257768296573848480.png/600x600bb.jpg',
     language: 'en',
-    category: '演讲思辨',
+    category: '演讲思想',
     sortOrder: 3,
+  },
+  {
+    id: 'npr_planet_money',
+    title: 'Planet Money',
+    author: 'NPR',
+    description: '用生动故事讲解全球经济与商业现象的王牌美语播客',
+    feedUrl: 'https://feeds.npr.org/510289/podcast.xml',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/85/df/53/85df5334-0fae-28a9-2bc4-b97b81061d0e/mza_10839245066228881011.jpg/600x600bb.jpg',
+    language: 'en',
+    category: '商业经济',
+    sortOrder: 4,
   },
   {
     id: 'nhk_radio_news',
@@ -60,21 +71,54 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     author: 'NHK',
     description: 'NHK 官方日语新闻广播，最标准播音腔日语精听',
     feedUrl: 'https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml',
-    artworkUrl: 'https://www.nhk.or.jp/radionews/images/podcast_logo.png',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/74/18/13/741813fb-4590-7f98-9723-6129532d5402/mza_12541061958878865421.png/600x600bb.jpg',
     language: 'ja',
     category: '日语新闻',
-    sortOrder: 4,
+    sortOrder: 5,
   },
   {
     id: 'yuyu_nihongo',
     title: 'YUYUの日本語Podcast',
     author: 'YUYU',
-    description: '语速自然清晰的中高级日语日常话题播客',
-    feedUrl: 'https://anchor.fm/s/404b8e7c/podcast/rss',
-    artworkUrl: 'https://d3t3ozftmdmh3i.cloudfront.net/production/podcast_uploaded_nologo/10644300/10644300-1657579779706-c04d348f5a755.jpg',
+    description: '自然清晰的慢速/中速日语日常文化聊天，N3-N1 必听',
+    feedUrl: 'https://anchor.fm/s/cda85d4/podcast/rss',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/d4/3a/fe/d43afe57-d9d9-d4ee-7bf4-58c4e9b765a9/mza_14976061900079999822.jpg/600x600bb.jpg',
     language: 'ja',
-    category: '日语精听',
-    sortOrder: 5,
+    category: '日语学习',
+    sortOrder: 6,
+  },
+  {
+    id: 'teppei_beginner',
+    title: 'Nihongo con Teppei (初級)',
+    author: 'Teppei',
+    description: '超人气日语初学者播客，每期 4-5 分钟轻松磨耳朵',
+    feedUrl: 'http://nihongoconteppei.com/feed/podcast',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts123/v4/6a/30/4c/6a304ce0-6794-5472-f436-c687bdda2745/mza_7253643594919702969.png/600x600bb.jpg',
+    language: 'ja',
+    category: '日语入门',
+    sortOrder: 7,
+  },
+  {
+    id: 'rebuild_fm',
+    title: 'Rebuild',
+    author: 'Tatsuhiko Miyagawa',
+    description: '日本知名科技、软件开发与互联网文化深度对谈播客',
+    feedUrl: 'https://feeds.rebuild.fm/rebuildfm',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/d6/20/fe/d620fea4-8f14-8402-1041-0388a31720e6/mza_1949949944137970976.jpg/600x600bb.jpg',
+    language: 'ja',
+    category: '日语科技',
+    sortOrder: 8,
+  },
+  {
+    id: 'coten_radio',
+    title: 'コテンラジオ (COTEN RADIO)',
+    author: 'COTEN',
+    description: '日本 Apple 榜单常驻冠军，轻松有趣的历史文化日语播客',
+    feedUrl: 'https://anchor.fm/s/8c2088c/podcast/rss',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts115/v4/e3/bd/be/e3bdbe9a-ebe1-03be-2fd2-658c5e64825a/mza_10324805544078569436.jpg/600x600bb.jpg',
+    language: 'ja',
+    category: '日本历史',
+    sortOrder: 9,
   },
 ];
 
@@ -250,10 +294,12 @@ export function episodeToTrack(ep: PodcastEpisode): TrackItem {
   };
 }
 
+interface MyMemoryResponseData {
+  translatedText?: string;
+}
+
 interface MyMemoryResp {
-  responseData?: {
-    translatedText?: string;
-  };
+  responseData?: MyMemoryResponseData;
 }
 
 async function translateLineToZh(text: string, lang: PodcastLanguage): Promise<string> {
@@ -278,9 +324,14 @@ async function translateLineToZh(text: string, lang: PodcastLanguage): Promise<s
   return text;
 }
 
-function parseSrtOrVtt(raw: string): Array<{ timeMs: number; text: string }> {
+interface SubtitleCue {
+  timeMs: number;
+  text: string;
+}
+
+function parseSrtOrVtt(raw: string): SubtitleCue[] {
   const blocks = raw.replace(/\r/g, '').split(/\n\n+/);
-  const out: Array<{ timeMs: number; text: string }> = [];
+  const out: SubtitleCue[] = [];
   const tsRe = /(\d{1,2}:)?(\d{2}):(\d{2})[.,](\d{3})\s*-->/;
 
   for (let i = 0; i < blocks.length; i++) {

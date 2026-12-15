@@ -16,3 +16,14 @@ android/.cxx/
 *.orig.*
 .DS_Store
 coverage/
+
+# HarmonyOS NEXT / DevEco Studio build, cache, dependencies & signing
+.hvigor/
+.idea/
+oh_modules/
+harmony-next/entry/build/
+.sign/
+.signing/
+*.cer
+*.p7b
+*.hap

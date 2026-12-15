@@ -28,6 +28,25 @@ export interface TrackItem {
   transcriptUrl?: string;
 }
 
+// 本地播放行为信号：按「歌名|歌手」聚合，用于口味画像（完播/跳过/普通播放）。
+export interface TasteSignal {
+  key: string;
+  title: string;
+  artist: string;
+  playCount: number;
+  completeCount: number;
+  skipCount: number;
+  lastPlayAt: number;
+}
+
+// 个性化推荐条目：曲目 + 推荐理由 + 权重分 + 种子来源。
+export interface DailyRecommendation {
+  track: TrackItem;
+  reason: string;
+  score: number;
+  seedInfo: string;
+}
+
 export interface PlaylistTrackRow {
   rowId: string;
   rawTitle: string;
@@ -59,6 +78,18 @@ export interface RawImportTrack {
 export interface LyricLine {
   timeMs: number;
   text: string;
+  translated?: string;
+}
+
+export interface CachedTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  coverUrl: string;
+  path: string;
+  size: number;
+  cachedAt: number;
 }
 
 export interface BilingualSubtitleLine {

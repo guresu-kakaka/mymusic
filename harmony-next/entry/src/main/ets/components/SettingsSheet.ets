@@ -1,5 +1,17 @@
 import { AppSettings, ThemeId, ThemePalette } from '../model/Types';
 import { THEME_LIST } from '../theme/Themes';
+import { AppIcon } from './AppIcon';
+
+/** 将 #RRGGBB 转为 #AARRGGBB，用于半透明主题光带。 */
+function withAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) {
+    return hex;
+  }
+  const a = Math.max(0, Math.min(255, Math.round(alpha * 255)));
+  const ah = a.toString(16).padStart(2, '0').toUpperCase();
+  return `#${ah}${clean.toUpperCase()}`;
+}
 
 @Component
 export struct SettingsSheet {
@@ -9,6 +21,8 @@ export struct SettingsSheet {
   onClose: () => void = () => {};
   onSaveSettings: (next: AppSettings) => void = () => {};
 
+  @StorageProp('safeTopVp') safeTopVp: number = 0;
+  @StorageProp('safeBottomVp') safeBottomVp: number = 0;
   @State metingUrl: string = '';
   @State neteaseUrl: string = '';
   @State asrKey: string = '';
@@ -62,10 +76,14 @@ export struct SettingsSheet {
   build() {
     Column() {
       Row() {
-        Text('← 返回')
+      Row({ space: 2 }) {
+        AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
+        Text('返回')
           .fontSize(14)
           .fontColor(this.theme.primary)
-          .onClick(() => this.onClose())
+      }
+      .padding({ left: 4, right: 8, top: 6, bottom: 6 })
+      .onClick(() => this.onClose())
         Blank()
         Text('设置与风格')
           .fontSize(16)
@@ -77,7 +95,7 @@ export struct SettingsSheet {
           .fontColor(this.theme.textMuted)
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+      .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })
 
       Scroll() {
         Column({ space: 14 }) {
@@ -108,9 +126,14 @@ export struct SettingsSheet {
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
 
-                Text(item.id === this.settings.themeId ? '✓ 当前' : '切换')
-                  .fontSize(12)
-                  .fontColor(item.id === this.settings.themeId ? this.theme.primary : this.theme.textMuted)
+                Row({ space: 3 }) {
+                  if (item.id === this.settings.themeId) {
+                    AppIcon({ iconResource: $r('app.media.ic_check'), iconSize: 13, iconColor: this.theme.primary })
+                  }
+                  Text(item.id === this.settings.themeId ? '当前' : '切换')
+                    .fontSize(12)
+                    .fontColor(item.id === this.settings.themeId ? this.theme.primary : this.theme.textMuted)
+                }
               }
               .width('100%')
               .padding(12)
@@ -190,28 +213,48 @@ export struct SettingsSheet {
                 this.asrKey = v;
               })
 
-            Button('保存设置')
-              .width('100%')
-              .height(42)
-              .backgroundColor(this.theme.primary)
-              .fontColor(this.theme.textOnPrimary)
-              .onClick(() => this.saveConfig())
-
-            if (this.savedTip) {
-              Text(this.savedTip)
-                .fontSize(12)
-                .fontColor(this.theme.success)
-                .width('100%')
-            }
           }
           .padding(14)
           .backgroundColor(this.theme.surface)
           .borderRadius(this.theme.radiusCard)
           .border({ width: 1, color: this.theme.border })
         }
-        .padding(16)
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 })
       }
       .layoutWeight(1)
+
+      // 固定底部玻璃操作栏（系统沉浸光感仅对 Tabs 底栏/标题栏/弹窗等生效，自定义底栏使用同规格毛玻璃）
+      Column({ space: 6 }) {
+        Button('保存设置')
+          .width('100%')
+          .height(44)
+          .borderRadius(this.theme.radiusPill)
+          .backgroundColor(this.theme.primary)
+          .fontColor(this.theme.textOnPrimary)
+          .onClick(() => this.saveConfig())
+
+        if (this.savedTip) {
+          Text(this.savedTip)
+            .fontSize(12)
+            .fontColor(this.theme.success)
+        }
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 10, bottom: 10 + this.safeBottomVp })
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+        colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+        adaptiveColor: AdaptiveColor.AVERAGE,
+        scale: 1.0,
+      })
+      .linearGradient({
+        direction: GradientDirection.Top,
+        colors: [
+          [withAlpha(this.theme.primary, 0.20), 0.0],
+          [withAlpha(this.theme.primarySoft, 0.12), 0.35],
+          [withAlpha(this.theme.surface, 0.78), 1.0],
+        ],
+      })
+      .border({ width: { top: 1 }, color: withAlpha(this.theme.primary, 0.25) })
     }
     .width('100%')
     .height('100%')

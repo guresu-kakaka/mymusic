@@ -7,7 +7,7 @@ import {
   TrackItem,
   UserPlaylist,
 } from '../model/Types';
-import { httpRequestText, upgradeHttps } from './HttpUtil';
+import { httpRequestText, upgradeHttps, httpResolveRedirect } from './HttpUtil';
 import { searchMscdTracks } from './MscdService';
 
 export interface ParsedPlaylistMeta {
@@ -20,33 +20,145 @@ export interface ParsedPlaylistMeta {
   tracks: RawImportTrack[];
 }
 
+interface NeteaseDetailTrack {
+  id?: number;
+  name?: string;
+  ar?: NeteaseDetailArtist[];
+  al?: NeteaseDetailAlbum;
+  dt?: number;
+}
+
+interface NeteaseDetailArtist {
+  name?: string;
+}
+
+interface NeteaseDetailAlbum {
+  name?: string;
+}
+
+interface NeteaseDetailPlaylist {
+  name?: string;
+  description?: string;
+  coverImgUrl?: string;
+  tracks?: NeteaseDetailTrack[];
+}
+
 interface NeteaseDetailPayload {
-  playlist?: {
-    name?: string;
-    description?: string;
-    coverImgUrl?: string;
-    tracks?: Array<{
-      id?: number;
-      name?: string;
-      ar?: Array<{ name?: string }>;
-      al?: { name?: string };
-      dt?: number;
-    }>;
-  };
+  playlist?: NeteaseDetailPlaylist;
+}
+
+interface QQSinger {
+  name?: string;
+}
+
+interface QQAlbum {
+  name?: string;
+}
+
+interface QQSong {
+  // 兼容新旧两种返回：new_format=1 用 name/album 对象，旧格式用 songname/albumname
+  name?: string;
+  title?: string;
+  songname?: string;
+  singer?: QQSinger[];
+  album?: QQAlbum;
+  albumname?: string;
+  interval?: number;
+}
+
+interface QQPlaylist {
+  dissname?: string;
+  desc?: string;
+  logo?: string;
+  songlist?: QQSong[];
 }
 
 interface QQCdPayload {
-  cdlist?: Array<{
-    dissname?: string;
-    desc?: string;
-    logo?: string;
-    songlist?: Array<{
-      songname?: string;
-      singer?: Array<{ name?: string }>;
-      albumname?: string;
-      interval?: number;
-    }>;
-  }>;
+  cdlist?: QQPlaylist[];
+}
+
+// QQ 歌单名/歌名常以 HTML 实体返回（如 &#127761;、&amp;），需解码为真实字符。
+function codePointToString(cp: number): string {
+  if (cp <= 0xFFFF) {
+    return String.fromCharCode(cp);
+  }
+  const v = cp - 0x10000;
+  return String.fromCharCode(0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF));
+}
+
+function decodeHtmlEntities(input: string): string {
+  if (!input) {
+    return '';
+  }
+  let out = input;
+  out = out.replace(/&#x([0-9a-fA-F]+);/g, (_m: string, hex: string) => {
+    return codePointToString(parseInt(hex, 16));
+  });
+  out = out.replace(/&#(\d+);/g, (_m: string, dec: string) => {
+    return codePointToString(parseInt(dec, 10));
+  });
+  out = out
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+  return out;
+}
+
+function resolveUrl(base: string, rel: string): string {
+  if (/^https?:\/\//i.test(rel)) {
+    return rel;
+  }
+  if (rel.startsWith('//')) {
+    return 'https:' + rel;
+  }
+  if (rel.startsWith('/')) {
+    const origin = base.match(/^(https?:\/\/[^/]+)/i);
+    return (origin ? origin[1] : 'https://y.qq.com') + rel;
+  }
+  const dir = base.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+  return dir + rel;
+}
+
+// 从 QQ 歌单链接提取数字 ID，覆盖 ryqq/playlist、taoge.html?id、disstid/dissid 等形态。
+function extractQqPlaylistId(url: string): string {
+  const patterns: RegExp[] = [
+    /\/playlist\/(\d+)/i,
+    /[?&](?:disstid|dissid|playlistId|pid|tid|id)=(\d+)/i,
+  ];
+  for (let i = 0; i < patterns.length; i++) {
+    const m = url.match(patterns[i]);
+    if (m && m[1]) {
+      return m[1];
+    }
+  }
+  return '';
+}
+
+// 展开分享短链（如 c6.y.qq.com/base/fcgi-bin/u?__=xxx）：逐跳读取 302 Location。
+async function expandShortLink(startUrl: string): Promise<string> {
+  let current = startUrl;
+  const mobileUA =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1';
+  for (let hop = 0; hop < 4; hop++) {
+    const loc = await httpResolveRedirect(
+      current,
+      { 'User-Agent': mobileUA, 'Referer': 'https://y.qq.com/' },
+      8000
+    );
+    if (!loc) {
+      break;
+    }
+    const next = resolveUrl(current, loc);
+    if (!next || next === current) {
+      break;
+    }
+    current = next;
+  }
+  return current;
 }
 
 export function extractCoreTitle(title: string): string {
@@ -133,25 +245,44 @@ export async function fetchExternalPlaylist(
 ): Promise<ParsedPlaylistMeta> {
   const trimmed = input.trim();
   const urlMatch = trimmed.match(/https?:\/\/[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=%]+/i);
-  const candidate = urlMatch ? urlMatch[0] : trimmed;
+  let candidate = urlMatch ? urlMatch[0] : trimmed;
 
   let platform: PlaylistPlatform = hint;
   let id = '';
+  console.info(`[QQImport] fetch input=${trimmed.substring(0, 120)}`);
 
   if (/music\.163\.com|163cn\.tv/i.test(candidate)) {
     platform = 'netease';
     const m = candidate.match(/(?:\/playlist\/|[?&#](?:id|playlistId)=)(\d+)/i);
     id = m ? m[1] : '';
+    if (!id) {
+      const expanded = await expandShortLink(candidate);
+      if (expanded !== candidate) {
+        candidate = expanded;
+        const m2 = candidate.match(/(?:\/playlist\/|[?&#](?:id|playlistId)=)(\d+)/i);
+        id = m2 ? m2[1] : '';
+      }
+    }
   } else if (/qq\.com/i.test(candidate)) {
     platform = 'qq';
-    const m = candidate.match(/(?:\/playlist\/|[?&](?:id|tid|dissid)=)(\d+)/i);
-    id = m ? m[1] : '';
+    id = extractQqPlaylistId(candidate);
+    console.info(`[QQImport] qq initial id=${id} url=${candidate.substring(0, 140)}`);
+    if (!id) {
+      // QQ 分享短链（c6.y.qq.com/base/fcgi-bin/u?__=xxx）本身不含 ID，需跟随 302 展开。
+      const expanded = await expandShortLink(candidate);
+      console.info(`[QQImport] expanded=${expanded.substring(0, 180)}`);
+      if (expanded !== candidate) {
+        candidate = expanded;
+        id = extractQqPlaylistId(candidate);
+      }
+    }
+    console.info(`[QQImport] qq final id=${id}`);
   } else if (/^\d{5,15}$/.test(trimmed)) {
     id = trimmed;
   }
 
   if (!id) {
-    throw new Error('请粘贴包含歌单 ID 的网易云 / QQ 音乐完整链接，或直接使用「文本批量导入」');
+    throw new Error('未能从链接识别歌单 ID：请在 QQ 音乐 / 网易云分享时选择「复制链接」，或直接粘贴歌单数字 ID，也可使用「文本批量导入」');
   }
 
   if (platform === 'netease') {
@@ -208,41 +339,70 @@ export async function fetchExternalPlaylist(
   }
 
   if (platform === 'qq') {
-    const qqUrl =
-      `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(id)}&format=json`;
-    const res = await httpRequestText(
-      qqUrl,
-      http.RequestMethod.GET,
-      { 'Referer': 'https://y.qq.com/' },
-      undefined,
-      9000
-    );
-    const jsonText = res.body.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
-    const parsed = JSON.parse(jsonText) as QQCdPayload;
-    const cd = parsed.cdlist && parsed.cdlist.length > 0 ? parsed.cdlist[0] : null;
+    const qqId = encodeURIComponent(id);
+    const qqEndpoints: string[] = [
+      `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0&new_format=1&disstid=${qqId}&type=1&json=1&utf8=1&onlysong=0&g_tk=5381&loginUin=0&hostUin=0`,
+      `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq&needNewCode=0&disstid=${qqId}&type=1&json=1&utf8=1&onlysong=0&g_tk=5381&loginUin=0&hostUin=0`,
+    ];
+    let cd: QQPlaylist | null = null;
+    for (let ei = 0; ei < qqEndpoints.length; ei++) {
+      try {
+        const res = await httpRequestText(
+          qqEndpoints[ei],
+          http.RequestMethod.GET,
+          { 'Referer': 'https://y.qq.com/' },
+          undefined,
+          12000
+        );
+        console.info(`[QQImport] endpoint[${ei}] status=${res.statusCode} len=${res.body.length}`);
+        if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) {
+          continue;
+        }
+        const jsonText = res.body.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
+        const parsed = JSON.parse(jsonText) as QQCdPayload;
+        const candidateCd = parsed.cdlist && parsed.cdlist.length > 0 ? parsed.cdlist[0] : null;
+        console.info(`[QQImport] cdlist=${parsed.cdlist ? parsed.cdlist.length : 0} songs=${candidateCd && candidateCd.songlist ? candidateCd.songlist.length : 0} name=${candidateCd ? candidateCd.dissname : ''}`);
+        if (candidateCd && candidateCd.songlist && candidateCd.songlist.length > 0) {
+          cd = candidateCd;
+          break;
+        }
+        if (!cd && candidateCd) {
+          cd = candidateCd;
+        }
+      } catch (e) {
+        console.error(`[QQImport] endpoint[${ei}] error: ${e instanceof Error ? e.message : String(e)}`);
+        // 尝试下一个端点
+      }
+    }
     if (!cd || !cd.songlist || cd.songlist.length === 0) {
-      throw new Error('未能读取 QQ 音乐公开曲目，请改用「文本批量导入」');
+      throw new Error('未能读取 QQ 音乐公开曲目（歌单可能为私密或已删除），请改用「文本批量导入」');
     }
     const tracks: RawImportTrack[] = [];
     for (let i = 0; i < cd.songlist.length; i++) {
       const s = cd.songlist[i];
-      if (!s.songname) {
+      const rawTitle = (s.name || s.songname || s.title || '').trim();
+      if (!rawTitle) {
         continue;
       }
       const ar = (s.singer ?? []).map((sg) => sg.name ?? '').filter((n) => n.length > 0).join(' / ');
+      const rawAlbum = (s.album && s.album.name ? s.album.name : (s.albumname ?? '')).trim();
       tracks.push({
-        title: s.songname.trim(),
-        artist: ar || '未知歌手',
-        album: s.albumname ?? '',
+        title: decodeHtmlEntities(rawTitle),
+        artist: decodeHtmlEntities(ar || '未知歌手'),
+        album: decodeHtmlEntities(rawAlbum),
         durationMs: s.interval ? s.interval * 1000 : 0,
       });
+    }
+    console.info(`[QQImport] qq tracks built=${tracks.length} name=${decodeHtmlEntities(cd.dissname || '')}`);
+    if (tracks.length === 0) {
+      throw new Error('已读取歌单但未解析到曲目名称（QQ 接口结构可能变化），请改用「文本批量导入」');
     }
     return {
       platform: 'qq',
       originId: id,
       originUrl: `https://y.qq.com/n/ryqq/playlist/${id}`,
-      name: cd.dissname || `QQ 歌单 ${id}`,
-      description: cd.desc ?? '',
+      name: decodeHtmlEntities(cd.dissname || `QQ 歌单 ${id}`),
+      description: decodeHtmlEntities(cd.desc ?? ''),
       coverUrl: cd.logo ? upgradeHttps(cd.logo) : '',
       tracks: tracks,
     };

@@ -23,24 +23,38 @@ interface NeteaseSongObj {
   duration?: number;
 }
 
+interface NeteaseSearchResult {
+  songs?: NeteaseSongObj[];
+}
+
 interface NeteaseSearchPayload {
-  result?: {
-    songs?: NeteaseSongObj[];
-  };
+  result?: NeteaseSearchResult;
+}
+
+interface NeteaseTrialInfo {
+  start?: number;
+  end?: number;
 }
 
 interface NeteaseUrlDataItem {
   url?: string;
+  time?: number;
+  size?: number;
+  fee?: number;
+  freeTrialInfo?: NeteaseTrialInfo | null;
 }
 
 interface NeteaseUrlPayload {
   data?: NeteaseUrlDataItem[];
 }
 
+interface NeteaseLyricBody {
+  lyric?: string;
+}
+
 interface NeteaseLyricPayload {
-  lrc?: {
-    lyric?: string;
-  };
+  lrc?: NeteaseLyricBody;
+  tlyric?: NeteaseLyricBody;
 }
 
 function normalizeBase(raw: string, fallback: string): string {
@@ -88,7 +102,8 @@ function mapSongToTrack(raw: NeteaseSongObj): TrackItem | null {
 export async function searchMscdTracks(
   query: string,
   settings: AppSettings,
-  limit: number = 20
+  limit: number = 20,
+  offset: number = 0
 ): Promise<TrackItem[]> {
   const clean = query.trim();
   if (!clean) {
@@ -98,7 +113,7 @@ export async function searchMscdTracks(
   // 1. Direct fast NetEase PC CloudSearch
   try {
     const form =
-      `s=${encodeURIComponent(clean)}&type=1&limit=${limit}&offset=0&total=true`;
+      `s=${encodeURIComponent(clean)}&type=1&limit=${limit}&offset=${offset}&total=true`;
     const res = await httpRequestText(
       'https://music.163.com/api/cloudsearch/pc',
       http.RequestMethod.POST,
@@ -130,7 +145,7 @@ export async function searchMscdTracks(
   // 2. Fallback: configured NetEase API backend (e.g. zm.wwoyun.cn)
   try {
     const base = normalizeBase(settings.mscdNeteaseBaseUrl, 'https://zm.wwoyun.cn/');
-    const url = `${base}cloudsearch?keywords=${encodeURIComponent(clean)}&type=1&limit=${limit}`;
+    const url = `${base}cloudsearch?keywords=${encodeURIComponent(clean)}&type=1&limit=${limit}&offset=${offset}`;
     const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 8000);
     if (res.statusCode >= 200 && res.statusCode < 300) {
       const parsed = JSON.parse(res.body) as NeteaseSearchPayload;
@@ -151,12 +166,55 @@ export async function searchMscdTracks(
   return [];
 }
 
-export async function resolveMscdAudioUrl(
+/**
+ * 判断 /song/url 返回的是否为版权试听片段（30/45 秒）。
+ * 网易对 fee=1 的版权歌会返回非空 url，但带 freeTrialInfo 且 time/size 明显偏小，
+ * 不能只判断 url 是否存在。
+ */
+function isTrialAudio(data: NeteaseUrlDataItem | undefined, track: TrackItem): boolean {
+  if (!data || !data.url) {
+    return true;
+  }
+  const totalMs = track.durationMs && track.durationMs > 0 ? track.durationMs : 0;
+
+  // 1) 明确的试听标记：freeTrialInfo.end 为试听结束秒数
+  const trial = data.freeTrialInfo;
+  if (trial && Number(trial.end) > 0) {
+    const start = Number(trial.start ?? 0);
+    const trialMs = Math.max(0, Number(trial.end) - start) * 1000;
+    if (totalMs <= 0 || trialMs < totalMs * 0.6) {
+      return true;
+    }
+  }
+
+  // 2) 返回时长（毫秒）明显短于搜索元数据
+  const gotMs = Number(data.time ?? 0);
+  if (totalMs > 0 && gotMs > 0 && gotMs < totalMs * 0.6) {
+    return true;
+  }
+
+  // 3) 文件大小辅助：320kbps 约 40KB/s，不足预期 30% 视为片段（阈值放宽以免误伤 128k）
+  const size = Number(data.size ?? 0);
+  if (totalMs > 0 && size > 0) {
+    const expectedBytes = (totalMs / 1000) * 40000;
+    if (size < expectedBytes * 0.3) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * 按优先级返回可播放的候选直链。播放层会在 prepared 后用真实时长二次校验，
+ * 试听/截断候选会被自动跳过并尝试下一个。
+ */
+export async function resolveMscdAudioCandidates(
   track: TrackItem,
   settings: AppSettings
-): Promise<string> {
+): Promise<string[]> {
   if (track.pluginId === 'builtin_podcast' && track.audioUrl) {
-    return track.audioUrl;
+    return [track.audioUrl];
   }
 
   const metingBase = normalizeBase(settings.mscdMetingBaseUrl, 'https://api.qijieya.cn/meting/');
@@ -164,24 +222,64 @@ export async function resolveMscdAudioUrl(
   const br = settings.mscdQuality || 320;
   const brLevel = br >= 2000 ? 999000 : br >= 320 ? 320000 : br >= 192 ? 192000 : 128000;
 
-  // 1. Try NetEase API /song/url
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string): void => {
+    if (!raw || !raw.startsWith('http')) {
+      return;
+    }
+    const url = upgradeHttps(raw);
+    if (!seen.has(url)) {
+      seen.add(url);
+      candidates.push(url);
+    }
+  };
+
+  // 1. NetEase /song/url（拒绝试听片段）
   try {
     const url = `${neteaseBase}song/url?id=${encodeURIComponent(track.id)}&br=${brLevel}`;
     const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 7000);
     if (res.statusCode >= 200 && res.statusCode < 300) {
       const payload = JSON.parse(res.body) as NeteaseUrlPayload;
-      const found = payload.data && payload.data.length > 0 ? payload.data[0].url : '';
-      if (found && found.startsWith('http')) {
-        return upgradeHttps(found);
+      const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
+      if (item && !isTrialAudio(item, track)) {
+        push(item.url ?? '');
+      }
+    }
+  } catch {
+    // Continue to v1 / meting
+  }
+
+  // 2. NetEase /song/url/v1（部分后端支持，同样拒绝试听）
+  try {
+    const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
+    const url = `${neteaseBase}song/url/v1?id=${encodeURIComponent(track.id)}&level=${level}`;
+    const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 7000);
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      const payload = JSON.parse(res.body) as NeteaseUrlPayload;
+      const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
+      if (item && !isTrialAudio(item, track)) {
+        push(item.url ?? '');
       }
     }
   } catch {
     // Continue to Meting redirect URL
   }
 
-  // 2. Direct Meting redirect URL (AVPlayer follows 302 cleanly)
+  // 3. Meting 302 直链（AVPlayer 跟随重定向；播放层用真实时长二次校验）
   const sep = metingBase.includes('?') ? '&' : '?';
-  return `${metingBase}${sep}server=netease&type=url&id=${encodeURIComponent(track.id)}&br=${br}`;
+  push(`${metingBase}${sep}server=netease&type=url&id=${encodeURIComponent(track.id)}&br=${br}`);
+
+  return candidates;
+}
+
+// 兼容旧调用：返回第一个候选
+export async function resolveMscdAudioUrl(
+  track: TrackItem,
+  settings: AppSettings
+): Promise<string> {
+  const list = await resolveMscdAudioCandidates(track, settings);
+  return list.length > 0 ? list[0] : '';
 }
 
 export async function fetchTrackLyrics(
@@ -194,7 +292,7 @@ export async function fetchTrackLyrics(
 
   // 1. Direct NetEase lyric API
   try {
-    const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(track.id)}&lv=1&tv=-1`;
+    const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(track.id)}&lv=1&kv=1&tv=-1`;
     const res = await httpRequestText(
       url,
       http.RequestMethod.GET,
@@ -206,7 +304,12 @@ export async function fetchTrackLyrics(
       const data = JSON.parse(res.body) as NeteaseLyricPayload;
       const rawLrc = data.lrc?.lyric ?? '';
       if (rawLrc.trim()) {
-        return parseLrc(rawLrc);
+        const lines = parseLrc(rawLrc);
+        const transRaw = data.tlyric?.lyric ?? '';
+        if (transRaw.trim()) {
+          mergeTranslation(lines, parseLrc(transRaw));
+        }
+        return lines;
       }
     }
   } catch {
@@ -262,4 +365,36 @@ export function parseLrc(raw: string): LyricLine[] {
 
   result.sort((a, b) => a.timeMs - b.timeMs);
   return result;
+}
+
+// 将翻译歌词按时间戳对齐到原文行：优先精确匹配，否则取 600ms 内最近的一行。
+function mergeTranslation(original: LyricLine[], translated: LyricLine[]): void {
+  if (original.length === 0 || translated.length === 0) {
+    return;
+  }
+  const exact = new Map<number, string>();
+  for (let i = 0; i < translated.length; i++) {
+    exact.set(translated[i].timeMs, translated[i].text);
+  }
+  for (let i = 0; i < original.length; i++) {
+    const t = original[i].timeMs;
+    let matched: string | undefined = exact.get(t);
+    if (matched === undefined) {
+      let bestTime = -1;
+      let bestDiff = 600;
+      for (let j = 0; j < translated.length; j++) {
+        const diff = Math.abs(translated[j].timeMs - t);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestTime = translated[j].timeMs;
+        }
+      }
+      if (bestTime >= 0) {
+        matched = exact.get(bestTime);
+      }
+    }
+    if (matched !== undefined && matched.length > 0) {
+      original[i].translated = matched;
+    }
+  }
 }

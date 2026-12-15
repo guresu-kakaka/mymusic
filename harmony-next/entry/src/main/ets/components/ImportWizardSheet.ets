@@ -11,6 +11,7 @@ import {
   parseBatchText,
   ParsedPlaylistMeta,
 } from '../service/PlaylistImporter';
+import { AppIcon } from './AppIcon';
 
 @Component
 export struct ImportWizardSheet {
@@ -20,6 +21,8 @@ export struct ImportWizardSheet {
   onClose: () => void = () => {};
   onImported: (pl: UserPlaylist) => void = () => {};
 
+  @StorageProp('safeTopVp') safeTopVp: number = 0;
+  @StorageProp('safeBottomVp') safeBottomVp: number = 0;
   @State mode: 'url' | 'text' = 'url';
   @State platform: PlaylistPlatform = 'netease';
   @State urlInput: string = '';
@@ -28,22 +31,35 @@ export struct ImportWizardSheet {
   @State parsedMeta: ParsedPlaylistMeta | null = null;
   @State notice: string = '';
   @State busy: boolean = false;
+  @State parsing: boolean = false;
+  @State matching: boolean = false;
   @State progressText: string = '';
 
   private async handleParseUrl(): Promise<void> {
-    if (!this.urlInput.trim() || this.busy) {
+    const raw = this.urlInput.trim();
+    console.info(`[QQImport] parse click len=${raw.length} busy=${this.busy} platform=${this.platform}`);
+    if (!raw) {
+      this.notice = '请先粘贴歌单链接或输入数字 ID';
+      return;
+    }
+    if (this.busy) {
       return;
     }
     this.busy = true;
+    this.parsing = true;
     this.notice = '';
     try {
-      const meta = await fetchExternalPlaylist(this.urlInput, this.platform);
+      const meta = await fetchExternalPlaylist(raw, this.platform);
+      console.info(`[QQImport] parse ok name=${meta.name} tracks=${meta.tracks.length}`);
       this.parsedMeta = meta;
       this.playlistName = meta.name;
     } catch (err) {
-      this.notice = err instanceof Error ? err.message : '链接解析失败';
+      const msg = err instanceof Error ? err.message : '链接解析失败';
+      console.error(`[QQImport] parse fail: ${msg}`);
+      this.notice = msg;
     } finally {
       this.busy = false;
+      this.parsing = false;
     }
   }
 
@@ -72,6 +88,7 @@ export struct ImportWizardSheet {
       return;
     }
     this.busy = true;
+    this.matching = true;
     this.notice = '';
     try {
       const metaToUse: ParsedPlaylistMeta = {
@@ -91,6 +108,7 @@ export struct ImportWizardSheet {
       this.notice = err instanceof Error ? err.message : '匹配导入失败';
     } finally {
       this.busy = false;
+      this.matching = false;
       this.progressText = '';
     }
   }
@@ -98,10 +116,14 @@ export struct ImportWizardSheet {
   build() {
     Column() {
       Row() {
-        Text('← 返回')
-          .fontSize(14)
-          .fontColor(this.theme.primary)
-          .onClick(() => this.onClose())
+        Row({ space: 2 }) {
+          AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
+          Text('返回')
+            .fontSize(14)
+            .fontColor(this.theme.primary)
+        }
+        .padding({ left: 4, right: 8, top: 6, bottom: 6 })
+        .onClick(() => this.onClose())
         Blank()
         Text('导入歌单（MSCD 优先匹配）')
           .fontSize(15.5)
@@ -111,7 +133,7 @@ export struct ImportWizardSheet {
         Text('   ')
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+      .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })
 
       Scroll() {
         Column({ space: 12 }) {
@@ -173,11 +195,13 @@ export struct ImportWizardSheet {
                   this.urlInput = v;
                 })
 
-              Button(this.busy ? '正在解析...' : '解析歌单曲目')
+              Button(this.parsing ? '正在解析...' : '解析歌单曲目')
                 .width('100%')
                 .height(42)
+                .enabled(!this.busy)
                 .backgroundColor(this.theme.primary)
                 .fontColor(this.theme.textOnPrimary)
+                .opacity(this.busy ? 0.6 : 1)
                 .onClick(() => {
                   void this.handleParseUrl();
                 })
@@ -237,11 +261,13 @@ export struct ImportWizardSheet {
                   .width('100%')
               }
 
-              Button(this.busy ? '匹配导入中...' : '开始 MSCD 优先匹配并导入')
+              Button(this.matching ? '匹配导入中...' : '开始 MSCD 优先匹配并导入')
                 .width('100%')
                 .height(44)
+                .enabled(!this.busy)
                 .backgroundColor(this.theme.primary)
                 .fontColor(this.theme.textOnPrimary)
+                .opacity(this.busy ? 0.6 : 1)
                 .onClick(() => {
                   void this.handleStartMatch();
                 })
@@ -252,7 +278,7 @@ export struct ImportWizardSheet {
             .border({ width: 1, color: this.theme.border })
           }
         }
-        .padding(16)
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.safeBottomVp })
       }
       .layoutWeight(1)
     }

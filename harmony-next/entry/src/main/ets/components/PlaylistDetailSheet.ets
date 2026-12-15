@@ -6,8 +6,8 @@ import {
   TrackItem,
   UserPlaylist,
 } from '../model/Types';
-import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';
-import { searchMscdTracks } from '../service/MscdService';
+import { AppIcon } from './AppIcon';
+import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 
 @Component
 export struct PlaylistDetailSheet {
@@ -19,6 +19,8 @@ export struct PlaylistDetailSheet {
   onPlayTrack: (track: TrackItem, queue: TrackItem[]) => void = () => {};
   onUpdatePlaylist: (updated: UserPlaylist) => void = () => {};
 
+  @StorageProp('safeTopVp') safeTopVp: number = 0;
+  @StorageProp('safeBottomVp') safeBottomVp: number = 0;
   @State rematchRow: PlaylistTrackRow | null = null;
   @State rematchQuery: string = '';
   @State rematchCandidates: TrackItem[] = [];
@@ -140,10 +142,14 @@ export struct PlaylistDetailSheet {
       Column() {
         // Header Bar
         Row() {
-          Text('← 返回')
+        Row({ space: 2 }) {
+          AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
+          Text('返回')
             .fontSize(14)
             .fontColor(this.theme.primary)
-            .onClick(() => this.onClose())
+        }
+        .padding({ left: 4, right: 8, top: 6, bottom: 6 })
+        .onClick(() => this.onClose())
           Blank()
           Text('歌单详情')
             .fontSize(16)
@@ -155,7 +161,7 @@ export struct PlaylistDetailSheet {
             .fontColor(this.theme.textSecondary)
         }
         .width('100%')
-        .padding({ left: 16, right: 16, top: 12, bottom: 10 })
+        .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })
 
         // Playlist Info Card
         Column({ space: 10 }) {
@@ -259,7 +265,7 @@ export struct PlaylistDetailSheet {
           }, (row: PlaylistTrackRow) => row.rowId)
         }
         .layoutWeight(1)
-        .padding({ left: 16, right: 16, bottom: 16 })
+        .padding({ left: 16, right: 16, bottom: 16 + this.safeBottomVp })
       }
       .width('100%')
       .height('100%')
@@ -341,7 +347,7 @@ export struct PlaylistDetailSheet {
           }
         }
         .width('100%')
-        .padding(16)
+        .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.safeBottomVp })
         .backgroundColor(this.theme.surfaceElevated)
         .border({ width: { top: 1 }, color: this.theme.borderStrong })
       }
