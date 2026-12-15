@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +13,6 @@ import Animated, {
 import Svg, {
   Circle,
   Defs,
-  Line,
   LinearGradient,
   Path,
   RadialGradient,
@@ -26,44 +25,141 @@ interface VinylTurntableProps {
   coverUrl?: string | null;
   isPlaying: boolean;
   theme: AppTheme;
+  /** Optional override size (e.g. inside For You vertical discovery cards) */
+  sizeOverride?: number;
+}
+
+interface AlbumWatercolorPalette {
+  primary: string;
+  secondary: string;
+  detail: string;
+}
+
+const colorCache = new Map<string, AlbumWatercolorPalette>();
+
+async function extractAlbumWatercolor(
+  coverUrl: string,
+  fallback: AlbumWatercolorPalette
+): Promise<AlbumWatercolorPalette> {
+  const hit = colorCache.get(coverUrl);
+  if (hit) return hit;
+
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { getColors } = require('react-native-image-colors') as {
+      getColors: (
+        uri: string,
+        cfg: { fallback: string; cache: boolean; key: string }
+      ) => Promise<{
+        vibrant?: string;
+        lightVibrant?: string;
+        darkVibrant?: string;
+        dominant?: string;
+        muted?: string;
+        primary?: string;
+        secondary?: string;
+        detail?: string;
+      }>;
+    };
+    const res = await getColors(coverUrl, {
+      fallback: fallback.primary,
+      cache: true,
+      key: `wc_${coverUrl}`,
+    });
+    const palette: AlbumWatercolorPalette = {
+      primary:
+        res.vibrant || res.primary || res.dominant || fallback.primary,
+      secondary:
+        res.lightVibrant ||
+        res.secondary ||
+        res.muted ||
+        res.dominant ||
+        fallback.secondary,
+      detail:
+        res.darkVibrant || res.detail || res.dominant || fallback.detail,
+    };
+    colorCache.set(coverUrl, palette);
+    return palette;
+  } catch {
+    return fallback;
+  }
 }
 
 /**
- * Multi-theme vinyl record turntable with physical pivoting tonearm.
- * - Playing: tonearm swings smoothly onto the grooves & disc spins continuously.
- * - Paused: tonearm lifts away from the platter & disc freezes at its current angle.
+ * Minimalist Watercolor-Swirl Vinyl Turntable (Image 2 / 图五 redesign):
+ * - Extracts album cover's primary/secondary/detail colors into a luminous translucent watercolor platter
+ * - Dual-speed layered rotation makes the watercolor pigment swirl naturally while playing
+ * - Sleek frosted-glass tonearm pivots onto the disc when playing and lifts away when paused
  */
 export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   coverUrl,
   isPlaying,
   theme,
+  sizeOverride,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
-  const stageWidth = Math.min(screenWidth - 28, 356);
-  const discSize = Math.round(Math.min(stageWidth * 0.74, 256));
+  const stageWidth = Math.min(screenWidth - 20, 368);
+  const discSize = sizeOverride
+    ? sizeOverride
+    : Math.round(Math.min(stageWidth * 0.78, 272));
   const coverSize = Math.round(discSize * 0.56);
-  const stageHeight = discSize + 28;
+  const stageHeight = discSize + 30;
 
-  const armWidth = 96;
-  const armHeight = Math.round(discSize * 0.88);
+  const armWidth = 92;
+  const armHeight = Math.round(discSize * 0.86);
   const pivotX = armWidth - 26;
   const pivotY = 26;
 
-  const discRotation = useSharedValue(0);
-  const armAngle = useSharedValue(isPlaying ? 21 : -8);
+  const fallbackPalette: AlbumWatercolorPalette = {
+    primary: theme.primary,
+    secondary: theme.primaryLight || theme.secondary,
+    detail: theme.secondary || theme.primary,
+  };
+
+  const [wc, setWc] = useState<AlbumWatercolorPalette>(fallbackPalette);
 
   useEffect(() => {
-    armAngle.value = withTiming(isPlaying ? 21 : -8, {
+    let active = true;
+    if (!coverUrl) {
+      setWc(fallbackPalette);
+      return;
+    }
+    void extractAlbumWatercolor(coverUrl, fallbackPalette).then((pal) => {
+      if (active) setWc(pal);
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverUrl, theme.id]);
+
+  const discRotation = useSharedValue(0);
+  const washRotation = useSharedValue(0);
+  const armAngle = useSharedValue(isPlaying ? 18 : -10);
+
+  useEffect(() => {
+    armAngle.value = withTiming(isPlaying ? 18 : -10, {
       duration: 420,
       easing: Easing.out(Easing.cubic),
     });
 
     if (isPlaying) {
-      const startDeg = discRotation.value % 360;
-      discRotation.value = startDeg;
+      const startDisc = discRotation.value % 360;
+      discRotation.value = startDisc;
       discRotation.value = withRepeat(
-        withTiming(startDeg + 360, {
-          duration: 22000,
+        withTiming(startDisc + 360, {
+          duration: 21000,
+          easing: Easing.linear,
+        }),
+        -1,
+        false
+      );
+
+      const startWash = washRotation.value % 360;
+      washRotation.value = startWash;
+      washRotation.value = withRepeat(
+        withTiming(startWash + 360, {
+          duration: 32000,
           easing: Easing.linear,
         }),
         -1,
@@ -71,11 +167,16 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
       );
     } else {
       cancelAnimation(discRotation);
+      cancelAnimation(washRotation);
     }
-  }, [isPlaying, armAngle, discRotation]);
+  }, [isPlaying, armAngle, discRotation, washRotation]);
 
   const discAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${discRotation.value}deg` }],
+  }));
+
+  const washAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${washRotation.value}deg` }],
   }));
 
   const dx = pivotX - armWidth / 2;
@@ -94,131 +195,36 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
   const cx = discSize / 2;
   const cy = discSize / 2;
   const outerR = discSize / 2 - 2;
-  const grooveRadii = [0.93, 0.87, 0.81, 0.75, 0.69, 0.63].map((f) => outerR * f);
+  const grooveRadii = [0.94, 0.89, 0.84, 0.79, 0.74, 0.69, 0.64].map(
+    (f) => outerR * f
+  );
 
-  // Per-theme vinyl material palette
-  const palette =
-    theme.vinylStyle === 'endfieldLight'
-      ? {
-          haloBg: 'rgba(22, 22, 22, 0.04)',
-          haloBorder: '#161616',
-          discStops: ['#262626', '#161616', '#0F0F0F', '#2E2E2E'],
-          grooveColor: '#FFFA00',
-          grooveOpHigh: 0.22,
-          grooveOpLow: 0.08,
-          rimStroke: '#161616',
-          coverRingBorder: '#FFFA00',
-          armStops: ['#5C5C5C', '#161616', '#3A3A3A', '#161616'],
-          pivotOuter: '#161616',
-          pivotInner: '#FFFA00',
-          headshellBg: '#161616',
-          headshellAccent: '#FFFA00',
-          centerRing: '#FFFA00',
-          spindleBg: '#F4F4F2',
-          spindleBorder: '#161616',
-        }
-      : theme.vinylStyle === 'endfieldDark'
-        ? {
-            haloBg: 'rgba(255, 250, 0, 0.05)',
-            haloBorder: '#353535',
-            discStops: ['#2B2B2B', '#1C1C1C', '#111111', '#343434'],
-            grooveColor: '#FFFA00',
-            grooveOpHigh: 0.24,
-            grooveOpLow: 0.09,
-            rimStroke: '#FFFA00',
-            coverRingBorder: '#FFFA00',
-            armStops: ['#EDEDED', '#A3A3A3', '#5C5C5C', '#EDEDED'],
-            pivotOuter: '#2E2E2E',
-            pivotInner: '#FFFA00',
-            headshellBg: '#222222',
-            headshellAccent: '#FFFA00',
-            centerRing: '#FFFA00',
-            spindleBg: '#191919',
-            spindleBorder: '#FFFA00',
-          }
-        : theme.vinylStyle === 'eva01'
-      ? {
-          haloBg: 'rgba(148, 43, 43, 0.10)',
-          haloBorder: 'rgba(190, 162, 110, 0.34)',
-          discStops: ['#1D2027', '#14171D', '#0B0D10', '#252932'],
-          grooveColor: '#BEA26E',
-          grooveOpHigh: 0.16,
-          grooveOpLow: 0.07,
-          rimStroke: 'rgba(190, 162, 110, 0.45)',
-          coverRingBorder: 'rgba(148, 43, 43, 0.78)',
-          armStops: ['#D4BC8B', '#BEA26E', '#8A734A', '#D4BC8B'],
-          pivotOuter: '#1D2027',
-          pivotInner: '#942B2B',
-          headshellBg: '#1D2027',
-          headshellAccent: '#942B2B',
-          stylusColor: '#B03A3A',
-        }
-      : theme.vinylStyle === 'lavender'
-      ? {
-          haloBg: 'rgba(255, 255, 255, 0.24)',
-          haloBorder: 'rgba(255, 255, 255, 0.45)',
-          discStops: ['#47387D', '#2F235C', '#241A4A', '#564396'],
-          grooveColor: '#FFFFFF',
-          grooveOpHigh: 0.14,
-          grooveOpLow: 0.07,
-          rimStroke: 'rgba(255, 255, 255, 0.42)',
-          coverRingBorder: 'rgba(255, 255, 255, 0.52)',
-          armStops: ['#FFFFFF', '#ECE7FF', '#CFC3F7', '#FBF9FF'],
-          pivotOuter: '#FFFFFF',
-          pivotInner: '#896BF7',
-          headshellBg: '#F6F3FF',
-          headshellAccent: '#7D5CF6',
-          stylusColor: '#FF7E79',
-        }
-      : theme.vinylStyle === 'ivoryGold'
-        ? {
-            haloBg: 'rgba(194, 150, 64, 0.12)',
-            haloBorder: 'rgba(194, 150, 64, 0.34)',
-            discStops: ['#F2E6CC', '#E2CFA6', '#D2BA89', '#F8F0DC'],
-            grooveColor: '#7C5E26',
-            grooveOpHigh: 0.2,
-            grooveOpLow: 0.1,
-            rimStroke: 'rgba(194, 150, 64, 0.65)',
-            coverRingBorder: 'rgba(194, 150, 64, 0.75)',
-            armStops: ['#F7E6BE', '#D7AF5A', '#A87D2A', '#F1DB9F'],
-            pivotOuter: '#EAD39B',
-            pivotInner: '#B83A32',
-            headshellBg: '#D4AB55',
-            headshellAccent: '#B83A32',
-            stylusColor: '#B83A32',
-          }
-        : {
-            haloBg: 'rgba(215, 175, 90, 0.08)',
-            haloBorder: 'rgba(215, 175, 90, 0.24)',
-            discStops: ['#1F1C17', '#13110E', '#090807', '#262119'],
-            grooveColor: '#E5C374',
-            grooveOpHigh: 0.14,
-            grooveOpLow: 0.06,
-            rimStroke: 'rgba(215, 175, 90, 0.38)',
-            coverRingBorder: 'rgba(215, 175, 90, 0.55)',
-            armStops: ['#F4DC9E', '#D5AB53', '#8E6B24', '#E8C87A'],
-            pivotOuter: '#2A241A',
-            pivotInner: '#D7AF5A',
-            headshellBg: '#2A2319',
-            headshellAccent: '#D6453A',
-            stylusColor: '#D6453A',
-          };
+  const discLeft = Math.max(4, (stageWidth - discSize - 34) / 2);
+  const basePlateColor = theme.isDark ? '#181A22' : '#F8F9FD';
+  const grooveStroke = theme.isDark ? '#FFFFFF' : '#FFFFFF';
+  const rimStroke = theme.isDark
+    ? 'rgba(255, 255, 255, 0.22)'
+    : 'rgba(255, 255, 255, 0.85)';
 
   return (
     <View style={[styles.stage, { width: stageWidth, height: stageHeight }]}>
+      {/* Soft diffused watercolor outer aura */}
       <View
         style={[
-          styles.platterHalo,
+          styles.outerAura,
           {
-            width: discSize + 18,
-            height: discSize + 18,
-            borderRadius: (discSize + 18) / 2,
-            left: Math.max(4, (stageWidth - discSize - 46) / 2),
-            backgroundColor: palette.haloBg,
-            borderColor: palette.haloBorder,
+            width: discSize + 22,
+            height: discSize + 22,
+            borderRadius: (discSize + 22) / 2,
+            left: discLeft - 11,
+            backgroundColor: theme.isDark
+              ? 'rgba(255,255,255,0.03)'
+              : 'rgba(255,255,255,0.45)',
+            shadowColor: wc.primary,
           },
         ]}
       >
+        {/* Rotating Platter Base + Watercolor Swirl Layer A */}
         <Animated.View
           style={[
             styles.discWrap,
@@ -226,29 +232,88 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
               width: discSize,
               height: discSize,
               borderRadius: discSize / 2,
+              backgroundColor: basePlateColor,
             },
             discAnimatedStyle,
           ]}
         >
           <Svg width={discSize} height={discSize} style={StyleSheet.absoluteFill}>
             <Defs>
-              <RadialGradient id="vinylBase" cx="50%" cy="50%" r="50%">
-                <Stop offset="0%" stopColor={palette.discStops[0]} />
-                <Stop offset="58%" stopColor={palette.discStops[1]} />
-                <Stop offset="85%" stopColor={palette.discStops[2]} />
-                <Stop offset="100%" stopColor={palette.discStops[3]} />
+              {/* Main soft translucent vinyl disc wash */}
+              <RadialGradient id="wcBase" cx="50%" cy="50%" r="52%">
+                <Stop
+                  offset="0%"
+                  stopColor={wc.primary}
+                  stopOpacity={theme.isDark ? '0.62' : '0.46'}
+                />
+                <Stop
+                  offset="55%"
+                  stopColor={wc.secondary}
+                  stopOpacity={theme.isDark ? '0.38' : '0.32'}
+                />
+                <Stop
+                  offset="85%"
+                  stopColor={wc.primary}
+                  stopOpacity={theme.isDark ? '0.24' : '0.18'}
+                />
+                <Stop
+                  offset="100%"
+                  stopColor={basePlateColor}
+                  stopOpacity={theme.isDark ? '0.92' : '0.86'}
+                />
               </RadialGradient>
-              <LinearGradient id="vinylSheen" x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
-                <Stop offset="26%" stopColor="#FFFFFF" stopOpacity="0.02" />
-                <Stop offset="50%" stopColor="#000000" stopOpacity="0" />
-                <Stop offset="74%" stopColor="#FFFFFF" stopOpacity="0.04" />
-                <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.18" />
+
+              {/* Watercolor pigment blob 1 (top-left swirl) */}
+              <RadialGradient id="wcBlob1" cx="28%" cy="24%" r="48%">
+                <Stop
+                  offset="0%"
+                  stopColor={wc.primary}
+                  stopOpacity={theme.isDark ? '0.72' : '0.58'}
+                />
+                <Stop
+                  offset="60%"
+                  stopColor={wc.secondary}
+                  stopOpacity={theme.isDark ? '0.28' : '0.22'}
+                />
+                <Stop offset="100%" stopColor={wc.primary} stopOpacity="0" />
+              </RadialGradient>
+
+              {/* Watercolor pigment blob 2 (bottom-right swirl) */}
+              <RadialGradient id="wcBlob2" cx="76%" cy="74%" r="46%">
+                <Stop
+                  offset="0%"
+                  stopColor={wc.detail}
+                  stopOpacity={theme.isDark ? '0.64' : '0.48'}
+                />
+                <Stop
+                  offset="55%"
+                  stopColor={wc.primary}
+                  stopOpacity={theme.isDark ? '0.24' : '0.18'}
+                />
+                <Stop offset="100%" stopColor={wc.detail} stopOpacity="0" />
+              </RadialGradient>
+
+              {/* Delicate pearlescent sheen */}
+              <LinearGradient id="wcSheen" x1="0%" y1="0%" x2="100%" y2="100%">
+                <Stop
+                  offset="0%"
+                  stopColor="#FFFFFF"
+                  stopOpacity={theme.isDark ? '0.22' : '0.62'}
+                />
+                <Stop offset="34%" stopColor="#FFFFFF" stopOpacity="0.04" />
+                <Stop offset="66%" stopColor="#FFFFFF" stopOpacity="0.02" />
+                <Stop
+                  offset="100%"
+                  stopColor="#FFFFFF"
+                  stopOpacity={theme.isDark ? '0.18' : '0.48'}
+                />
               </LinearGradient>
             </Defs>
 
-            <Circle cx={cx} cy={cy} r={outerR} fill="url(#vinylBase)" />
-            <Circle cx={cx} cy={cy} r={outerR} fill="url(#vinylSheen)" />
+            <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcBase)" />
+            <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcBlob1)" />
+            <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcBlob2)" />
+            <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcSheen)" />
 
             {grooveRadii.map((r, i) => (
               <Circle
@@ -257,23 +322,60 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                 cy={cy}
                 r={r}
                 fill="none"
-                stroke={palette.grooveColor}
-                strokeOpacity={i % 2 === 0 ? palette.grooveOpHigh : palette.grooveOpLow}
-                strokeWidth={1}
+                stroke={grooveStroke}
+                strokeOpacity={
+                  theme.isDark
+                    ? i % 2 === 0
+                      ? 0.12
+                      : 0.05
+                    : i % 2 === 0
+                      ? 0.42
+                      : 0.2
+                }
+                strokeWidth={0.9}
               />
             ))}
 
             <Circle
               cx={cx}
               cy={cy}
-              r={outerR - 0.5}
+              r={outerR - 0.6}
               fill="none"
-              stroke={palette.rimStroke}
-              strokeWidth={1.3}
+              stroke={rimStroke}
+              strokeWidth={1.4}
             />
           </Svg>
 
-          {/* Center Album Art Label */}
+          {/* Secondary Watercolor Wash Layer (rotates at offset speed for fluid watercolor drift) */}
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, washAnimatedStyle]}
+          >
+            <Svg width={discSize} height={discSize}>
+              <Defs>
+                <RadialGradient id="wcDriftA" cx="72%" cy="26%" r="44%">
+                  <Stop
+                    offset="0%"
+                    stopColor={wc.secondary}
+                    stopOpacity={theme.isDark ? '0.46' : '0.44'}
+                  />
+                  <Stop offset="100%" stopColor={wc.secondary} stopOpacity="0" />
+                </RadialGradient>
+                <RadialGradient id="wcDriftB" cx="24%" cy="76%" r="42%">
+                  <Stop
+                    offset="0%"
+                    stopColor="#FFFFFF"
+                    stopOpacity={theme.isDark ? '0.16' : '0.52'}
+                  />
+                  <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+                </RadialGradient>
+              </Defs>
+              <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcDriftA)" />
+              <Circle cx={cx} cy={cy} r={outerR} fill="url(#wcDriftB)" />
+            </Svg>
+          </Animated.View>
+
+          {/* Center Album Art (cleanly embedded in the watercolor platter) */}
           <View
             style={[
               styles.coverRing,
@@ -281,7 +383,10 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                 width: coverSize + 6,
                 height: coverSize + 6,
                 borderRadius: (coverSize + 6) / 2,
-                borderColor: palette.coverRingBorder,
+                borderColor: theme.isDark
+                  ? 'rgba(255,255,255,0.22)'
+                  : 'rgba(255,255,255,0.82)',
+                shadowColor: wc.primary,
               },
             ]}
           >
@@ -304,17 +409,14 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
                   transition={220}
                 />
               ) : (
-                <Ionicons name="musical-notes" size={44} color={theme.primary} />
+                <Ionicons name="musical-notes" size={44} color={wc.primary} />
               )}
-              <View style={styles.spindleOuter}>
-                <View style={styles.spindleInner} />
-              </View>
             </View>
           </View>
         </Animated.View>
       </View>
 
-      {/* Physical Pivoting Tonearm */}
+      {/* Minimalist Frosted-Glass Tonearm (Image 2 / 图五 style) */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -322,81 +424,100 @@ export const VinylTurntable: React.FC<VinylTurntableProps> = ({
           {
             width: armWidth,
             height: armHeight,
-            right: Math.max(0, (stageWidth - discSize - 46) / 2 - 12),
-            top: 2,
+            right: Math.max(0, (stageWidth - discSize - 34) / 2 - 14),
+            top: 4,
           },
           armAnimatedStyle,
         ]}
       >
         <Svg width={armWidth} height={armHeight} viewBox={`0 0 ${armWidth} ${armHeight}`}>
           <Defs>
-            <LinearGradient id="armMetal" x1="0%" y1="0%" x2="100%" y2="0%">
-              <Stop offset="0%" stopColor={palette.armStops[0]} />
-              <Stop offset="45%" stopColor={palette.armStops[1]} />
-              <Stop offset="75%" stopColor={palette.armStops[2]} />
-              <Stop offset="100%" stopColor={palette.armStops[3]} />
+            <LinearGradient id="glassRod" x1="0%" y1="0%" x2="100%" y2="0%">
+              <Stop
+                offset="0%"
+                stopColor={theme.isDark ? '#E4E7F2' : '#FFFFFF'}
+                stopOpacity="0.95"
+              />
+              <Stop
+                offset="50%"
+                stopColor={theme.isDark ? '#A8B0C4' : '#CFD5E6'}
+                stopOpacity="0.9"
+              />
+              <Stop
+                offset="100%"
+                stopColor={theme.isDark ? '#D9DEEC' : '#F4F6FC'}
+                stopOpacity="0.95"
+              />
+            </LinearGradient>
+            <LinearGradient id="glassHead" x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop
+                offset="0%"
+                stopColor="#FFFFFF"
+                stopOpacity={theme.isDark ? '0.78' : '0.96'}
+              />
+              <Stop
+                offset="100%"
+                stopColor={wc.secondary}
+                stopOpacity={theme.isDark ? '0.62' : '0.45'}
+              />
             </LinearGradient>
           </Defs>
 
-          {/* Counterweight */}
+          {/* Subtle frosted top counterweight tab */}
           <Rect
-            x={pivotX - 4}
-            y={4}
-            width={8}
+            x={pivotX - 3.5}
+            y={2}
+            width={7}
             height={14}
-            rx={3}
-            fill="url(#armMetal)"
+            rx={3.5}
+            fill="url(#glassHead)"
           />
 
-          {/* Arm tube with realistic headshell bend */}
+          {/* Slender gently curved metallic-glass tonearm rod */}
           <Path
-            d={`M ${pivotX} ${pivotY + 8} L ${pivotX} ${armHeight * 0.64} Q ${pivotX} ${armHeight * 0.77} ${pivotX - 18} ${armHeight * 0.87}`}
+            d={`M ${pivotX} ${pivotY + 10} L ${pivotX} ${armHeight * 0.62} Q ${pivotX} ${armHeight * 0.77} ${pivotX - 18} ${armHeight * 0.87}`}
             fill="none"
-            stroke="url(#armMetal)"
-            strokeWidth={5.5}
+            stroke="url(#glassRod)"
+            strokeWidth={4.2}
             strokeLinecap="round"
           />
           <Path
-            d={`M ${pivotX - 1} ${pivotY + 12} L ${pivotX - 1} ${armHeight * 0.63} Q ${pivotX - 1} ${armHeight * 0.75} ${pivotX - 17} ${armHeight * 0.85}`}
+            d={`M ${pivotX - 0.8} ${pivotY + 12} L ${pivotX - 0.8} ${armHeight * 0.61} Q ${pivotX - 0.8} ${armHeight * 0.75} ${pivotX - 17} ${armHeight * 0.85}`}
             fill="none"
             stroke="#FFFFFF"
-            strokeOpacity={0.5}
-            strokeWidth={1.2}
+            strokeOpacity={0.75}
+            strokeWidth={1.1}
             strokeLinecap="round"
           />
 
-          {/* Pivot Gimbal Base */}
+          {/* Translucent watercolor-tinted frosted pivot disc */}
           <Circle
             cx={pivotX}
             cy={pivotY}
             r={16}
-            fill={palette.pivotOuter}
-            stroke="rgba(128,128,128,0.22)"
-            strokeWidth={1.5}
-          />
-          <Circle cx={pivotX} cy={pivotY} r={10} fill="url(#armMetal)" />
-          <Circle cx={pivotX} cy={pivotY} r={4.5} fill={palette.pivotInner} />
-
-          {/* Cartridge / Headshell */}
-          <Rect
-            x={pivotX - 30}
-            y={armHeight * 0.82}
-            width={17}
-            height={28}
-            rx={5}
-            fill={palette.headshellBg}
-            stroke={palette.headshellAccent}
+            fill="url(#glassHead)"
+            stroke={theme.isDark ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.9)'}
             strokeWidth={1.3}
-            transform={`rotate(24 ${pivotX - 21} ${armHeight * 0.88})`}
           />
-          <Line
-            x1={pivotX - 24}
-            y1={armHeight * 0.85}
-            x2={pivotX - 27}
-            y2={armHeight * 0.91}
-            stroke={palette.stylusColor}
-            strokeWidth={2.2}
-            strokeLinecap="round"
+          <Circle
+            cx={pivotX}
+            cy={pivotY}
+            r={6.5}
+            fill={wc.primary}
+            fillOpacity={theme.isDark ? 0.5 : 0.25}
+          />
+
+          {/* Minimalist frosted rectangular cartridge */}
+          <Rect
+            x={pivotX - 28}
+            y={armHeight * 0.82}
+            width={15}
+            height={25}
+            rx={4.5}
+            fill="url(#glassHead)"
+            stroke={theme.isDark ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.92)'}
+            strokeWidth={1.2}
+            transform={`rotate(24 ${pivotX - 20} ${armHeight * 0.88})`}
           />
         </Svg>
       </Animated.View>
@@ -410,16 +531,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
-  platterHalo: {
+  outerAura: {
     position: 'absolute',
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 14 },
-    shadowOpacity: 0.24,
-    shadowRadius: 24,
-    elevation: 10,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.28,
+    shadowRadius: 26,
+    elevation: 8,
   },
   discWrap: {
     alignItems: 'center',
@@ -430,6 +549,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 14,
+    elevation: 4,
   },
   coverCircle: {
     overflow: 'hidden',
@@ -439,23 +562,6 @@ const styles = StyleSheet.create({
   coverImage: {
     width: '100%',
     height: '100%',
-  },
-  spindleOuter: {
-    position: 'absolute',
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: 'rgba(16, 18, 24, 0.82)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  spindleInner: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#EAECEF',
   },
   armContainer: {
     position: 'absolute',

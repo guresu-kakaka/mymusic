@@ -4,6 +4,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -30,6 +31,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   const theme = useTheme();
   const endfield = isEndfieldTheme(theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const glassEffectEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
 
   const handleSelect = (id: ThemeId) => {
     updateSettings({ themeId: id });
@@ -79,6 +81,33 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
             >
               <Ionicons name="close" size={20} color={theme.textSecondary} />
             </Pressable>
+          </View>
+
+          {/* Glass Effect Toggle */}
+          <View
+            style={[
+              styles.glassToggleRow,
+              {
+                backgroundColor: theme.surfaceSoft,
+                borderColor: theme.border,
+                borderRadius: endfield ? 0 : 14,
+              },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.glassToggleTitle, { color: theme.textPrimary }]}>
+                上下悬浮毛玻璃效果
+              </Text>
+              <Text style={[styles.glassToggleSub, { color: theme.textSecondary }]}>
+                顶栏与底栏自适应当前主题色系的半透明毛玻璃胶囊
+              </Text>
+            </View>
+            <Switch
+              value={glassEffectEnabled}
+              onValueChange={(v) => updateSettings({ glassEffectEnabled: v })}
+              trackColor={{ false: theme.border, true: theme.primarySoft }}
+              thumbColor={glassEffectEnabled ? theme.primary : theme.textMuted}
+            />
           </View>
 
           <ScrollView
@@ -222,6 +251,22 @@ const styles = StyleSheet.create({
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  glassToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+  },
+  glassToggleTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  glassToggleSub: {
+    fontSize: 11,
+    marginTop: 2,
   },
   list: {
     gap: 10,

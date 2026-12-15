@@ -11,13 +11,14 @@ import {
 } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { formatBytes } from '@/theme/tokens';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
-import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { getCardShadow, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldSectionHeader } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { LocalTrack } from '@/types';
@@ -33,6 +34,8 @@ export const LibraryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
   const theme = useTheme();
+  const glass = getGlassPalette(theme);
+  const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
   const cardShadow = getCardShadow(theme);
 
   const playlists = useAppStore((s) => s.playlists);
@@ -47,6 +50,7 @@ export const LibraryScreen: React.FC = () => {
   const [recentTracks, setRecentTracks] = useState<LocalTrack[]>([]);
   const [createVisible, setCreateVisible] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [topHeaderHeight, setTopHeaderHeight] = useState(64);
 
   useEffect(() => {
     if (!isFocused) return;
@@ -97,13 +101,35 @@ export const LibraryScreen: React.FC = () => {
       <ThemedBackdrop theme={theme} />
 
       {/* Top Capsule Search Header + Theme Switch & Settings */}
-      <View style={styles.topHeader}>
+      <View
+        onLayout={(e) => setTopHeaderHeight(Math.round(e.nativeEvent.layout.height))}
+        style={[
+          styles.topHeader,
+          glassEnabled ? styles.topHeaderFloating : undefined,
+        ]}
+      >
+        {glassEnabled ? (
+          <>
+            <BlurView
+              intensity={glass.intensity}
+              tint={glass.blurTint}
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={glass.topFade}
+              locations={[0, 0.65, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        ) : null}
         <Pressable
           style={[
             styles.searchCapsule,
             {
-              backgroundColor: theme.surfaceGlass,
-              borderColor: theme.border,
+              backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
+              borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
             },
             theme.id === 'lavender' ? cardShadow : undefined,
           ]}
@@ -123,13 +149,7 @@ export const LibraryScreen: React.FC = () => {
         </Pressable>
 
         <Pressable
-          style={[
-            styles.topIconBtn,
-            {
-              backgroundColor: theme.surfaceGlass,
-              borderColor: theme.border,
-            },
-          ]}
+          style={styles.topIconBtn}
           onPress={() => setThemePickerVisible(true)}
           hitSlop={6}
         >
@@ -137,13 +157,7 @@ export const LibraryScreen: React.FC = () => {
         </Pressable>
 
         <Pressable
-          style={[
-            styles.topIconBtn,
-            {
-              backgroundColor: theme.surfaceGlass,
-              borderColor: theme.border,
-            },
-          ]}
+          style={styles.topIconBtn}
           onPress={() => navigation.navigate('Settings')}
           hitSlop={6}
         >
@@ -152,7 +166,12 @@ export const LibraryScreen: React.FC = () => {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          glassEnabled
+            ? { paddingTop: topHeaderHeight + 8, paddingBottom: 152 }
+            : undefined,
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Clean Music Profile Banner Card */}
@@ -660,6 +679,14 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 8,
     gap: 10,
+  },
+  topHeaderFloating: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    paddingBottom: 14,
   },
   searchCapsule: {
     flex: 1,

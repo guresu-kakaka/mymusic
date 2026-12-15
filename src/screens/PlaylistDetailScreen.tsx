@@ -40,6 +40,7 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   const playTrack = useAppStore((s) => s.playTrack);
   const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
+  const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
 
   const [playlist, setPlaylist] = useState<Playlist | null>(null);
   const [items, setItems] = useState<PlaylistTrackItem[]>([]);
@@ -213,7 +214,10 @@ export const PlaylistDetailScreen: React.FC = () => {
         <FlatList
           data={items}
           keyExtractor={(it) => String(it.id)}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            glassEnabled ? { paddingBottom: 152 } : undefined,
+          ]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <View

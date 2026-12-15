@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   subtitleDisplayMode: 'bilingual',
   playbackRate: 1.0,
   autoCheckUpdate: true,
+  glassEffectEnabled: true,
 };
 
 interface KVStore {

@@ -541,6 +541,135 @@ export function useTheme(): AppTheme {
   return getTheme(themeId);
 }
 
+export interface ThemeGlassPalette {
+  blurTint: 'light' | 'dark' | 'default';
+  intensity: number;
+  /** Natural translucent fill over BlurView so text & icons stay crisp */
+  capsuleBg: string;
+  /** Specular outer border matching the theme palette */
+  capsuleBorder: string;
+  /** Top edge highlight line for glass depth */
+  specularTop: string;
+  /** Soft top header feather gradient (top -> transparent) */
+  topFade: [string, string, string];
+  /** Soft bottom dock feather gradient (transparent -> bottom) */
+  bottomFade: [string, string, string];
+}
+
+export function getGlassPalette(theme: AppTheme): ThemeGlassPalette {
+  switch (theme.id) {
+    case 'lavender':
+      return {
+        blurTint: 'light',
+        intensity: 44,
+        capsuleBg: 'rgba(250, 248, 255, 0.72)',
+        capsuleBorder: 'rgba(255, 255, 255, 0.82)',
+        specularTop: 'rgba(255, 255, 255, 0.92)',
+        topFade: [
+          'rgba(244, 241, 252, 0.92)',
+          'rgba(244, 241, 252, 0.64)',
+          'rgba(244, 241, 252, 0)',
+        ],
+        bottomFade: [
+          'rgba(244, 241, 252, 0)',
+          'rgba(244, 241, 252, 0.62)',
+          'rgba(244, 241, 252, 0.94)',
+        ],
+      };
+    case 'ivoryGold':
+      return {
+        blurTint: 'light',
+        intensity: 42,
+        capsuleBg: 'rgba(252, 249, 242, 0.76)',
+        capsuleBorder: 'rgba(194, 150, 64, 0.34)',
+        specularTop: 'rgba(255, 255, 255, 0.88)',
+        topFade: [
+          'rgba(252, 251, 247, 0.94)',
+          'rgba(252, 251, 247, 0.66)',
+          'rgba(252, 251, 247, 0)',
+        ],
+        bottomFade: [
+          'rgba(252, 251, 247, 0)',
+          'rgba(252, 251, 247, 0.64)',
+          'rgba(252, 251, 247, 0.94)',
+        ],
+      };
+    case 'endfieldLight':
+      return {
+        blurTint: 'light',
+        intensity: 38,
+        capsuleBg: 'rgba(244, 245, 247, 0.78)',
+        capsuleBorder: 'rgba(22, 22, 22, 0.24)',
+        specularTop: 'rgba(255, 255, 255, 0.85)',
+        topFade: [
+          'rgba(236, 238, 239, 0.94)',
+          'rgba(236, 238, 239, 0.65)',
+          'rgba(236, 238, 239, 0)',
+        ],
+        bottomFade: [
+          'rgba(236, 238, 239, 0)',
+          'rgba(236, 238, 239, 0.65)',
+          'rgba(236, 238, 239, 0.94)',
+        ],
+      };
+    case 'endfieldDark':
+      return {
+        blurTint: 'dark',
+        intensity: 40,
+        capsuleBg: 'rgba(22, 24, 28, 0.76)',
+        capsuleBorder: 'rgba(255, 250, 0, 0.28)',
+        specularTop: 'rgba(255, 255, 255, 0.14)',
+        topFade: [
+          'rgba(17, 18, 20, 0.94)',
+          'rgba(17, 18, 20, 0.65)',
+          'rgba(17, 18, 20, 0)',
+        ],
+        bottomFade: [
+          'rgba(17, 18, 20, 0)',
+          'rgba(17, 18, 20, 0.66)',
+          'rgba(17, 18, 20, 0.94)',
+        ],
+      };
+    case 'obsidianGold':
+      return {
+        blurTint: 'dark',
+        intensity: 44,
+        capsuleBg: 'rgba(20, 18, 15, 0.74)',
+        capsuleBorder: 'rgba(215, 175, 90, 0.30)',
+        specularTop: 'rgba(240, 207, 130, 0.22)',
+        topFade: [
+          'rgba(10, 10, 12, 0.94)',
+          'rgba(10, 10, 12, 0.64)',
+          'rgba(10, 10, 12, 0)',
+        ],
+        bottomFade: [
+          'rgba(10, 10, 12, 0)',
+          'rgba(10, 10, 12, 0.66)',
+          'rgba(10, 10, 12, 0.95)',
+        ],
+      };
+    case 'eva01':
+    default:
+      return {
+        blurTint: 'dark',
+        intensity: 44,
+        capsuleBg: 'rgba(22, 24, 29, 0.74)',
+        capsuleBorder: 'rgba(190, 162, 110, 0.30)',
+        specularTop: 'rgba(234, 224, 200, 0.18)',
+        topFade: [
+          'rgba(18, 19, 22, 0.94)',
+          'rgba(18, 19, 22, 0.64)',
+          'rgba(18, 19, 22, 0)',
+        ],
+        bottomFade: [
+          'rgba(18, 19, 22, 0)',
+          'rgba(18, 19, 22, 0.66)',
+          'rgba(18, 19, 22, 0.95)',
+        ],
+      };
+  }
+}
+
 export function getCardShadow(theme: AppTheme) {
   if (theme.decorKind === 'endfield') {
     return {};

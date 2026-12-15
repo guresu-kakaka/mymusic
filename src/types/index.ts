@@ -310,4 +310,5 @@ export interface AppSettings {
   subtitleDisplayMode: SubtitleDisplayMode;
   playbackRate: number;
   autoCheckUpdate: boolean;
+  glassEffectEnabled: boolean;
 }

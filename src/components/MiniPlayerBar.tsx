@@ -1,17 +1,26 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { isEndfieldTheme, useTheme } from '@/theme/themes';
+import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+
+interface MiniPlayerBarProps {
+  floatingGlass?: boolean;
+}
 
 /**
- * Clean, zero-animation persistent MiniPlayerBar matching the original 19:45 layout:
+ * Clean, zero-animation persistent MiniPlayerBar matching the original 19:45 layout,
+ * with optional floating frosted glass capsule mode (Images 1 & 3).
  * [Cover] [Track Title / Artist] [Heart] [Play/Pause] [Queue]
  */
-export const MiniPlayerBar: React.FC = () => {
+export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
+  floatingGlass = false,
+}) => {
   const theme = useTheme();
+  const glass = getGlassPalette(theme);
   const endfield = isEndfieldTheme(theme);
   const currentTrack = useAppStore((s) => s.currentTrack);
   const isPlaying = useAppStore((s) => s.isPlaying);
@@ -41,26 +50,58 @@ export const MiniPlayerBar: React.FC = () => {
     }
   };
 
+  const glassRadius = endfield ? 6 : 28;
+
   return (
     <View
       style={[
-        styles.container,
-        {
-          backgroundColor: theme.dockBg,
-          borderTopColor: endfield ? theme.border : theme.dockBorder,
-        },
+        floatingGlass ? styles.glassOuter : styles.container,
+        floatingGlass
+          ? {
+              borderRadius: glassRadius,
+              borderColor: glass.capsuleBorder,
+            }
+          : {
+              backgroundColor: theme.dockBg,
+              borderTopColor: endfield ? theme.border : theme.dockBorder,
+            },
       ]}
     >
-      {/* Subtle 2px top progress bar */}
+      {floatingGlass ? (
+        <>
+          <BlurView
+            intensity={glass.intensity}
+            tint={glass.blurTint}
+            experimentalBlurMethod="dimezisBlurView"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: glass.capsuleBg },
+            ]}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.glassSpecularLine,
+              { backgroundColor: glass.specularTop },
+            ]}
+          />
+        </>
+      ) : null}
+
+      {/* Subtle 2px progress bar */}
       <View
         style={[
-          styles.progressTrack,
+          floatingGlass ? styles.glassProgressTrack : styles.progressTrack,
           {
             backgroundColor: endfield
               ? theme.border
               : theme.isDark
-                ? 'rgba(255,255,255,0.06)'
-                : 'rgba(125,92,246,0.08)',
+                ? 'rgba(255,255,255,0.08)'
+                : 'rgba(125,92,246,0.10)',
           },
         ]}
       >
@@ -189,9 +230,35 @@ const styles = StyleSheet.create({
   container: {
     borderTopWidth: 1,
   },
+  glassOuter: {
+    marginHorizontal: 14,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.14,
+    shadowRadius: 18,
+    elevation: 6,
+  },
+  glassSpecularLine: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: StyleSheet.hairlineWidth,
+  },
   progressTrack: {
     height: 2,
     width: '100%',
+  },
+  glassProgressTrack: {
+    position: 'absolute',
+    bottom: 0,
+    left: 18,
+    right: 18,
+    height: 2,
+    borderRadius: 1,
+    overflow: 'hidden',
   },
   progressFill: {
     height: 2,

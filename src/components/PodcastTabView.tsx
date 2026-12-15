@@ -46,6 +46,7 @@ type LibraryCategory =
 
 export interface PodcastTabViewProps {
   onLockParentPager?: (locked: boolean) => void;
+  topInset?: number;
 }
 
 function formatPubDate(ms: number): string {
@@ -74,6 +75,7 @@ function langBadgeBg(lang: PodcastLanguage): string {
 
 export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
   onLockParentPager,
+  topInset = 0,
 }) => {
   const theme = useTheme();
   const cardShadow = getCardShadow(theme);
@@ -425,7 +427,12 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
   );
 
   return (
-    <View style={styles.root}>
+    <View
+      style={[
+        styles.root,
+        topInset > 0 ? { paddingTop: topInset } : undefined,
+      ]}
+    >
       {/* Clean Static Sub-filter Pills: All / ZH / EN / JA / Library + Sort Manager */}
       <View style={styles.subBarWrap}>
         <View style={styles.subBarFlexRow}>

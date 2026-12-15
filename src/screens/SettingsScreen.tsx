@@ -238,7 +238,10 @@ export const SettingsScreen: React.FC = () => {
       <ThemedBackdrop theme={theme} />
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          settings.glassEffectEnabled ? { paddingBottom: 152 } : undefined,
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* 1. Theme Style Gallery */}
@@ -261,6 +264,23 @@ export const SettingsScreen: React.FC = () => {
             cardShadow,
           ]}
         >
+          <View style={styles.switchRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
+                上下悬浮毛玻璃效果
+              </Text>
+              <Text style={[styles.themeSub, { color: theme.textSecondary }]}>
+                开启后顶栏与底栏呈主题色系半透明悬浮毛玻璃胶囊
+              </Text>
+            </View>
+            <Switch
+              value={settings.glassEffectEnabled}
+              onValueChange={(v) => updateSettings({ glassEffectEnabled: v })}
+              trackColor={{ false: theme.border, true: theme.primarySoft }}
+              thumbColor={settings.glassEffectEnabled ? theme.primary : theme.textMuted}
+            />
+          </View>
+
           {THEME_LIST.map((item) => {
             const active = item.id === settings.themeId;
             return (

@@ -13,11 +13,12 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
-import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { getCardShadow, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { TrackMeta } from '@/types';
 import {
@@ -29,6 +30,15 @@ import {
 import { PodcastTabView } from '@/components/PodcastTabView';
 import { StaticTabStrip } from '@/components/StaticTabs';
 import { EndfieldChamferBox } from '@/components/EndfieldPrimitives';
+import {
+  RecommendHeroKind,
+  RecommendHeroSection,
+} from '@/components/RecommendHeroSection';
+import { ForYouSwipeModal } from '@/components/ForYouSwipeModal';
+import {
+  RecommendCollectionData,
+  RecommendListModal,
+} from '@/components/RecommendListModal';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -46,6 +56,10 @@ interface DiscoveryCategoryPageProps {
   active: boolean;
   activatedOnce: boolean;
   pageWidth: number;
+  topInset?: number;
+  bottomInset?: number;
+  onLockParentPager?: (locked: boolean) => void;
+  onOpenRecommendHero?: (kind: RecommendHeroKind, pool: TrackMeta[]) => void;
 }
 
 /**
@@ -53,7 +67,15 @@ interface DiscoveryCategoryPageProps {
  * Keeps its own scroll state & cards when the user swipes left/right between tabs.
  */
 const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
-  ({ categoryId, activatedOnce, pageWidth }) => {
+  ({
+    categoryId,
+    activatedOnce,
+    pageWidth,
+    topInset = 0,
+    bottomInset = 24,
+    onLockParentPager,
+    onOpenRecommendHero,
+  }) => {
     const theme = useTheme();
     const cardShadow = getCardShadow(theme);
     const playTrack = useAppStore((s) => s.playTrack);
@@ -480,7 +502,11 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
     return (
       <ScrollView
         style={{ width: pageWidth, flex: 1 }}
-        contentContainerStyle={styles.feedContent}
+        contentContainerStyle={[
+          styles.feedContent,
+          topInset > 0 ? { paddingTop: topInset + 6 } : undefined,
+          { paddingBottom: bottomInset },
+        ]}
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
         onScroll={handleScroll}
@@ -491,9 +517,20 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
             onRefresh={() => void loadCategory(true)}
             tintColor={theme.primary}
             colors={[theme.primary]}
+            progressViewOffset={topInset}
           />
         }
       >
+        {categoryId === 'recommend' && poolTracks.length > 0 ? (
+          <RecommendHeroSection
+            poolTracks={poolTracks}
+            onOpenHero={(kind) => onOpenRecommendHero?.(kind, poolTracks)}
+            onPlayTrack={handlePlaySingle}
+            onRefreshSeed={() => void loadCategory(true)}
+            onLockParentPager={onLockParentPager}
+          />
+        ) : null}
+
         {cards.length === 0 ? (
           <View style={styles.loadingStage}>
             <Ionicons name="cloud-offline-outline" size={38} color={theme.textMuted} />
@@ -558,6 +595,8 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const theme = useTheme();
+  const glass = getGlassPalette(theme);
+  const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
   const cardShadow = getCardShadow(theme);
   const { width: screenWidth } = useWindowDimensions();
 
@@ -567,11 +606,108 @@ export const HomeScreen: React.FC = () => {
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [pagerScrollEnabled, setPagerScrollEnabled] = useState(true);
+  const [headerHeight, setHeaderHeight] = useState(112);
+  const [forYouVisible, setForYouVisible] = useState(false);
+  const [forYouSeedTracks, setForYouSeedTracks] = useState<TrackMeta[]>([]);
+  const [collectionVisible, setCollectionVisible] = useState(false);
+  const [collectionLoading, setCollectionLoading] = useState(false);
+  const [activeCollection, setActiveCollection] =
+    useState<RecommendCollectionData | null>(null);
   const [visitedIndices, setVisitedIndices] = useState<Set<number>>(
     () => new Set([0, 1])
   );
   const pagerRef = useRef<ScrollView>(null);
   const scrollProgress = useSharedValue(0);
+
+  const buildCollectionTracks = useCallback(
+    async (
+      kind: 'daily30' | 'artist_drift' | 'new_releases',
+      basePool: TrackMeta[]
+    ) => {
+      setCollectionLoading(true);
+      const metaMap = {
+        daily30: {
+          title: 'Daily 30 · 每日30首',
+          subtitle: '结合你的曲库与热门口味每日精选 30 首好歌',
+          badge: 'DAILY 30',
+          cats: ['recommend', 'chinese', 'western'] as DiscoveryCategoryId[],
+          targetCount: 30,
+        },
+        artist_drift: {
+          title: '歌手漫游',
+          subtitle: '顺着同风格与口碑歌手继续漫游发现',
+          badge: 'ARTIST DRIFT',
+          cats: ['chinese', 'japanese', 'western'] as DiscoveryCategoryId[],
+          targetCount: 24,
+        },
+        new_releases: {
+          title: '新歌推荐',
+          subtitle: '近期口碑与热播新作速递',
+          badge: 'NEW RELEASES',
+          cats: ['recommend', 'anime', 'japanese'] as DiscoveryCategoryId[],
+          targetCount: 24,
+        },
+      }[kind];
+
+      setActiveCollection({
+        id: kind,
+        title: metaMap.title,
+        subtitle: metaMap.subtitle,
+        badge: metaMap.badge,
+        coverUrl: basePool[0]?.coverUrl,
+        tracks: basePool.slice(0, metaMap.targetCount),
+      });
+      setCollectionVisible(true);
+
+      try {
+        const seen = new Set<string>();
+        const merged: TrackMeta[] = [];
+        const addList = (list: TrackMeta[]) => {
+          for (const t of list) {
+            const k = `${t.title.toLowerCase()}|${t.artist.toLowerCase()}`;
+            if (!seen.has(k)) {
+              seen.add(k);
+              merged.push(t);
+            }
+          }
+        };
+        addList(basePool);
+        const seedBase = Math.floor(Math.random() * 12);
+        for (let i = 0; i < metaMap.cats.length && merged.length < metaMap.targetCount; i++) {
+          const res = await fetchDiscoveryPage({
+            categoryId: metaMap.cats[i],
+            page: i,
+            seedOffset: seedBase + i * 2,
+            seenTrackKeys: new Set(seen),
+          });
+          addList(res.tracks);
+        }
+        setActiveCollection({
+          id: kind,
+          title: metaMap.title,
+          subtitle: metaMap.subtitle,
+          badge: metaMap.badge,
+          coverUrl: merged[0]?.coverUrl,
+          tracks: merged.slice(0, metaMap.targetCount),
+        });
+      } finally {
+        setCollectionLoading(false);
+      }
+    },
+    []
+  );
+
+  const handleOpenRecommendHero = useCallback(
+    (kind: RecommendHeroKind, pool: TrackMeta[]) => {
+      if (kind === 'for_you') {
+        setForYouSeedTracks(pool);
+        setForYouVisible(true);
+        return;
+      }
+      void buildCollectionTracks(kind, pool);
+    },
+    [buildCollectionTracks]
+  );
 
   const handleLockParentPager = useCallback((locked: boolean) => {
     setPagerScrollEnabled(!locked);
@@ -611,150 +747,178 @@ export const HomeScreen: React.FC = () => {
     <View style={[styles.root, { backgroundColor: theme.bgBase }]}>
       <ThemedBackdrop theme={theme} />
 
-      {/* EVA-01 Tactical Telemetry Strip (only shown in eva01 theme, matching eva.html) */}
-      {theme.id === 'eva01' ? (
-        <View style={styles.evaTopBanner}>
-          <View style={styles.evaBrandLeft}>
-            <Text style={styles.evaBrandMain}>音響再生装置 〇一</Text>
-          </View>
-          <View style={styles.evaStatusPills}>
-            <View style={styles.evaPill}>
-              <Text style={styles.evaPillText}>稼働</Text>
-            </View>
-            <View style={styles.evaPill}>
-              <View style={styles.evaRedDot} />
-              <Text style={styles.evaPillText}>正常</Text>
-            </View>
-            <View style={[styles.evaPill, styles.evaPillCrimson]}>
-              <Text style={[styles.evaPillText, { color: '#E8DAC0' }]}>音響専用</Text>
-            </View>
-          </View>
-        </View>
-      ) : null}
+      {/* Top Header Group: floats with natural theme-tinted frosted glass when glassEnabled */}
+      <View
+        onLayout={(e) => {
+          const h = Math.round(e.nativeEvent.layout.height);
+          if (h > 40 && Math.abs(h - headerHeight) > 2) {
+            setHeaderHeight(h);
+          }
+        }}
+        style={glassEnabled ? styles.floatingTopHeader : undefined}
+      >
+        {glassEnabled ? (
+          <>
+            <BlurView
+              intensity={glass.intensity}
+              tint={glass.blurTint}
+              experimentalBlurMethod="dimezisBlurView"
+              style={StyleSheet.absoluteFill}
+            />
+            <LinearGradient
+              pointerEvents="none"
+              colors={glass.topFade}
+              locations={[0, 0.72, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </>
+        ) : null}
 
-      {isEndfieldTheme(theme) ? (
-        <View style={styles.efCommandBar}>
-          <View style={styles.efCommandLeft}>
-            <View style={styles.efSignalSq} />
-            <Text style={[styles.efCommandEyebrow, { fontFamily: theme.fontDisplay }]}>
-              // AUDIO.01 │ 音響再生装置
-            </Text>
+        {/* EVA-01 Tactical Telemetry Strip (only shown in eva01 theme, matching eva.html) */}
+        {theme.id === 'eva01' ? (
+          <View style={styles.evaTopBanner}>
+            <View style={styles.evaBrandLeft}>
+              <Text style={styles.evaBrandMain}>音響再生装置 〇一</Text>
+            </View>
+            <View style={styles.evaStatusPills}>
+              <View style={styles.evaPill}>
+                <Text style={styles.evaPillText}>稼働</Text>
+              </View>
+              <View style={styles.evaPill}>
+                <View style={styles.evaRedDot} />
+                <Text style={styles.evaPillText}>正常</Text>
+              </View>
+              <View style={[styles.evaPill, styles.evaPillCrimson]}>
+                <Text style={[styles.evaPillText, { color: '#E8DAC0' }]}>音響専用</Text>
+              </View>
+            </View>
           </View>
+        ) : null}
+
+        {isEndfieldTheme(theme) ? (
+          <View style={styles.efCommandBar}>
+            <View style={styles.efCommandLeft}>
+              <View style={styles.efSignalSq} />
+              <Text style={[styles.efCommandEyebrow, { fontFamily: theme.fontDisplay }]}>
+                // AUDIO.01 │ 音響再生装置
+              </Text>
+            </View>
+            <Pressable
+              onPress={() =>
+                useAppStore.getState().updateSettings({
+                  themeId: theme.isDark ? 'endfieldLight' : 'endfieldDark',
+                })
+              }
+              hitSlop={6}
+            >
+              <EndfieldChamferBox
+                cut={6}
+                fillColor="#FFFA00"
+                style={styles.efModeChip}
+              >
+                <Text
+                  style={[styles.efModeChipText, { fontFamily: theme.fontDisplay }]}
+                >
+                  {theme.isDark ? 'NIGHT' : 'PAPER'}
+                </Text>
+              </EndfieldChamferBox>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* Top Capsule Search Header + Theme Switch & Settings (Exact original 19:45 layout) */}
+        <View style={styles.topHeader}>
           <Pressable
-            onPress={() =>
-              useAppStore.getState().updateSettings({
-                themeId: theme.isDark ? 'endfieldLight' : 'endfieldDark',
-              })
-            }
+            style={[
+              styles.searchCapsule,
+              {
+                backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
+                borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
+                borderRadius: isEndfieldTheme(theme) ? 0 : 20,
+              },
+              theme.id === 'lavender' ? cardShadow : undefined,
+            ]}
+            onPress={() => navigation.navigate('Search')}
+          >
+            <View
+              style={[
+                styles.searchBadge,
+                {
+                  backgroundColor: isEndfieldTheme(theme)
+                    ? '#FFFA00'
+                    : theme.primarySoft,
+                  borderRadius: isEndfieldTheme(theme) ? 0 : 13,
+                },
+              ]}
+            >
+              <Ionicons
+                name="search"
+                size={15}
+                color={isEndfieldTheme(theme) ? '#161616' : theme.primary}
+              />
+            </View>
+            <Text
+              style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
+              numberOfLines={1}
+            >
+              搜索歌曲、歌手或专辑...
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.topIconBtn}
+            onPress={() => setThemePickerVisible(true)}
             hitSlop={6}
           >
-            <EndfieldChamferBox
-              cut={6}
-              fillColor="#FFFA00"
-              style={styles.efModeChip}
-            >
-              <Text
-                style={[styles.efModeChipText, { fontFamily: theme.fontDisplay }]}
-              >
-                {theme.isDark ? 'NIGHT' : 'PAPER'}
-              </Text>
-            </EndfieldChamferBox>
+            <Ionicons
+              name="color-palette-outline"
+              size={21}
+              color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
+            />
+          </Pressable>
+
+          <Pressable
+            style={styles.topIconBtn}
+            onPress={() => navigation.navigate('Settings')}
+            hitSlop={6}
+          >
+            <Ionicons name="settings-outline" size={21} color={theme.textPrimary} />
           </Pressable>
         </View>
-      ) : null}
 
-      {/* Top Capsule Search Header + Theme Switch & Settings (Exact original 19:45 layout) */}
-      <View style={styles.topHeader}>
-        <Pressable
-          style={[
-            styles.searchCapsule,
-            {
-              backgroundColor: theme.surfaceGlass,
-              borderColor: theme.border,
-              borderRadius: isEndfieldTheme(theme) ? 0 : 20,
-            },
-            theme.id === 'lavender' ? cardShadow : undefined,
-          ]}
-          onPress={() => navigation.navigate('Search')}
-        >
-          <View
+        {/* Clean Static Category Tab Strip (zero motion effects) */}
+        <StaticTabStrip
+          options={HOME_TABS}
+          activeIndex={activeIndex}
+          onSelectIndex={handleSelectTabIndex}
+          theme={theme}
+          height={44}
+        />
+
+        {statusBanner ? (
+          <Pressable
+            onPress={clearStatusBanner}
             style={[
-              styles.searchBadge,
+              styles.banner,
               {
-                backgroundColor: isEndfieldTheme(theme)
-                  ? '#FFFA00'
-                  : theme.primarySoft,
-                borderRadius: isEndfieldTheme(theme) ? 0 : 13,
+                backgroundColor: theme.surface,
+                borderColor: theme.borderStrong,
               },
             ]}
           >
-            <Ionicons
-              name="search"
-              size={15}
-              color={isEndfieldTheme(theme) ? '#161616' : theme.primary}
-            />
-          </View>
-          <Text
-            style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
-            numberOfLines={1}
-          >
-            搜索歌曲、歌手或专辑...
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.topIconBtn}
-          onPress={() => setThemePickerVisible(true)}
-          hitSlop={6}
-        >
-          <Ionicons
-            name="color-palette-outline"
-            size={21}
-            color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
-          />
-        </Pressable>
-
-        <Pressable
-          style={styles.topIconBtn}
-          onPress={() => navigation.navigate('Settings')}
-          hitSlop={6}
-        >
-          <Ionicons name="settings-outline" size={21} color={theme.textPrimary} />
-        </Pressable>
+            <Ionicons name="information-circle" size={16} color={theme.primary} />
+            <Text
+              style={[styles.bannerText, { color: theme.textPrimary }]}
+              numberOfLines={2}
+            >
+              {statusBanner}
+            </Text>
+            <Ionicons name="close" size={16} color={theme.textMuted} />
+          </Pressable>
+        ) : null}
       </View>
 
-      {/* Clean Static Category Tab Strip (zero motion effects) */}
-      <StaticTabStrip
-        options={HOME_TABS}
-        activeIndex={activeIndex}
-        onSelectIndex={handleSelectTabIndex}
-        theme={theme}
-        height={44}
-      />
-
-      {statusBanner ? (
-        <Pressable
-          onPress={clearStatusBanner}
-          style={[
-            styles.banner,
-            {
-              backgroundColor: theme.surface,
-              borderColor: theme.borderStrong,
-            },
-          ]}
-        >
-          <Ionicons name="information-circle" size={16} color={theme.primary} />
-          <Text
-            style={[styles.bannerText, { color: theme.textPrimary }]}
-            numberOfLines={2}
-          >
-            {statusBanner}
-          </Text>
-          <Ionicons name="close" size={16} color={theme.textMuted} />
-        </Pressable>
-      ) : null}
-
-      {/* Full-Screen Horizontal Swipeable Pager with Lens Jelly-Physics Transition */}
+      {/* Full-Screen Horizontal Swipeable Pager */}
       <View style={styles.pagerWrap}>
         <ScrollView
           ref={pagerRef}
@@ -771,7 +935,10 @@ export const HomeScreen: React.FC = () => {
               {tab.id === 'podcast' ? (
                 <View style={{ flex: 1 }}>
                   {visitedIndices.has(idx) ? (
-                    <PodcastTabView onLockParentPager={handleLockParentPager} />
+                    <PodcastTabView
+                      onLockParentPager={handleLockParentPager}
+                      topInset={glassEnabled ? headerHeight : 0}
+                    />
                   ) : null}
                 </View>
               ) : (
@@ -780,12 +947,36 @@ export const HomeScreen: React.FC = () => {
                   active={idx === activeIndex}
                   activatedOnce={visitedIndices.has(idx)}
                   pageWidth={screenWidth}
+                  topInset={glassEnabled ? headerHeight : 0}
+                  bottomInset={glassEnabled ? 154 : 24}
+                  onLockParentPager={handleLockParentPager}
+                  onOpenRecommendHero={handleOpenRecommendHero}
                 />
               )}
             </View>
           ))}
         </ScrollView>
       </View>
+
+      {/* For You Vertical Swipe Discovery Player */}
+      <ForYouSwipeModal
+        visible={forYouVisible}
+        initialTracks={forYouSeedTracks}
+        onClose={() => setForYouVisible(false)}
+      />
+
+      {/* Daily 30 / 歌手漫游 / 新歌推荐 List Screen */}
+      <RecommendListModal
+        visible={collectionVisible}
+        collection={activeCollection}
+        loading={collectionLoading}
+        onRefresh={() => {
+          if (activeCollection) {
+            void buildCollectionTracks(activeCollection.id, []);
+          }
+        }}
+        onClose={() => setCollectionVisible(false)}
+      />
     </View>
   );
 };
@@ -793,6 +984,14 @@ export const HomeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+  },
+  floatingTopHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    paddingBottom: 6,
   },
   efCommandBar: {
     flexDirection: 'row',
