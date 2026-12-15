@@ -18,6 +18,7 @@ import {
 } from '@/theme/themes';
 import { ThemeId } from '@/types';
 import { EndfieldTriStrip } from './EndfieldPrimitives';
+import { GlassOpacitySlider } from './GlassOpacitySlider';
 
 interface ThemePickerModalProps {
   visible: boolean;
@@ -32,6 +33,9 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   const endfield = isEndfieldTheme(theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const glassEffectEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
 
   const handleSelect = (id: ThemeId) => {
     updateSettings({ themeId: id });
@@ -83,10 +87,10 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
             </Pressable>
           </View>
 
-          {/* Glass Effect Toggle */}
+          {/* Glass Effect Toggle & Adjustable Transparency */}
           <View
             style={[
-              styles.glassToggleRow,
+              styles.glassControlCard,
               {
                 backgroundColor: theme.surfaceSoft,
                 borderColor: theme.border,
@@ -94,20 +98,29 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
               },
             ]}
           >
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.glassToggleTitle, { color: theme.textPrimary }]}>
-                上下悬浮毛玻璃效果
-              </Text>
-              <Text style={[styles.glassToggleSub, { color: theme.textSecondary }]}>
-                顶栏与底栏自适应当前主题色系的半透明毛玻璃胶囊
-              </Text>
+            <View style={styles.glassToggleRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.glassToggleTitle, { color: theme.textPrimary }]}>
+                  上下悬浮毛玻璃效果
+                </Text>
+                <Text style={[styles.glassToggleSub, { color: theme.textSecondary }]}>
+                  顶栏与底栏自适应当前主题色系的半透明毛玻璃胶囊
+                </Text>
+              </View>
+              <Switch
+                value={glassEffectEnabled}
+                onValueChange={(v) => updateSettings({ glassEffectEnabled: v })}
+                trackColor={{ false: theme.border, true: theme.primarySoft }}
+                thumbColor={glassEffectEnabled ? theme.primary : theme.textMuted}
+              />
             </View>
-            <Switch
-              value={glassEffectEnabled}
-              onValueChange={(v) => updateSettings({ glassEffectEnabled: v })}
-              trackColor={{ false: theme.border, true: theme.primarySoft }}
-              thumbColor={glassEffectEnabled ? theme.primary : theme.textMuted}
-            />
+            {glassEffectEnabled ? (
+              <GlassOpacitySlider
+                value={glassTransparency}
+                onChange={(v) => updateSettings({ glassTransparency: v })}
+                theme={theme}
+              />
+            ) : null}
           </View>
 
           <ScrollView
@@ -252,13 +265,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  glassControlCard: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    gap: 6,
+  },
   glassToggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
   },
   glassToggleTitle: {
     fontSize: 13.5,

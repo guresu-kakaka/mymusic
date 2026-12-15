@@ -595,8 +595,11 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const theme = useTheme();
-  const glass = getGlassPalette(theme);
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
+  const glass = getGlassPalette(theme, glassTransparency);
   const cardShadow = getCardShadow(theme);
   const { width: screenWidth } = useWindowDimensions();
 
@@ -758,20 +761,12 @@ export const HomeScreen: React.FC = () => {
         style={glassEnabled ? styles.floatingTopHeader : undefined}
       >
         {glassEnabled ? (
-          <>
-            <BlurView
-              intensity={glass.intensity}
-              tint={glass.blurTint}
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={glass.topFade}
-              locations={[0, 0.72, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-          </>
+          <LinearGradient
+            pointerEvents="none"
+            colors={glass.topFade}
+            locations={glass.topFadeLocations}
+            style={styles.topMistScrim}
+          />
         ) : null}
 
         {/* EVA-01 Tactical Telemetry Strip (only shown in eva01 theme, matching eva.html) */}
@@ -835,11 +830,27 @@ export const HomeScreen: React.FC = () => {
                 backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
                 borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
                 borderRadius: isEndfieldTheme(theme) ? 0 : 20,
+                overflow: 'hidden',
               },
               theme.id === 'lavender' ? cardShadow : undefined,
             ]}
             onPress={() => navigation.navigate('Search')}
           >
+            {glassEnabled ? (
+              <>
+                <BlurView
+                  intensity={glass.intensity}
+                  tint={glass.blurTint}
+                  experimentalBlurMethod="dimezisBlurView"
+                  style={StyleSheet.absoluteFill}
+                />
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={glass.capsuleSheen}
+                  style={StyleSheet.absoluteFill}
+                />
+              </>
+            ) : null}
             <View
               style={[
                 styles.searchBadge,
@@ -992,6 +1003,13 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 20,
     paddingBottom: 6,
+  },
+  topMistScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: -38,
   },
   efCommandBar: {
     flexDirection: 'row',

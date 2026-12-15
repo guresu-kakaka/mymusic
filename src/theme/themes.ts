@@ -546,126 +546,157 @@ export interface ThemeGlassPalette {
   intensity: number;
   /** Natural translucent fill over BlurView so text & icons stay crisp */
   capsuleBg: string;
+  /** Subtle top-to-bottom liquid glass sheen inside capsules */
+  capsuleSheen: [string, string];
   /** Specular outer border matching the theme palette */
   capsuleBorder: string;
   /** Top edge highlight line for glass depth */
   specularTop: string;
-  /** Soft top header feather gradient (top -> transparent) */
-  topFade: [string, string, string];
-  /** Soft bottom dock feather gradient (transparent -> bottom) */
+  /** Seamless 6-stop top header feather gradient (extends below header -> transparent) */
+  topFade: [string, string, string, string, string, string];
+  topFadeLocations: [number, number, number, number, number, number];
+  /** Subtle bottom dock whisper gradient so album art shines brightly behind capsules */
   bottomFade: [string, string, string];
+  bottomFadeLocations: [number, number, number];
 }
 
-export function getGlassPalette(theme: AppTheme): ThemeGlassPalette {
+function rgba(r: number, g: number, b: number, a: number): string {
+  const clamped = Math.max(0, Math.min(1, Number(a.toFixed(3))));
+  return `rgba(${r}, ${g}, ${b}, ${clamped})`;
+}
+
+export function getGlassPalette(
+  theme: AppTheme,
+  transparencyPercent = 62
+): ThemeGlassPalette {
+  const clampedPct = Math.max(10, Math.min(90, transparencyPercent));
+  const t = clampedPct / 100; // higher = more transparent
+  const solid = 1 - t;
+
+  // Translucent capsule fill: airy & genuinely see-through at default 62% (~0.37)
+  const fillAlpha = Math.max(0.12, Math.min(0.80, 0.10 + solid * 0.72));
+  // Smooth multi-stop top mist: tapers gradually past the header edge
+  const topMax = Math.max(0.56, Math.min(0.96, 0.54 + solid * 0.42));
+  // Light whisper at the very bottom edge so scrolling covers stay vivid behind glass capsules
+  const bottomMax = Math.max(0.14, Math.min(0.62, 0.12 + solid * 0.50));
+  const intensity = Math.round(30 + solid * 30);
+
+  const buildTopFade = (
+    r: number,
+    g: number,
+    b: number
+  ): [string, string, string, string, string, string] => [
+    rgba(r, g, b, topMax),
+    rgba(r, g, b, topMax * 0.85),
+    rgba(r, g, b, topMax * 0.60),
+    rgba(r, g, b, topMax * 0.32),
+    rgba(r, g, b, topMax * 0.10),
+    rgba(r, g, b, 0),
+  ];
+
+  const buildBottomFade = (
+    r: number,
+    g: number,
+    b: number
+  ): [string, string, string] => [
+    rgba(r, g, b, 0),
+    rgba(r, g, b, bottomMax * 0.36),
+    rgba(r, g, b, bottomMax),
+  ];
+
+  const topFadeLocations: [number, number, number, number, number, number] = [
+    0, 0.22, 0.45, 0.68, 0.86, 1,
+  ];
+  const bottomFadeLocations: [number, number, number] = [0, 0.54, 1];
+
+  const lightSheen: [string, string] = [
+    rgba(255, 255, 255, 0.30 + t * 0.18),
+    rgba(255, 255, 255, 0.04),
+  ];
+  const darkSheen: [string, string] = [
+    rgba(255, 255, 255, 0.10 + t * 0.06),
+    rgba(0, 0, 0, 0.06),
+  ];
+
   switch (theme.id) {
     case 'lavender':
       return {
-        blurTint: 'light',
-        intensity: 44,
-        capsuleBg: 'rgba(250, 248, 255, 0.72)',
-        capsuleBorder: 'rgba(255, 255, 255, 0.82)',
-        specularTop: 'rgba(255, 255, 255, 0.92)',
-        topFade: [
-          'rgba(244, 241, 252, 0.92)',
-          'rgba(244, 241, 252, 0.64)',
-          'rgba(244, 241, 252, 0)',
-        ],
-        bottomFade: [
-          'rgba(244, 241, 252, 0)',
-          'rgba(244, 241, 252, 0.62)',
-          'rgba(244, 241, 252, 0.94)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(248, 244, 255, fillAlpha),
+        capsuleSheen: lightSheen,
+        capsuleBorder: rgba(255, 255, 255, 0.78),
+        specularTop: rgba(255, 255, 255, 0.94),
+        topFade: buildTopFade(244, 241, 252),
+        topFadeLocations,
+        bottomFade: buildBottomFade(244, 241, 252),
+        bottomFadeLocations,
       };
     case 'ivoryGold':
       return {
-        blurTint: 'light',
-        intensity: 42,
-        capsuleBg: 'rgba(252, 249, 242, 0.76)',
-        capsuleBorder: 'rgba(194, 150, 64, 0.34)',
-        specularTop: 'rgba(255, 255, 255, 0.88)',
-        topFade: [
-          'rgba(252, 251, 247, 0.94)',
-          'rgba(252, 251, 247, 0.66)',
-          'rgba(252, 251, 247, 0)',
-        ],
-        bottomFade: [
-          'rgba(252, 251, 247, 0)',
-          'rgba(252, 251, 247, 0.64)',
-          'rgba(252, 251, 247, 0.94)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(252, 249, 242, fillAlpha),
+        capsuleSheen: lightSheen,
+        capsuleBorder: rgba(194, 150, 64, 0.36),
+        specularTop: rgba(255, 255, 255, 0.90),
+        topFade: buildTopFade(252, 251, 247),
+        topFadeLocations,
+        bottomFade: buildBottomFade(252, 251, 247),
+        bottomFadeLocations,
       };
     case 'endfieldLight':
       return {
-        blurTint: 'light',
-        intensity: 38,
-        capsuleBg: 'rgba(244, 245, 247, 0.78)',
-        capsuleBorder: 'rgba(22, 22, 22, 0.24)',
-        specularTop: 'rgba(255, 255, 255, 0.85)',
-        topFade: [
-          'rgba(236, 238, 239, 0.94)',
-          'rgba(236, 238, 239, 0.65)',
-          'rgba(236, 238, 239, 0)',
-        ],
-        bottomFade: [
-          'rgba(236, 238, 239, 0)',
-          'rgba(236, 238, 239, 0.65)',
-          'rgba(236, 238, 239, 0.94)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(244, 245, 247, fillAlpha),
+        capsuleSheen: lightSheen,
+        capsuleBorder: rgba(22, 22, 22, 0.24),
+        specularTop: rgba(255, 255, 255, 0.88),
+        topFade: buildTopFade(236, 238, 239),
+        topFadeLocations,
+        bottomFade: buildBottomFade(236, 238, 239),
+        bottomFadeLocations,
       };
     case 'endfieldDark':
       return {
-        blurTint: 'dark',
-        intensity: 40,
-        capsuleBg: 'rgba(22, 24, 28, 0.76)',
-        capsuleBorder: 'rgba(255, 250, 0, 0.28)',
-        specularTop: 'rgba(255, 255, 255, 0.14)',
-        topFade: [
-          'rgba(17, 18, 20, 0.94)',
-          'rgba(17, 18, 20, 0.65)',
-          'rgba(17, 18, 20, 0)',
-        ],
-        bottomFade: [
-          'rgba(17, 18, 20, 0)',
-          'rgba(17, 18, 20, 0.66)',
-          'rgba(17, 18, 20, 0.94)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(22, 24, 28, fillAlpha),
+        capsuleSheen: darkSheen,
+        capsuleBorder: rgba(255, 250, 0, 0.30),
+        specularTop: rgba(255, 255, 255, 0.18),
+        topFade: buildTopFade(17, 18, 20),
+        topFadeLocations,
+        bottomFade: buildBottomFade(17, 18, 20),
+        bottomFadeLocations,
       };
     case 'obsidianGold':
       return {
-        blurTint: 'dark',
-        intensity: 44,
-        capsuleBg: 'rgba(20, 18, 15, 0.74)',
-        capsuleBorder: 'rgba(215, 175, 90, 0.30)',
-        specularTop: 'rgba(240, 207, 130, 0.22)',
-        topFade: [
-          'rgba(10, 10, 12, 0.94)',
-          'rgba(10, 10, 12, 0.64)',
-          'rgba(10, 10, 12, 0)',
-        ],
-        bottomFade: [
-          'rgba(10, 10, 12, 0)',
-          'rgba(10, 10, 12, 0.66)',
-          'rgba(10, 10, 12, 0.95)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(20, 18, 15, fillAlpha),
+        capsuleSheen: darkSheen,
+        capsuleBorder: rgba(215, 175, 90, 0.34),
+        specularTop: rgba(240, 207, 130, 0.28),
+        topFade: buildTopFade(10, 10, 12),
+        topFadeLocations,
+        bottomFade: buildBottomFade(10, 10, 12),
+        bottomFadeLocations,
       };
     case 'eva01':
     default:
       return {
-        blurTint: 'dark',
-        intensity: 44,
-        capsuleBg: 'rgba(22, 24, 29, 0.74)',
-        capsuleBorder: 'rgba(190, 162, 110, 0.30)',
-        specularTop: 'rgba(234, 224, 200, 0.18)',
-        topFade: [
-          'rgba(18, 19, 22, 0.94)',
-          'rgba(18, 19, 22, 0.64)',
-          'rgba(18, 19, 22, 0)',
-        ],
-        bottomFade: [
-          'rgba(18, 19, 22, 0)',
-          'rgba(18, 19, 22, 0.66)',
-          'rgba(18, 19, 22, 0.95)',
-        ],
+        blurTint: 'default',
+        intensity,
+        capsuleBg: rgba(22, 24, 29, fillAlpha),
+        capsuleSheen: darkSheen,
+        capsuleBorder: rgba(190, 162, 110, 0.34),
+        specularTop: rgba(234, 224, 200, 0.24),
+        topFade: buildTopFade(12, 14, 17),
+        topFadeLocations,
+        bottomFade: buildBottomFade(12, 14, 17),
+        bottomFadeLocations,
       };
   }
 }

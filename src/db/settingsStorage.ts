@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   playbackRate: 1.0,
   autoCheckUpdate: true,
   glassEffectEnabled: true,
+  glassTransparency: 62,
 };
 
 interface KVStore {

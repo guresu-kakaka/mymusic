@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const CURRENT_APP_VERSION = '1.2.4';
+export const CURRENT_APP_VERSION = '1.2.5';
 
 export interface AppUpdateCheckResult {
   hasUpdate: boolean;

@@ -34,8 +34,11 @@ export const LibraryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
   const theme = useTheme();
-  const glass = getGlassPalette(theme);
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
+  const glass = getGlassPalette(theme, glassTransparency);
   const cardShadow = getCardShadow(theme);
 
   const playlists = useAppStore((s) => s.playlists);
@@ -109,20 +112,12 @@ export const LibraryScreen: React.FC = () => {
         ]}
       >
         {glassEnabled ? (
-          <>
-            <BlurView
-              intensity={glass.intensity}
-              tint={glass.blurTint}
-              experimentalBlurMethod="dimezisBlurView"
-              style={StyleSheet.absoluteFill}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={glass.topFade}
-              locations={[0, 0.65, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-          </>
+          <LinearGradient
+            pointerEvents="none"
+            colors={glass.topFade}
+            locations={glass.topFadeLocations}
+            style={styles.topMistScrim}
+          />
         ) : null}
         <Pressable
           style={[
@@ -130,11 +125,27 @@ export const LibraryScreen: React.FC = () => {
             {
               backgroundColor: glassEnabled ? glass.capsuleBg : theme.surfaceGlass,
               borderColor: glassEnabled ? glass.capsuleBorder : theme.border,
+              overflow: 'hidden',
             },
             theme.id === 'lavender' ? cardShadow : undefined,
           ]}
           onPress={() => navigation.navigate('Search')}
         >
+          {glassEnabled ? (
+            <>
+              <BlurView
+                intensity={glass.intensity}
+                tint={glass.blurTint}
+                experimentalBlurMethod="dimezisBlurView"
+                style={StyleSheet.absoluteFill}
+              />
+              <LinearGradient
+                pointerEvents="none"
+                colors={glass.capsuleSheen}
+                style={StyleSheet.absoluteFill}
+              />
+            </>
+          ) : null}
           <View
             style={[styles.searchBadge, { backgroundColor: theme.primarySoft }]}
           >
@@ -687,6 +698,13 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 20,
     paddingBottom: 14,
+  },
+  topMistScrim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: -34,
   },
   searchCapsule: {
     flex: 1,

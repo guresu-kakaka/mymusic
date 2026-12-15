@@ -32,6 +32,7 @@ import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
 import { formatBytes } from '@/theme/tokens';
 import { getCardShadow, THEME_LIST, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
+import { GlassOpacitySlider } from '@/components/GlassOpacitySlider';
 
 export const SettingsScreen: React.FC = () => {
   const theme = useTheme();
@@ -280,6 +281,13 @@ export const SettingsScreen: React.FC = () => {
               thumbColor={settings.glassEffectEnabled ? theme.primary : theme.textMuted}
             />
           </View>
+          {settings.glassEffectEnabled ? (
+            <GlassOpacitySlider
+              value={settings.glassTransparency ?? 62}
+              onChange={(v) => updateSettings({ glassTransparency: v })}
+              theme={theme}
+            />
+          ) : null}
 
           {THEME_LIST.map((item) => {
             const active = item.id === settings.themeId;

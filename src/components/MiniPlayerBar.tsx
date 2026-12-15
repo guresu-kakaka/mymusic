@@ -20,7 +20,10 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
   floatingGlass = false,
 }) => {
   const theme = useTheme();
-  const glass = getGlassPalette(theme);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
+  const glass = getGlassPalette(theme, glassTransparency);
   const endfield = isEndfieldTheme(theme);
   const currentTrack = useAppStore((s) => s.currentTrack);
   const isPlaying = useAppStore((s) => s.isPlaying);
@@ -81,6 +84,11 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
               StyleSheet.absoluteFill,
               { backgroundColor: glass.capsuleBg },
             ]}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={glass.capsuleSheen}
+            style={StyleSheet.absoluteFill}
           />
           <View
             pointerEvents="none"

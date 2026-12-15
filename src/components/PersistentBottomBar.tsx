@@ -24,9 +24,12 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
   onSelectTab,
 }) => {
   const theme = useTheme();
-  const glass = getGlassPalette(theme);
   const endfield = isEndfieldTheme(theme);
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
+  const glass = getGlassPalette(theme, glassTransparency);
 
   const isMine =
     activeRoute === 'Mine' ||
@@ -92,7 +95,7 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
         <LinearGradient
           pointerEvents="none"
           colors={glass.bottomFade}
-          locations={[0, 0.45, 1]}
+          locations={glass.bottomFadeLocations}
           style={styles.bottomFeather}
         />
 
@@ -119,6 +122,11 @@ export const PersistentBottomBar: React.FC<PersistentBottomBarProps> = ({
               StyleSheet.absoluteFill,
               { backgroundColor: glass.capsuleBg },
             ]}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={glass.capsuleSheen}
+            style={StyleSheet.absoluteFill}
           />
           <View
             pointerEvents="none"

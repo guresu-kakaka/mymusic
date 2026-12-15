@@ -311,4 +311,6 @@ export interface AppSettings {
   playbackRate: number;
   autoCheckUpdate: boolean;
   glassEffectEnabled: boolean;
+  /** Glass translucency percentage (10 = solid/frosted, 90 = ultra-clear), default 62 */
+  glassTransparency: number;
 }
