@@ -1,6 +1,6 @@
 # PRTS Audio Terminal — 自由音源移动端音乐 App
 
-一款**纯本地单机跨平台（iOS / Android）音乐播放器**。
+一款**纯本地单机跨平台（iOS / Android / 鸿蒙）音乐播放器**。
 
 ---
 
