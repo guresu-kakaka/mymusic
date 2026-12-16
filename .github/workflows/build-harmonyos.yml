@@ -1,14 +1,18 @@
+# 云端自动构建已暂停（2026-12-16）。
+# 原因：工程按 HarmonyOS 26.0.1 / API26 开发（@ohos.arkui.uiMaterial、
+# RequestMethod.PATCH 等新接口），而可匿名下载的 Linux 命令行工具仅 6.1.1
+# （API24），无法编译；华为 26 版命令行工具需登录下载、无稳定直链，且云端
+# 缺少签名材料（DevEco 加密存储，无法导出明文密码）。
+# 恢复方式（二选一）：
+#   1) 提供 API26 Linux 命令行工具的可匿名下载地址，并配置签名 Secrets；
+#   2) 改用 Windows self-hosted runner（本机 DevEco 26.0.1 + SDK26 + 签名齐全），
+#      届时需把 runs-on 与 bash 步骤改写为 Windows/PowerShell。
+# 注意：接入 API26 工具链后，应删除 Prepare signing 步骤中把 target/compile
+# 版本降级到 compatible(API24) 的 normalize 逻辑（API26 下裸版本号合法）。
 name: Build HarmonyOS HAP
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - 'harmonyOS/**'
-      - '.github/workflows/build-harmonyos.yml'
-    tags:
-      - 'harmony-v*'
+  # 仅保留手动触发，避免每次 push 都因 API24 工具链编译失败而亮红叉。
   workflow_dispatch:
     inputs:
       tag_name:
