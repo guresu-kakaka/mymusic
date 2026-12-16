@@ -1,8 +1,10 @@
 package com.prts.audioterminal
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.facebook.react.bridge.Promise
@@ -46,6 +48,53 @@ class AppInstallerModule(
       promise.resolve(true)
     } catch (e: Exception) {
       promise.reject("SETTINGS_OPEN_ERROR", e.message, e)
+    }
+  }
+
+  @ReactMethod
+  fun isIgnoringBatteryOptimizations(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val pm = reactContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        promise.resolve(pm?.isIgnoringBatteryOptimizations(reactContext.packageName) ?: false)
+      } else {
+        promise.resolve(true)
+      }
+    } catch (e: Exception) {
+      promise.resolve(false)
+    }
+  }
+
+  @ReactMethod
+  fun requestIgnoreBatteryOptimizations(promise: Promise) {
+    try {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val pm = reactContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && pm.isIgnoringBatteryOptimizations(reactContext.packageName)) {
+          promise.resolve("ALREADY_IGNORED")
+          return
+        }
+        val intent = Intent(
+          Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+          Uri.parse("package:${reactContext.packageName}")
+        ).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        reactContext.startActivity(intent)
+        promise.resolve("REQUESTED")
+      } else {
+        promise.resolve("ALREADY_IGNORED")
+      }
+    } catch (e: Exception) {
+      try {
+        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        reactContext.startActivity(fallback)
+        promise.resolve("OPENED_SETTINGS")
+      } catch (e2: Exception) {
+        promise.reject("BATTERY_OPT_ERROR", e2.message ?: "无法打开电池优化设置", e2)
+      }
     }
   }
 

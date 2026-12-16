@@ -4,7 +4,7 @@ import { HD_APP_VERSION, IS_TABLET_HD } from '@/config/appVariant';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const PHONE_APP_VERSION = '1.2.7';
+export const PHONE_APP_VERSION = '1.2.8';
 export const CURRENT_APP_VERSION = IS_TABLET_HD ? HD_APP_VERSION : PHONE_APP_VERSION;
 
 export interface AppUpdateCheckResult {
@@ -28,6 +28,8 @@ interface NativeAppInstaller {
   canRequestPackageInstalls(): Promise<boolean>;
   openUnknownSourcesSettings(): Promise<boolean>;
   installApk(filePath: string): Promise<'LAUNCHED' | 'NEED_PERMISSION'>;
+  isIgnoringBatteryOptimizations?: () => Promise<boolean>;
+  requestIgnoreBatteryOptimizations?: () => Promise<string>;
 }
 
 function getNativeInstaller(): NativeAppInstaller | undefined {
@@ -37,6 +39,14 @@ function getNativeInstaller(): NativeAppInstaller | undefined {
 
 export function isInAppApkInstallSupported(): boolean {
   return Boolean(getNativeInstaller()?.installApk);
+}
+
+export async function requestAndroidBatteryKeepAlive(): Promise<string> {
+  const installer = getNativeInstaller();
+  if (!installer?.requestIgnoreBatteryOptimizations) {
+    return 'UNSUPPORTED';
+  }
+  return installer.requestIgnoreBatteryOptimizations();
 }
 
 export function compareVersions(a: string, b: string): number {

@@ -481,10 +481,29 @@ class PluginManagerImpl {
     resolvedPluginId: string;
     usedFallback: boolean;
   } | null> {
+    const withTimeout = <T>(p: Promise<T>, ms: number, label: string): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`${label} timeout`)), ms);
+        p.then(
+          (val) => {
+            clearTimeout(timer);
+            resolve(val);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+
     const primary = this.getPlugin(track.pluginId);
     if (primary) {
       try {
-        const res = await primary.getMediaSource(track);
+        const res = await withTimeout(
+          primary.getMediaSource(track),
+          4500,
+          `primary:${primary.id}`
+        );
         if (res?.url) {
           return {
             source: res,
@@ -497,7 +516,7 @@ class PluginManagerImpl {
       }
     }
 
-    // Automatic fallback to alternative enabled plugins (always prioritize MSCD first, deprioritize fish)
+    // Automatic fallback: try MSCD first (fast 4.5s), then race remaining plugins concurrently!
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
@@ -505,41 +524,75 @@ class PluginManagerImpl {
           id === 'builtin_mscd' ? -2 : id.startsWith('lx_fish') ? 2 : 0;
         const diff = rank(a.plugin.id) - rank(b.plugin.id);
         return diff !== 0 ? diff : a.record.priority - b.record.priority;
-      });
-    let attempts = 0;
+      })
+      .slice(0, maxFallbacks);
+
     const cleanTitle = track.title
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    for (const { plugin } of others) {
-      if (attempts >= maxFallbacks) break;
-      attempts += 1;
-      try {
-        let searchRes = await plugin.searchTracks(
-          `${track.title} ${track.artist}`.trim(),
-          1,
-          5
+    const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
+      let searchRes = await withTimeout(
+        plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 5),
+        4500,
+        `search:${plugin.id}`
+      );
+      if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
+        searchRes = await withTimeout(
+          plugin.searchTracks(cleanTitle, 1, 5),
+          4000,
+          `search2:${plugin.id}`
         );
-        if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
-          searchRes = await plugin.searchTracks(cleanTitle, 1, 5);
-        }
-        const best = searchRes.items[0];
-        if (!best) continue;
-        const src = await plugin.getMediaSource(best);
-        if (src?.url) {
-          return {
-            source: src,
-            resolvedPluginId: plugin.id,
-            usedFallback: true,
-          };
-        }
+      }
+      const best = searchRes.items[0];
+      if (!best) throw new Error('no_match');
+      const src = await withTimeout(
+        plugin.getMediaSource(best),
+        4500,
+        `source:${plugin.id}`
+      );
+      if (!src?.url) throw new Error('empty_url');
+      return {
+        source: src,
+        resolvedPluginId: plugin.id,
+        usedFallback: true,
+      };
+    };
+
+    const mscdIdx = others.findIndex((o) => o.plugin.id === 'builtin_mscd');
+    if (mscdIdx >= 0) {
+      try {
+        return await tryFallbackPlugin(others[mscdIdx].plugin);
       } catch (err) {
-        console.warn(`[PluginManager] Fallback source failed (${plugin.id}):`, err);
+        console.warn('[PluginManager] MSCD fallback failed:', err);
       }
     }
 
-    return null;
+    const rest = others.filter((_, idx) => idx !== mscdIdx);
+    if (rest.length === 0) return null;
+
+    return await new Promise((resolve) => {
+      let remaining = rest.length;
+      let settled = false;
+      for (const { plugin } of rest) {
+        void tryFallbackPlugin(plugin).then(
+          (hit) => {
+            if (!settled) {
+              settled = true;
+              resolve(hit);
+            }
+          },
+          () => {
+            remaining -= 1;
+            if (!settled && remaining <= 0) {
+              settled = true;
+              resolve(null);
+            }
+          }
+        );
+      }
+    });
   }
 
   async fetchLyric(track: TrackMeta): Promise<string | null> {
