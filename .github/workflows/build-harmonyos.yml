@@ -1,0 +1,207 @@
+name: Build HarmonyOS HAP
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'harmonyOS/**'
+      - '.github/workflows/build-harmonyos.yml'
+    tags:
+      - 'harmony-v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release tag (e.g. harmony-v1.3.0). Leave empty to only build an artifact.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-harmonyos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install libGL (texture compression on Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev || true
+
+      - name: Download HarmonyOS command-line tools 6.1.1.280
+        id: cmdtools
+        env:
+          TOOL_VERSION: '6.1.1.280'
+        run: |
+          set -euo pipefail
+          ARCHIVE="commandline-tools-linux-x64-${TOOL_VERSION}.zip"
+          URL="https://libsdl.org/harmonyos-devtools/${ARCHIVE}"
+          mkdir -p "$RUNNER_TEMP/hos"
+          ZIP="$RUNNER_TEMP/hos/$ARCHIVE"
+          if [ ! -f "$ZIP" ]; then
+            curl -fL --retry 3 --retry-delay 5 -o "$ZIP" "$URL"
+          fi
+          unzip -q -o "$ZIP" -d "$RUNNER_TEMP/hos"
+          TOOL_ROOT="$RUNNER_TEMP/hos/command-line-tools"
+          echo "HOS_TOOL_ROOT=$TOOL_ROOT" >> "$GITHUB_ENV"
+          echo "DEVECO_SDK_HOME=$TOOL_ROOT/sdk" >> "$GITHUB_ENV"
+
+          HVIGORW=$(find "$TOOL_ROOT" -name hvigorw -type f | head -n1 || true)
+          OHPM=$(find "$TOOL_ROOT" -name ohpm -type f | head -n1 || true)
+          if [ -n "$HVIGORW" ]; then
+            chmod +x "$(dirname "$HVIGORW")"/* 2>/dev/null || true
+            echo "$(dirname "$HVIGORW")" >> "$GITHUB_PATH"
+          fi
+          if [ -n "$OHPM" ]; then
+            chmod +x "$(dirname "$OHPM")"/* 2>/dev/null || true
+            echo "$(dirname "$OHPM")" >> "$GITHUB_PATH"
+          fi
+
+          echo "=== tool root ==="
+          ls -la "$TOOL_ROOT" || true
+          echo "=== sdk tree (depth 3) ==="
+          find "$TOOL_ROOT/sdk" -maxdepth 3 -type d 2>/dev/null | head -60 || true
+          echo "=== versions ==="
+          hvigorw -v || true
+          ohpm -v || true
+
+      - name: Configure ohpm registry
+        run: |
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/ || true
+          ohpm config set strict_ssl false || true
+
+      - name: Install ohpm dependencies
+        working-directory: harmonyOS
+        run: |
+          set -euo pipefail
+          ohpm install
+          if [ -f entry/oh-package.json5 ]; then
+            (cd entry && ohpm install)
+          fi
+
+      - name: Prepare signing config
+        working-directory: harmonyOS
+        env:
+          HARMONY_KEYSTORE_BASE64: ${{ secrets.HARMONY_KEYSTORE_BASE64 }}
+          HARMONY_CERT_BASE64: ${{ secrets.HARMONY_CERT_BASE64 }}
+          HARMONY_PROFILE_BASE64: ${{ secrets.HARMONY_PROFILE_BASE64 }}
+          HARMONY_KEYSTORE_PASSWORD: ${{ secrets.HARMONY_KEYSTORE_PASSWORD }}
+          HARMONY_KEY_PASSWORD: ${{ secrets.HARMONY_KEY_PASSWORD }}
+          HARMONY_KEY_ALIAS: ${{ secrets.HARMONY_KEY_ALIAS }}
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const p = 'build-profile.json5';
+          const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+          const hasSign =
+            process.env.HARMONY_KEYSTORE_BASE64 &&
+            process.env.HARMONY_CERT_BASE64 &&
+            process.env.HARMONY_PROFILE_BASE64 &&
+            process.env.HARMONY_KEYSTORE_PASSWORD &&
+            process.env.HARMONY_KEY_PASSWORD;
+
+          if (hasSign) {
+            const dir = 'signing';
+            fs.mkdirSync(dir, { recursive: true });
+            const decode = (b64, file) =>
+              fs.writeFileSync(`${dir}/${file}`, Buffer.from(b64, 'base64'));
+            decode(process.env.HARMONY_KEYSTORE_BASE64, 'debug.p12');
+            decode(process.env.HARMONY_CERT_BASE64, 'debug.cer');
+            decode(process.env.HARMONY_PROFILE_BASE64, 'debug.p7b');
+
+            const alias = process.env.HARMONY_KEY_ALIAS || 'debugKey';
+            cfg.app.signingConfigs = [
+              {
+                name: 'default',
+                type: 'HarmonyOS',
+                material: {
+                  certpath: `${dir}/debug.cer`,
+                  storePassword: process.env.HARMONY_KEYSTORE_PASSWORD,
+                  keyAlias: alias,
+                  keyPassword: process.env.HARMONY_KEY_PASSWORD,
+                  profile: `${dir}/debug.p7b`,
+                  signAlg: 'SHA256withECDSA',
+                  storeFile: `${dir}/debug.p12`,
+                },
+              },
+            ];
+            for (const product of cfg.app.products || []) {
+              if (product.name === 'default') product.signingConfig = 'default';
+            }
+            console.log('Signing configured from GitHub Secrets.');
+          } else {
+            // No signing material: drop the reference so hvigor emits an unsigned HAP.
+            cfg.app.signingConfigs = [];
+            for (const product of cfg.app.products || []) {
+              delete product.signingConfig;
+            }
+            console.log('No signing secrets found; building unsigned HAP.');
+          }
+
+          fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
+          NODE
+
+      - name: Build HAP
+        working-directory: harmonyOS
+        run: |
+          set -o pipefail
+          hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon 2>&1 | tee build.log
+          echo "=== HAP outputs ==="
+          find entry/build -name '*.hap' -type f -print
+
+      - name: Upload HAP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonyos-hap-${{ github.sha }}
+          path: harmonyOS/entry/build/default/outputs/default/*.hap
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to GitHub Release (harmony-v* tag)
+        if: >-
+          startsWith(github.ref, 'refs/tags/harmony-v') ||
+          (github.event_name == 'workflow_dispatch' && github.event.inputs.tag_name != '')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag_name }}" ]; then
+            TAG="${{ github.event.inputs.tag_name }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VER="${TAG#harmony-v}"
+
+          HAP=$(find harmonyOS/entry/build/default/outputs/default -name '*.hap' -type f | head -n1)
+          if echo "$HAP" | grep -qi 'signed'; then
+            SUFFIX=""
+          else
+            SUFFIX="-unsigned"
+          fi
+          OUT="OnkyoUnit01-harmonyOS-v${VER}${SUFFIX}.hap"
+          cp "$HAP" "$OUT"
+          ls -lh "$OUT"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT" --clobber
+          else
+            gh release create "$TAG" "$OUT" \
+              --title "音響再生装置 〇一 HarmonyOS v${VER}" \
+              --notes "HarmonyOS v${VER} 云端自动构建（${SUFFIX:-signed}）。"
+          fi
