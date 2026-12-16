@@ -1,0 +1,156 @@
+name: Build & Publish Android Tablet HD Release APK
+
+on:
+  push:
+    tags:
+      - 'hd-v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Tablet HD Release tag (e.g. hd-v1.0.0)'
+        required: false
+        default: 'hd-v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-hd-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Ensure Android SDK & NDK components
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125"
+
+      - name: Configure isolated Android Tablet HD identity (Landscape)
+        run: |
+          TAG="${{ github.event.inputs.tag_name }}"
+          if [ -z "$TAG" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="hd-v1.0.0"
+          fi
+          HD_VER="${TAG#hd-v}"
+          node -e "
+            const fs = require('fs');
+            // 1. Patch build.gradle to independent applicationId & HD versionName
+            let gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
+            gradle = gradle.replace(\"applicationId 'com.prts.audioterminal'\", \"applicationId 'com.prts.audioterminal.hd'\");
+            gradle = gradle.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"${HD_VER}-hd\"');
+            fs.writeFileSync('android/app/build.gradle', gradle);
+
+            // 2. Patch launcher app name to HD
+            let strings = fs.readFileSync('android/app/src/main/res/values/strings.xml', 'utf8');
+            strings = strings.replace('音響再生装置 〇一', '音響再生装置 〇一 HD');
+            fs.writeFileSync('android/app/src/main/res/values/strings.xml', strings);
+
+            // 3. Lock MainActivity to sensorLandscape & isolated URL scheme
+            let manifest = fs.readFileSync('android/app/src/main/AndroidManifest.xml', 'utf8');
+            manifest = manifest.replace('android:screenOrientation=\"portrait\"', 'android:screenOrientation=\"sensorLandscape\"');
+            manifest = manifest.replace('android:scheme=\"com.prts.audioterminal\"', 'android:scheme=\"com.prts.audioterminal.hd\"');
+            fs.writeFileSync('android/app/src/main/AndroidManifest.xml', manifest);
+          "
+
+      - name: Build Android Tablet HD Release APK
+        env:
+          NODE_ENV: production
+          EXPO_PUBLIC_APP_VARIANT: tablet_hd
+        run: |
+          set -o pipefail
+          sed -i 's/\r$//' android/gradlew
+          chmod +x android/gradlew
+          cat << 'EOF' > /tmp/maven-mirror.gradle
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+          def redirectMavenCentral = { repos ->
+            repos.all { repo ->
+              if (repo instanceof MavenArtifactRepository && repo.url != null) {
+                def u = repo.url.toString()
+                if (u.startsWith("https://repo.maven.apache.org/maven2") || u.startsWith("https://repo1.maven.org/maven2")) {
+                  repo.setUrl(mirrorUrl)
+                }
+              }
+            }
+          }
+          beforeSettings { settings ->
+            settings.pluginManagement.repositories.maven { url = mirrorUrl }
+            redirectMavenCentral(settings.pluginManagement.repositories)
+            redirectMavenCentral(settings.dependencyResolutionManagement.repositories)
+          }
+          allprojects {
+            buildscript {
+              redirectMavenCentral(repositories)
+              repositories.maven { url = mirrorUrl }
+            }
+            redirectMavenCentral(repositories)
+            repositories.maven { url = mirrorUrl }
+          }
+          EOF
+          cd android
+          if ! ./gradlew :app:assembleRelease --no-daemon \
+            -I /tmp/maven-mirror.gradle \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            2>&1 | tee ../gradle_hd_build.log; then
+            echo "=== GRADLE FAILURE SUMMARY ==="
+            awk '/\* What went wrong:/,/\* Try:/' ../gradle_hd_build.log | head -n 12 | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::${line}"
+            done
+            exit 1
+          fi
+
+      - name: Upload Tablet HD APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OnkyoUnit01-HD-tablet-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+      - name: Create or update Tablet HD GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag_name }}"
+          if [ -z "$TAG" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          if [ -z "$TAG" ]; then
+            TAG="hd-v1.0.0"
+          fi
+
+          cp android/app/build/outputs/apk/release/app-release.apk "OnkyoUnit01-HD-${TAG}.apk"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "OnkyoUnit01-HD-${TAG}.apk" --clobber
+          else
+            gh release create "$TAG" "OnkyoUnit01-HD-${TAG}.apk" \
+              --title "音響再生装置 〇一 HD（平板专用版）${TAG}" \
+              --notes "专为 Android 平板打造的独立横屏 HD 版（包名 com.prts.audioterminal.hd，与手机版彻底隔离更新）：左侧常驻播放栏（Logo+搜索、封面、实时小歌词、底部毛玻璃播控，点击左侧歌词/封面直达全屏播放页）+ 右侧顶栏六大导航（首页/搜索/歌单/播客/缓存/收藏）+ 三栏歌单编辑器；全屏播歌采用「左侧水彩波光旋转黑胶/封面 + 下方播控 + 右侧大屏多行歌词」；全屏播客采用「左右连续双页书式双语精读 + 左下角小封面精简播控」。"
+          fi
