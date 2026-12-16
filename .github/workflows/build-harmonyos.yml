@@ -34,7 +34,7 @@ jobs:
           node-version: '20'
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -179,9 +179,23 @@ jobs:
         working-directory: harmonyOS
         run: |
           set -o pipefail
-          hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon 2>&1 | tee build.log
+          if ! hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-daemon 2>&1 | tee build.log; then
+            echo "=== HVIGOR FAILURE SUMMARY ==="
+            grep -E "ERROR|Error|ERR_|FAIL|Detail:|Cause:" build.log | tail -n 10 | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error::${line}"
+            done
+            exit 1
+          fi
           echo "=== HAP outputs ==="
           find entry/build -name '*.hap' -type f -print
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonyos-build-log-${{ github.sha }}
+          path: harmonyOS/build.log
+          retention-days: 7
 
       - name: Upload HAP artifact
         uses: actions/upload-artifact@v4
