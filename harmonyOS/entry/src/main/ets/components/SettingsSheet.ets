@@ -418,7 +418,7 @@ export struct SettingsSheet {
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
         Blank()
-        Text('v1.2.3')
+        Text('v1.3.0')
           .fontSize(11.5)
           .fontColor(this.theme.textMuted)
       }
