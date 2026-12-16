@@ -525,8 +525,17 @@ export const mscdPlugin: MusicPlugin = {
   async getMediaSource(track: TrackMeta): Promise<MediaSourceResult | null> {
     const { metingBase, neteaseBase, quality } = getMscdRuntimeConfig();
 
+    const isUsableUrl = (u: string | null): u is string =>
+      Boolean(
+        u &&
+          /^https?:\/\//i.test(u) &&
+          !/music\.163\.com\/404/i.test(u) &&
+          !/\.html?(\?|$)/i.test(u)
+      );
+
+    // 1. Try configured Meting first (fast path; preserves single-request behavior when healthy)
     const metingResolved = await resolveFromMetingUrl(metingBase, track.id, quality);
-    if (metingResolved) {
+    if (isUsableUrl(metingResolved)) {
       return {
         url: metingResolved,
         quality: mapQualityTag(quality),
@@ -534,27 +543,54 @@ export const mscdPlugin: MusicPlugin = {
       };
     }
 
-    const neteaseResolved = await resolveFromNeteaseApi(neteaseBase, track.id, quality);
-    if (neteaseResolved) {
+    // 2. Race configured NetEase backend + backup Meting mirror concurrently
+    const backupBases = ['https://api.injahow.cn/meting/'].filter(
+      (b) => b.replace(/\/+$/, '') !== metingBase.replace(/\/+$/, '')
+    );
+
+    const racers: Array<Promise<string | null>> = [
+      resolveFromNeteaseApi(neteaseBase, track.id, quality),
+      ...backupBases.map((b) => resolveFromMetingUrl(b, track.id, quality)),
+    ];
+
+    const winner = await new Promise<string | null>((resolve) => {
+      let remaining = racers.length;
+      let settled = false;
+      for (const p of racers) {
+        p.then((u) => {
+          if (settled) return;
+          if (isUsableUrl(u)) {
+            settled = true;
+            resolve(u);
+          } else {
+            remaining -= 1;
+            if (remaining <= 0) {
+              settled = true;
+              resolve(null);
+            }
+          }
+        }).catch(() => {
+          if (settled) return;
+          remaining -= 1;
+          if (remaining <= 0) {
+            settled = true;
+            resolve(null);
+          }
+        });
+      }
+    });
+
+    if (winner) {
       return {
-        url: neteaseResolved,
+        url: winner,
         quality: mapQualityTag(quality),
         mimeType: quality >= 2000 ? 'audio/flac' : 'audio/mpeg',
       };
     }
 
-    // Final fallback: pass direct Meting redirect URL to ExoPlayer/TrackPlayer
-    const directMetingUrl = buildMetingUrl(metingBase, {
-      server: 'netease',
-      type: 'url',
-      id: track.id,
-      br: quality,
-    });
-    return {
-      url: upgradeToHttps(directMetingUrl),
-      quality: mapQualityTag(quality),
-      mimeType: 'audio/mpeg',
-    };
+    // Return null instead of a dead unverified Meting URL so PluginManager can immediately
+    // fall back to LX SVIP sources & emergency mirrors.
+    return null;
   },
 
   async getLyric(track: TrackMeta): Promise<string | null> {

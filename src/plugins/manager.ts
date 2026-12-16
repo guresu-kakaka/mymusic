@@ -481,30 +481,57 @@ class PluginManagerImpl {
     resolvedPluginId: string;
     usedFallback: boolean;
   } | null> {
-    const withTimeout = <T>(p: Promise<T>, ms: number, label: string): Promise<T> =>
-      new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`${label} timeout`)), ms);
-        p.then(
-          (val) => {
-            clearTimeout(timer);
-            resolve(val);
-          },
-          (err) => {
-            clearTimeout(timer);
-            reject(err);
-          }
+    const isLikelyPlayableUrl = (url?: string | null): url is string =>
+      Boolean(
+        url &&
+          /^https?:\/\//i.test(url) &&
+          !/music\.163\.com\/404/i.test(url) &&
+          !/\.html?(\?|$)/i.test(url)
+      );
+
+    const verifyStreamNotDead = async (
+      url: string,
+      headers?: Record<string, string>
+    ): Promise<boolean> => {
+      try {
+        const res = await withTimeout(
+          fetch(url, {
+            method: 'GET',
+            headers: {
+              ...(headers || {}),
+              Range: 'bytes=0-1023',
+            },
+          }),
+          3000,
+          'verifyStream'
         );
-      });
+        if (res.status === 404 || res.status === 410 || res.status === 403) {
+          return false;
+        }
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html') || ct.includes('application/xml')) {
+          return false;
+        }
+        return res.ok || res.status === 206;
+      } catch {
+        // Network hiccup during probe: allow ExoPlayer to attempt streaming
+        return true;
+      }
+    };
 
     const primary = this.getPlugin(track.pluginId);
     if (primary) {
       try {
         const res = await withTimeout(
           primary.getMediaSource(track),
-          4500,
+          7000,
           `primary:${primary.id}`
         );
-        if (res?.url) {
+        if (
+          res &&
+          isLikelyPlayableUrl(res.url) &&
+          (await verifyStreamNotDead(res.url, res.headers))
+        ) {
           return {
             source: res,
             resolvedPluginId: primary.id,
@@ -516,7 +543,7 @@ class PluginManagerImpl {
       }
     }
 
-    // Automatic fallback: try MSCD first (fast 4.5s), then race remaining plugins concurrently!
+    // Automatic fallback: prioritize MSCD first if not primary, then race remaining enabled plugins concurrently
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
@@ -535,13 +562,13 @@ class PluginManagerImpl {
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
       let searchRes = await withTimeout(
         plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 5),
-        4500,
+        6500,
         `search:${plugin.id}`
       );
       if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
         searchRes = await withTimeout(
           plugin.searchTracks(cleanTitle, 1, 5),
-          4000,
+          5500,
           `search2:${plugin.id}`
         );
       }
@@ -549,10 +576,12 @@ class PluginManagerImpl {
       if (!best) throw new Error('no_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
-        4500,
+        7000,
         `source:${plugin.id}`
       );
-      if (!src?.url) throw new Error('empty_url');
+      if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');
+      const alive = await verifyStreamNotDead(src.url, src.headers);
+      if (!alive) throw new Error('dead_stream');
       return {
         source: src,
         resolvedPluginId: plugin.id,
@@ -570,29 +599,68 @@ class PluginManagerImpl {
     }
 
     const rest = others.filter((_, idx) => idx !== mscdIdx);
-    if (rest.length === 0) return null;
+    if (rest.length > 0) {
+      const raced = await new Promise<{
+        source: MediaSourceResult;
+        resolvedPluginId: string;
+        usedFallback: boolean;
+      } | null>((resolve) => {
+        let remaining = rest.length;
+        let settled = false;
+        for (const { plugin } of rest) {
+          void tryFallbackPlugin(plugin).then(
+            (hit) => {
+              if (!settled) {
+                settled = true;
+                resolve(hit);
+              }
+            },
+            () => {
+              remaining -= 1;
+              if (!settled && remaining <= 0) {
+                settled = true;
+                resolve(null);
+              }
+            }
+          );
+        }
+      });
+      if (raced) return raced;
+    }
 
-    return await new Promise((resolve) => {
-      let remaining = rest.length;
-      let settled = false;
-      for (const { plugin } of rest) {
-        void tryFallbackPlugin(plugin).then(
-          (hit) => {
-            if (!settled) {
-              settled = true;
-              resolve(hit);
-            }
-          },
-          () => {
-            remaining -= 1;
-            if (!settled && remaining <= 0) {
-              settled = true;
-              resolve(null);
-            }
-          }
-        );
+    // Last-resort emergency mirror (vkeys Tencent) so playback still succeeds when upstream MSCD/LX servers are down
+    try {
+      const q = encodeURIComponent(`${cleanTitle || track.title} ${track.artist}`.trim());
+      const vRes = await withTimeout(
+        fetch(`https://api.vkeys.cn/v2/music/tencent?word=${q}&choose=1`, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        }),
+        6500,
+        'emergency:vkeys'
+      );
+      if (vRes.ok) {
+        const json = (await vRes.json()) as {
+          code?: number;
+          data?: { url?: string };
+        };
+        const u = json?.data?.url;
+        if (isLikelyPlayableUrl(u) && (await verifyStreamNotDead(u))) {
+          return {
+            source: {
+              url: u,
+              quality: 'standard',
+              mimeType: 'audio/mpeg',
+            },
+            resolvedPluginId: 'emergency_vkeys',
+            usedFallback: true,
+          };
+        }
       }
-    });
+    } catch {
+      // Ignore emergency fallback errors
+    }
+
+    return null;
   }
 
   async fetchLyric(track: TrackMeta): Promise<string | null> {
