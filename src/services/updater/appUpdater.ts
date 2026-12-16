@@ -1,9 +1,11 @@
 import { NativeModules, Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
+import { HD_APP_VERSION, IS_TABLET_HD } from '@/config/appVariant';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const CURRENT_APP_VERSION = '1.2.6';
+export const PHONE_APP_VERSION = '1.2.6';
+export const CURRENT_APP_VERSION = IS_TABLET_HD ? HD_APP_VERSION : PHONE_APP_VERSION;
 
 export interface AppUpdateCheckResult {
   hasUpdate: boolean;
@@ -73,45 +75,74 @@ export async function checkAppUpdate(
   currentVersion = CURRENT_APP_VERSION
 ): Promise<AppUpdateCheckResult> {
   const repoWeb = `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}`;
+  const tagRegex = IS_TABLET_HD ? /^hd-v/i : /^v\d/i;
 
-  // 1. Check GitHub Releases (latest published .apk/.ipa)
+  // 1. Check GitHub Releases strictly filtered by variant tag channel (v* vs hd-v*)
   let latestReleaseResult: AppUpdateCheckResult | null = null;
   try {
-    const relRes = await fetchWithTimeout(
-      `https://api.github.com/repos/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases/latest`
+    const relsRes = await fetchWithTimeout(
+      `https://api.github.com/repos/${APP_REPO_OWNER}/${APP_REPO_NAME}/releases?per_page=15`
     );
-    if (relRes.ok) {
-      const rel = (await relRes.json()) as {
+    if (relsRes.ok) {
+      const rels = (await relsRes.json()) as Array<{
         tag_name?: string;
         name?: string;
         body?: string;
         html_url?: string;
+        draft?: boolean;
+        prerelease?: boolean;
         assets?: Array<{ name?: string; browser_download_url?: string }>;
-      };
-      const latestVersion = (rel.tag_name || rel.name || currentVersion).replace(/^v/i, '');
-      const assets = rel.assets || [];
-      const wantedExt = Platform.OS === 'ios' ? '.ipa' : '.apk';
-      const matchedAsset = assets.find((a) =>
-        (a.name || '').toLowerCase().endsWith(wantedExt)
+      }>;
+      const matchedRel = (Array.isArray(rels) ? rels : []).find(
+        (r) => !r.draft && tagRegex.test(r.tag_name || '')
       );
-      const dlUrl =
-        matchedAsset?.browser_download_url || rel.html_url || `${repoWeb}/releases`;
-      latestReleaseResult = {
-        hasUpdate: compareVersions(latestVersion, currentVersion) > 0,
-        currentVersion,
-        latestVersion,
-        releaseNotes: (rel.body || '发现新版本，可在 App 内直接下载并安装。').trim(),
-        downloadUrl: dlUrl,
-        isDirectApk:
-          Platform.OS === 'android' && dlUrl.toLowerCase().endsWith('.apk'),
-        source: 'release',
-      };
-      if (latestReleaseResult.hasUpdate) {
-        return latestReleaseResult;
+      if (matchedRel) {
+        const latestVersion = (matchedRel.tag_name || matchedRel.name || currentVersion)
+          .replace(/^hd-v/i, '')
+          .replace(/^v/i, '');
+        const assets = matchedRel.assets || [];
+        const wantedExt = Platform.OS === 'ios' ? '.ipa' : '.apk';
+        const matchedAsset = assets.find((a) =>
+          (a.name || '').toLowerCase().endsWith(wantedExt)
+        );
+        const dlUrl =
+          matchedAsset?.browser_download_url ||
+          matchedRel.html_url ||
+          `${repoWeb}/releases`;
+        latestReleaseResult = {
+          hasUpdate: compareVersions(latestVersion, currentVersion) > 0,
+          currentVersion,
+          latestVersion,
+          releaseNotes: (
+            matchedRel.body || '发现新版本，可在 App 内直接下载并安装。'
+          ).trim(),
+          downloadUrl: dlUrl,
+          isDirectApk:
+            Platform.OS === 'android' && dlUrl.toLowerCase().endsWith('.apk'),
+          source: 'release',
+        };
+        if (latestReleaseResult.hasUpdate || IS_TABLET_HD) {
+          return latestReleaseResult;
+        }
       }
     }
   } catch {
-    // Fall through to main branch check
+    // Fall through to main branch check (phone only)
+  }
+
+  // Tablet HD strictly stays on hd-v* Releases and never falls back to phone app.json
+  if (IS_TABLET_HD) {
+    return (
+      latestReleaseResult ?? {
+        hasUpdate: false,
+        currentVersion,
+        latestVersion: currentVersion,
+        releaseNotes: `当前平板 HD 版 v${currentVersion} 已是最新版本。`,
+        downloadUrl: `${repoWeb}/releases`,
+        isDirectApk: false,
+        source: 'release',
+      }
+    );
   }
 
   // 2. Fallback: inspect main branch app.json (with gh-proxy mirror for mainland networks)
