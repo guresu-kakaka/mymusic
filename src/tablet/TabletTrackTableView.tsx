@@ -15,6 +15,7 @@ import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
+import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 interface TabletTrackTableViewProps {
   mode: 'search' | 'favorites' | 'cache';
@@ -38,6 +39,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<TrackMeta[]>([]);
   const [searchNote, setSearchNote] = useState<string | null>(null);
+  const [actionTrack, setActionTrack] = useState<TrackMeta | LocalTrack | null>(null);
 
   const runSearch = async (raw?: string) => {
     const q = (raw ?? query).trim();
@@ -322,8 +324,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
                 <Pressable
                   onPress={(e) => {
                     e.stopPropagation();
-                    if (isCurrent) void toggleFavoriteTrack();
-                    else handlePlayRow(item);
+                    setActionTrack(item);
                   }}
                   hitSlop={8}
                   style={styles.rowIcon}
@@ -334,11 +335,31 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
                     color={isFav ? theme.coral : theme.textMuted}
                   />
                 </Pressable>
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setActionTrack(item);
+                  }}
+                  hitSlop={8}
+                  style={styles.rowIcon}
+                >
+                  <Ionicons
+                    name="ellipsis-vertical"
+                    size={17}
+                    color={theme.textSecondary}
+                  />
+                </Pressable>
               </Pressable>
             );
           })
         )}
       </ScrollView>
+
+      <TrackActionSheetModal
+        visible={Boolean(actionTrack)}
+        track={actionTrack}
+        onClose={() => setActionTrack(null)}
+      />
     </View>
   );
 };

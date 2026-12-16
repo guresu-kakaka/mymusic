@@ -17,6 +17,7 @@ import { PlaylistRepo } from '@/db/repositories';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 interface TabletPlaylistsViewProps {
   onOpenImport: () => void;
@@ -41,6 +42,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
 
   const [createVisible, setCreateVisible] = useState(false);
   const [newName, setNewName] = useState('');
+  const [actionTrack, setActionTrack] = useState<LocalTrack | null>(null);
 
   const loadPlaylistTracks = useCallback(async (pl: Playlist) => {
     setSelectedPlaylist(pl);
@@ -325,6 +327,20 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
+                        setActionTrack(t);
+                      }}
+                      hitSlop={8}
+                      style={{ padding: 4 }}
+                    >
+                      <Ionicons
+                        name="ellipsis-vertical"
+                        size={16}
+                        color={theme.textSecondary}
+                      />
+                    </Pressable>
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation();
                         void handleRemoveTrack(t.id);
                       }}
                       hitSlop={8}
@@ -412,6 +428,12 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             )}
           </ScrollView>
         </View>
+
+        <TrackActionSheetModal
+          visible={Boolean(actionTrack)}
+          track={actionTrack}
+          onClose={() => setActionTrack(null)}
+        />
       </View>
     );
   }

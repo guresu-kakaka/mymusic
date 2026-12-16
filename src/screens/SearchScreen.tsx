@@ -18,6 +18,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
+import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 export const SearchScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -35,6 +36,7 @@ export const SearchScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [stillScanning, setStillScanning] = useState(false);
   const [results, setResults] = useState<TrackMeta[]>([]);
+  const [actionTrack, setActionTrack] = useState<TrackMeta | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const searchSeqRef = React.useRef(0);
 
@@ -369,11 +371,32 @@ export const SearchScreen: React.FC = () => {
                     {formatDurationMs(item.durationMs)}
                   </Text>
                 </View>
+
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setActionTrack(item);
+                  }}
+                  hitSlop={8}
+                  style={{ paddingLeft: 4, paddingVertical: 6 }}
+                >
+                  <Ionicons
+                    name="ellipsis-vertical"
+                    size={18}
+                    color={theme.textSecondary}
+                  />
+                </Pressable>
               </Pressable>
             )}
           />
         )}
       </View>
+
+      <TrackActionSheetModal
+        visible={Boolean(actionTrack)}
+        track={actionTrack}
+        onClose={() => setActionTrack(null)}
+      />
     </View>
   );
 };

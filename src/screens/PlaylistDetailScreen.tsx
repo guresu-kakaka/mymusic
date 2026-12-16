@@ -13,7 +13,7 @@ import {
 import { useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { Playlist, PlaylistTrackItem, TrackMeta } from '@/types';
+import { LocalTrack, Playlist, PlaylistTrackItem, TrackMeta } from '@/types';
 import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
@@ -31,6 +31,7 @@ import {
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
+import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 export const PlaylistDetailScreen: React.FC = () => {
   const route = useRoute<any>();
@@ -47,6 +48,7 @@ export const PlaylistDetailScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [rematchItem, setRematchItem] = useState<PlaylistTrackItem | null>(null);
+  const [actionTrack, setActionTrack] = useState<LocalTrack | null>(null);
   const [rematchQuery, setRematchQuery] = useState('');
   const [rematchCandidates, setRematchCandidates] = useState<TrackMeta[]>([]);
   const [searchingRematch, setSearchingRematch] = useState(false);
@@ -433,12 +435,32 @@ export const PlaylistDetailScreen: React.FC = () => {
                       换源
                     </Text>
                   </Pressable>
+                  {item.track ? (
+                    <Pressable
+                      onPress={() => setActionTrack(item.track ?? null)}
+                      hitSlop={8}
+                      style={{ paddingHorizontal: 4, paddingVertical: 4 }}
+                    >
+                      <Ionicons
+                        name="ellipsis-vertical"
+                        size={17}
+                        color={theme.textSecondary}
+                      />
+                    </Pressable>
+                  ) : null}
                 </View>
               </View>
             );
           }}
         />
       )}
+
+      {/* Track Action Sheet (Add to Playlist / Favorites / Download) */}
+      <TrackActionSheetModal
+        visible={Boolean(actionTrack)}
+        track={actionTrack}
+        onClose={() => setActionTrack(null)}
+      />
 
       {/* Manual Source Switch Modal */}
       <Modal
