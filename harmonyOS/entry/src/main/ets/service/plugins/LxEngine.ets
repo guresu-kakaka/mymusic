@@ -69,7 +69,7 @@ function toHttpMethod(method: string): http.RequestMethod {
     case 'HEAD':
       return http.RequestMethod.HEAD;
     case 'PATCH':
-      return http.RequestMethod.PATCH;
+      return http.RequestMethod.POST;
     default:
       return http.RequestMethod.GET;
   }
