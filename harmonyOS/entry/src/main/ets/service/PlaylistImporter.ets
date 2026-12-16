@@ -34,6 +34,7 @@ interface NeteaseDetailArtist {
 
 interface NeteaseDetailAlbum {
   name?: string;
+  picUrl?: string;
 }
 
 interface NeteaseDetailPlaylist {
@@ -318,6 +319,8 @@ export async function fetchExternalPlaylist(
                 artist: ar || '未知歌手',
                 album: s.al?.name ?? '',
                 durationMs: s.dt ?? 0,
+                sourceId: s.id ? String(s.id) : '',
+                coverUrl: s.al?.picUrl ? upgradeHttps(s.al.picUrl) : '',
               });
             }
             return {
@@ -472,6 +475,145 @@ export async function buildMatchedPlaylist(
       matchStatus: matched ? 'matched' : 'unmatched',
       track: matched,
     });
+  }
+
+  let cover = meta.coverUrl;
+  if (!cover) {
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].track?.coverUrl) {
+        cover = rows[i].track!.coverUrl;
+        break;
+      }
+    }
+  }
+
+  return {
+    id: `pl_${Date.now()}`,
+    name: meta.name,
+    description: meta.description,
+    coverUrl: cover,
+    originPlatform: meta.platform,
+    originId: meta.originId,
+    originUrl: meta.originUrl,
+    createdAt: Date.now(),
+    items: rows,
+  };
+}
+
+// 首页「推荐歌单」摘要（网易云个性化推荐）。
+export interface NeteaseRecommendPlaylist {
+  id: string;
+  name: string;
+  coverUrl: string;
+  playCount: number;
+  trackCount: number;
+  description: string;
+}
+
+interface NeteasePersonalizedItem {
+  id?: number;
+  name?: string;
+  picUrl?: string;
+  playCount?: number;
+  trackCount?: number;
+  description?: string;
+}
+
+interface NeteasePersonalizedPayload {
+  code?: number;
+  result?: NeteasePersonalizedItem[];
+}
+
+/**
+ * 拉取网易云个性化推荐歌单。优先自建后端（与音源同域、免直连证书问题），
+ * 失败再回退官方接口。任何异常都返回空数组，由首页回退到本地切片合集。
+ */
+export async function fetchNeteaseRecommendPlaylists(
+  settings: AppSettings,
+  limit: number = 12
+): Promise<NeteaseRecommendPlaylist[]> {
+  const base = (settings.mscdNeteaseBaseUrl || 'https://zm.wwoyun.cn/').replace(/\/+$/, '');
+  const urls: string[] = [
+    `${base}/personalized/playlist?limit=${limit}`,
+    `https://music.163.com/api/personalized/playlist?limit=${limit}`,
+  ];
+  const headers: Record<string, string> = {
+    'Referer': 'https://music.163.com/',
+    'Cookie': 'os=pc; appver=2.9.7',
+  };
+
+  for (let u = 0; u < urls.length; u++) {
+    try {
+      const res = await httpRequestText(urls[u], http.RequestMethod.GET, headers, undefined, 9000);
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        continue;
+      }
+      const data = JSON.parse(res.body) as NeteasePersonalizedPayload;
+      const list = data.result ?? [];
+      const out: NeteaseRecommendPlaylist[] = [];
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        if (!it.id || !it.name) {
+          continue;
+        }
+        out.push({
+          id: String(it.id),
+          name: it.name,
+          coverUrl: it.picUrl ? upgradeHttps(it.picUrl) : '',
+          playCount: Number(it.playCount ?? 0),
+          trackCount: Number(it.trackCount ?? 0),
+          description: it.description ?? '',
+        });
+      }
+      if (out.length > 0) {
+        return out;
+      }
+    } catch (e) {
+      console.warn(`[NeteaseRec] source ${u} failed: ${(e as Error)?.message ?? e}`);
+    }
+  }
+  return [];
+}
+
+/**
+ * 网易云歌单详情自带歌曲 id，直接构造可播放 TrackItem（pluginId=builtin_mscd，
+ * 播放时再由 MscdService 解析真实直链），无需逐首搜索匹配，打开即能播放全部。
+ * 极少数缺失 id 的曲目保留为未匹配行，可在详情页手动换源。
+ */
+export function buildNeteaseDirectPlaylist(meta: ParsedPlaylistMeta): UserPlaylist {
+  const rows: PlaylistTrackRow[] = [];
+  for (let i = 0; i < meta.tracks.length; i++) {
+    const raw = meta.tracks[i];
+    const sid = raw.sourceId ?? '';
+    if (sid) {
+      const track: TrackItem = {
+        id: sid,
+        pluginId: 'builtin_mscd',
+        title: raw.title,
+        artist: raw.artist,
+        album: raw.album,
+        durationMs: raw.durationMs,
+        coverUrl: raw.coverUrl ?? '',
+        audioUrl: '',
+      };
+      rows.push({
+        rowId: `row_${Date.now()}_${i}`,
+        rawTitle: raw.title,
+        rawArtist: raw.artist,
+        rawDurationMs: raw.durationMs,
+        matchStatus: 'matched',
+        track,
+      });
+    } else {
+      rows.push({
+        rowId: `row_${Date.now()}_${i}`,
+        rawTitle: raw.title,
+        rawArtist: raw.artist,
+        rawDurationMs: raw.durationMs,
+        matchStatus: 'unmatched',
+        track: null,
+      });
+    }
   }
 
   let cover = meta.coverUrl;

@@ -26,6 +26,16 @@ export interface TrackItem {
   language?: PodcastLanguage;
   description?: string;
   transcriptUrl?: string;
+  // LX/扩展音源的平台元数据（lxSource/songmid/mediaMid/numericId/albumMid 等）。
+  extra?: TrackExtra;
+}
+
+export interface TrackExtra {
+  lxSource?: string;
+  songmid?: string;
+  mediaMid?: string;
+  numericId?: string | number;
+  albumMid?: string;
 }
 
 // 本地播放行为信号：按「歌名|歌手」聚合，用于口味画像（完播/跳过/普通播放）。
@@ -66,6 +76,8 @@ export interface UserPlaylist {
   originUrl: string;
   createdAt: number;
   items: PlaylistTrackRow[];
+  // 歌单收藏标记；旧数据缺省视为 true（打开即入库的历史行为）。
+  favorite?: boolean;
 }
 
 export interface RawImportTrack {
@@ -73,6 +85,9 @@ export interface RawImportTrack {
   artist: string;
   album: string;
   durationMs: number;
+  // 网易云歌单详情自带的歌曲 id 与封面，可直接构造可播放 TrackItem，无需再按歌名搜索匹配。
+  sourceId?: string;
+  coverUrl?: string;
 }
 
 export interface LyricLine {
@@ -127,6 +142,10 @@ export interface PodcastEpisode {
 
 export interface AppSettings {
   themeId: ThemeId;
+  // 是否跟随系统深浅：开启后浅色/深色分别使用 lightThemeId/darkThemeId。
+  followSystemDark: boolean;
+  lightThemeId: ThemeId;
+  darkThemeId: ThemeId;
   repeatMode: RepeatMode;
   mscdSiteUrl: string;
   mscdMetingBaseUrl: string;
@@ -140,6 +159,42 @@ export interface AppSettings {
   autoCheckUpdate: boolean;
   podcastIndexApiKey: string;
   podcastIndexApiSecret: string;
+}
+
+// ===== 音源插件体系（对齐安卓 src/plugins）=====
+
+export type PluginFeature = 'search' | 'getMediaSource' | 'getLyric' | 'getPlaylist';
+
+// 插件搜索/解析的统一接口。鸿蒙直接复用 TrackItem 作为曲目模型。
+export interface MusicPlugin {
+  id: string;
+  name: string;
+  version: string;
+  author?: string;
+  description?: string;
+  isBuiltin: boolean;
+  supportedFeatures: PluginFeature[];
+  searchTracks(query: string, page: number, limit: number): Promise<TrackItem[]>;
+  // 解析可播放直链；返回 null 表示该源无法提供。
+  resolvePlayUrl?(track: TrackItem, settings: AppSettings): Promise<string | null>;
+}
+
+// 音源管理记录：内置源 code 为占位注释；自定义 JS/LX 源保存脚本原文。
+export interface PluginRecord {
+  id: string;
+  name: string;
+  version: string;
+  sourceUrl: string;
+  code: string;
+  enabled: boolean;
+  priority: number;
+  isBuiltin: boolean;
+  createdAt: number;
+  // JS/LX 脚本是否已在沙箱中成功加载（内置源恒为 true）。
+  engineReady?: boolean;
+  // 预置脚本在 rawfile 中的相对路径（如 lx_presets/doubao_agg.js）；
+  // 非空时运行时从 rawfile 读取 code，避免把数百 KB 脚本写入 preferences。
+  bundledFile?: string;
 }
 
 export interface ThemePalette {

@@ -177,27 +177,23 @@ function isTrialAudio(data: NeteaseUrlDataItem | undefined, track: TrackItem): b
   }
   const totalMs = track.durationMs && track.durationMs > 0 ? track.durationMs : 0;
 
-  // 1) 明确的试听标记：freeTrialInfo.end 为试听结束秒数
+  // 1) 官方试听标记：完整可播歌曲不会返回 freeTrialInfo，只要 end>0 即视为试听片段。
   const trial = data.freeTrialInfo;
   if (trial && Number(trial.end) > 0) {
-    const start = Number(trial.start ?? 0);
-    const trialMs = Math.max(0, Number(trial.end) - start) * 1000;
-    if (totalMs <= 0 || trialMs < totalMs * 0.6) {
-      return true;
-    }
-  }
-
-  // 2) 返回时长（毫秒）明显短于搜索元数据
-  const gotMs = Number(data.time ?? 0);
-  if (totalMs > 0 && gotMs > 0 && gotMs < totalMs * 0.6) {
     return true;
   }
 
-  // 3) 文件大小辅助：320kbps 约 40KB/s，不足预期 30% 视为片段（阈值放宽以免误伤 128k）
+  // 2) 返回时长（毫秒）明显短于搜索元数据；阈值放宽到 35%，避免元数据偏差误伤。
+  const gotMs = Number(data.time ?? 0);
+  if (totalMs > 0 && gotMs > 0 && gotMs < totalMs * 0.35) {
+    return true;
+  }
+
+  // 3) 文件大小辅助：320kbps 约 40KB/s，不足预期 20% 才视为片段（放宽以兼容 128k/VBR）。
   const size = Number(data.size ?? 0);
   if (totalMs > 0 && size > 0) {
     const expectedBytes = (totalMs / 1000) * 40000;
-    if (size < expectedBytes * 0.3) {
+    if (size < expectedBytes * 0.2) {
       return true;
     }
   }

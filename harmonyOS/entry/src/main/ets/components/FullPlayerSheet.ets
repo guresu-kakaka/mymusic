@@ -30,8 +30,8 @@ export struct FullPlayerSheet {
   @Prop isPlaying: boolean;
   @Prop @Watch('onPositionChange') positionMs: number;
   @Prop durationMs: number;
-  @Prop lyrics: LyricLine[];
-  @Prop bilingualSubtitles: BilingualSubtitleLine[];
+  @Prop @Watch('onLyricsChanged') lyrics: LyricLine[];
+  @Prop @Watch('onBilingualChanged') bilingualSubtitles: BilingualSubtitleLine[];
   @Prop translatingPodcast: boolean;
   @Prop translateStatus: string;
   @Prop settings: AppSettings;
@@ -61,6 +61,9 @@ export struct FullPlayerSheet {
   @State pageIndex: number = 0;
   private swiperController: SwiperController = new SwiperController();
   @State queueVisible: boolean = false;
+  // 当前高亮行缓存：仅在行变化时更新，避免进度高频刷新时每个歌词项重复遍历计算
+  @State activeLyricIdx: number = -1;
+  @State activeBilingualIdx: number = -1;
   private subScroller: Scroller = new Scroller();
   private lrcScroller: Scroller = new Scroller();
   private lastSnappedIdx: number = -1;
@@ -141,7 +144,7 @@ export struct FullPlayerSheet {
     if (this.isPodcast() || this.lyrics.length === 0) {
       return out;
     }
-    const idx = this.getActiveLyricIndex();
+    const idx = this.activeLyricIdx;
     if (idx < 0 || idx >= this.lyrics.length) {
       return out;
     }
@@ -157,17 +160,31 @@ export struct FullPlayerSheet {
   private snapSubtitleImmediate(): void {
     if (this.isPodcast()) {
       const idx = this.getActiveBilingualIndex();
+      this.activeBilingualIdx = idx;
       if (idx >= 0) {
         this.lastSnappedIdx = idx;
         this.subScroller.scrollToIndex(idx, false, ScrollAlign.CENTER);
       }
     } else {
       const idx = this.getActiveLyricIndex();
+      this.activeLyricIdx = idx;
       if (idx >= 0) {
         this.lastSnappedIdx = idx;
         this.lrcScroller.scrollToIndex(idx, false, ScrollAlign.CENTER);
       }
     }
+  }
+
+  // 切歌 / 歌词加载后重置高亮并立即定位，避免沿用上一首的行索引。
+  private onLyricsChanged(): void {
+    this.activeLyricIdx = -1;
+    this.lastSnappedIdx = -1;
+    this.snapSubtitleImmediate();
+  }
+
+  private onBilingualChanged(): void {
+    this.activeBilingualIdx = -1;
+    this.snapSubtitleImmediate();
   }
 
   private getRepeatLabel(mode: RepeatMode): string {
@@ -190,15 +207,27 @@ export struct FullPlayerSheet {
     return $r('app.media.ic_repeat');
   }
 
-  // 播放进度变化时，把当前歌词平滑滚动到屏幕中央；用户手动拖动后短暂暂停跟随。
+  // 播放进度变化时，把当前歌词/字幕平滑滚动到屏幕中央；用户手动拖动后短暂暂停跟随。
   private onPositionChange(): void {
-    if (this.isPodcast() || this.pageIndex !== 1) {
+    if (this.pageIndex !== 1) {
+      return;
+    }
+    if (this.isPodcast()) {
+      const idx = this.getActiveBilingualIndex();
+      if (idx < 0 || idx === this.activeBilingualIdx) {
+        return;
+      }
+      this.activeBilingualIdx = idx;
+      if (!this.lyricUserPaused) {
+        this.subScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
+      }
       return;
     }
     const idx = this.getActiveLyricIndex();
-    if (idx < 0 || idx === this.lastSnappedIdx) {
+    if (idx < 0 || idx === this.activeLyricIdx) {
       return;
     }
+    this.activeLyricIdx = idx;
     this.lastSnappedIdx = idx;
     if (!this.lyricUserPaused) {
       this.lrcScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
@@ -214,6 +243,7 @@ export struct FullPlayerSheet {
       this.lyricUserPaused = false;
       const idx = this.getActiveLyricIndex();
       if (idx >= 0) {
+        this.activeLyricIdx = idx;
         this.lastSnappedIdx = idx;
         this.lrcScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
       }
@@ -350,7 +380,7 @@ export struct FullPlayerSheet {
           Column() {
             Blank().height(30)
 
-            Stack({ alignContent: Alignment.TopEnd }) {
+            Stack({ alignContent: Alignment.Center }) {
               // Spinning vinyl disc
               VinylDisc({
                 theme: this.theme,
@@ -391,7 +421,7 @@ export struct FullPlayerSheet {
                 .alignItems(HorizontalAlign.Center)
               }
               .alignItems(HorizontalAlign.Center)
-              .position({ x: 235, y: 0 })
+              .position({ x: 224, y: 7 })
               .rotate({
                 angle: this.isPlaying ? 26 : -28,
                 centerX: 14,
@@ -542,23 +572,23 @@ export struct FullPlayerSheet {
                       Column({ space: 4 }) {
                         Text(formatDurationMs(line.timeMs))
                           .fontSize(10.5)
-                          .fontColor(idx === this.getActiveBilingualIndex() ? this.theme.primary : this.theme.textMuted)
+                          .fontColor(idx === this.activeBilingualIdx ? this.theme.primary : this.theme.textMuted)
                         if (this.settings.subtitleDisplayMode !== 'translated') {
                           Text(line.original)
                             .fontSize(14.5)
-                            .fontWeight(idx === this.getActiveBilingualIndex() ? FontWeight.Bold : FontWeight.Normal)
-                            .fontColor(idx === this.getActiveBilingualIndex() ? this.theme.textPrimary : this.theme.textSecondary)
+                            .fontWeight(idx === this.activeBilingualIdx ? FontWeight.Bold : FontWeight.Normal)
+                            .fontColor(idx === this.activeBilingualIdx ? this.theme.textPrimary : this.theme.textSecondary)
                         }
                         if (this.settings.subtitleDisplayMode !== 'original') {
                           Text(line.translated)
                             .fontSize(13)
-                            .fontColor(idx === this.getActiveBilingualIndex() ? this.theme.textPrimary : this.theme.textMuted)
+                            .fontColor(idx === this.activeBilingualIdx ? this.theme.textPrimary : this.theme.textMuted)
                         }
                       }
                       .width('100%')
                       .padding(12)
-                      .backgroundColor(idx === this.getActiveBilingualIndex() ? this.theme.primarySoft : Color.Transparent)
-                      .borderRadius(this.theme.isEndfield ? 0 : 12)
+                      .backgroundColor(idx === this.activeBilingualIdx ? this.theme.primarySoft : Color.Transparent)
+                      .borderRadius(12)
                       .alignItems(HorizontalAlign.Start)
                       .onClick(() => this.onSeek(line.timeMs))
                     }
@@ -566,6 +596,12 @@ export struct FullPlayerSheet {
                 }
                 .layoutWeight(1)
                 .padding({ left: 16, right: 16 })
+                .scrollBar(BarState.Off)
+                .onTouch((event: TouchEvent) => {
+                  if (event.type === TouchType.Down) {
+                    this.pauseLyricFollow();
+                  }
+                })
                 .onAppear(() => this.snapSubtitleImmediate())
               }
             } else if (this.lyrics.length === 0) {
@@ -585,9 +621,9 @@ export struct FullPlayerSheet {
                         Text(line.text)
                           .width('100%')
                           .textAlign(TextAlign.Center)
-                          .fontSize(idx === this.getActiveLyricIndex() ? 18 : 14.5)
-                          .fontWeight(idx === this.getActiveLyricIndex() ? FontWeight.Bold : FontWeight.Normal)
-                          .fontColor(idx === this.getActiveLyricIndex() ? this.theme.primary : this.theme.textSecondary)
+                          .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
+                          .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
+                          .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
                           .animation({ duration: 220, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode !== 'original' &&
@@ -595,10 +631,10 @@ export struct FullPlayerSheet {
                         Text(line.translated)
                           .width('100%')
                           .textAlign(TextAlign.Center)
-                          .fontSize(idx === this.getActiveLyricIndex() ? 13 : 12)
-                          .fontWeight(idx === this.getActiveLyricIndex() ? FontWeight.Medium : FontWeight.Normal)
-                          .fontColor(idx === this.getActiveLyricIndex() ? this.theme.primary : this.theme.textMuted)
-                          .opacity(idx === this.getActiveLyricIndex() ? 0.92 : 0.72)
+                          .fontSize(idx === this.activeLyricIdx ? 13 : 12)
+                          .fontWeight(idx === this.activeLyricIdx ? FontWeight.Medium : FontWeight.Normal)
+                          .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textMuted)
+                          .opacity(idx === this.activeLyricIdx ? 0.92 : 0.72)
                           .animation({ duration: 220, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode === 'translated' &&
@@ -606,9 +642,9 @@ export struct FullPlayerSheet {
                         Text(line.text)
                           .width('100%')
                           .textAlign(TextAlign.Center)
-                          .fontSize(idx === this.getActiveLyricIndex() ? 18 : 14.5)
-                          .fontWeight(idx === this.getActiveLyricIndex() ? FontWeight.Bold : FontWeight.Normal)
-                          .fontColor(idx === this.getActiveLyricIndex() ? this.theme.primary : this.theme.textSecondary)
+                          .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
+                          .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
+                          .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
                       }
                     }
                     .width('100%')
@@ -619,6 +655,7 @@ export struct FullPlayerSheet {
               }
               .layoutWeight(1)
               .padding({ left: 24, right: 24, top: 12, bottom: 12 })
+              .scrollBar(BarState.Off)
               .onTouch((event: TouchEvent) => {
                 if (event.type === TouchType.Down) {
                   this.pauseLyricFollow();
@@ -651,12 +688,12 @@ export struct FullPlayerSheet {
               Row({ space: 6 }) {
                 AppIcon({
                   iconResource: this.isFavorite ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
-                  iconSize: 21,
-                  iconColor: this.isFavorite ? this.theme.accent : this.theme.textSecondary,
+                  iconSize: 22,
+                  iconColor: this.isFavorite ? this.theme.primary : this.theme.textSecondary,
                 })
                 Text(this.isFavorite ? '已收藏' : '收藏')
                   .fontSize(13.5)
-                  .fontColor(this.isFavorite ? this.theme.accent : this.theme.textSecondary)
+                  .fontColor(this.isFavorite ? this.theme.primary : this.theme.textSecondary)
               }
               .padding({ left: 10, right: 10, top: 7, bottom: 7 })
               .onClick(() => this.onToggleFavorite())
@@ -667,15 +704,44 @@ export struct FullPlayerSheet {
                   Text(`${Math.round(this.cacheProgress * 100)}%`)
                     .fontSize(13.5)
                     .fontColor(this.theme.primary)
+                } else if (this.cached) {
+                  // 已缓存：实心下载 + 右下角圆形对勾角标（描边取播放器底色，与主图标分离）。
+                  Stack({ alignContent: Alignment.BottomEnd }) {
+                    AppIcon({
+                      iconResource: $r('app.media.ic_download'),
+                      iconSize: 22,
+                      iconColor: this.theme.primary,
+                    })
+                    Row() {
+                      AppIcon({
+                        iconResource: $r('app.media.ic_check'),
+                        iconSize: 7,
+                        iconColor: this.theme.textOnPrimary,
+                      })
+                    }
+                    .width(11)
+                    .height(11)
+                    .borderRadius(5.5)
+                    .backgroundColor(this.theme.primary)
+                    .border({ width: 1.5, color: this.theme.bgBase })
+                    .justifyContent(FlexAlign.Center)
+                    .alignItems(VerticalAlign.Center)
+                    .offset({ x: 3, y: 3 })
+                  }
+                  .width(22)
+                  .height(22)
+                  Text('已缓存')
+                    .fontSize(13.5)
+                    .fontColor(this.theme.primary)
                 } else {
                   AppIcon({
                     iconResource: $r('app.media.ic_download'),
-                    iconSize: 21,
-                    iconColor: this.cached ? this.theme.primary : this.theme.textSecondary,
+                    iconSize: 22,
+                    iconColor: this.theme.textSecondary,
                   })
-                  Text(this.cached ? '已缓存' : '缓存')
+                  Text('缓存')
                     .fontSize(13.5)
-                    .fontColor(this.cached ? this.theme.primary : this.theme.textSecondary)
+                    .fontColor(this.theme.textSecondary)
                 }
               }
               .padding({ left: 10, right: 10, top: 7, bottom: 7 })

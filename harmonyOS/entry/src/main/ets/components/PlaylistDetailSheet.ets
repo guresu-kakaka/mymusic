@@ -1,6 +1,7 @@
 import {
   AppSettings,
   formatDurationMs,
+  PlaylistPlatform,
   PlaylistTrackRow,
   ThemePalette,
   TrackItem,
@@ -9,16 +10,42 @@ import {
 import { AppIcon } from './AppIcon';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
+import uiMaterial from '@ohos.arkui.uiMaterial';
+
+function withAlpha(hex: string, alpha: number): string {
+  if (!hex || hex.length < 7) {
+    return hex;
+  }
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function hexToRgb(hex: string): number[] {
+  const h = hex.replace('#', '');
+  const full = h.length === 3 ? h.split('').map((c: string) => c + c).join('') : h;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
 
 @Component
 export struct PlaylistDetailSheet {
   @Prop theme: ThemePalette;
   @Prop playlist: UserPlaylist;
   @Prop settings: AppSettings;
+  @Prop currentTrack: TrackItem | null = null;
+  @Prop isPlaying: boolean = false;
 
   onClose: () => void = () => {};
   onPlayTrack: (track: TrackItem, queue: TrackItem[]) => void = () => {};
   onUpdatePlaylist: (updated: UserPlaylist) => void = () => {};
+  onTogglePlay: () => void = () => {};
+  onNext: () => void = () => {};
+  onOpenPlayer: () => void = () => {};
 
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
@@ -28,6 +55,10 @@ export struct PlaylistDetailSheet {
   @State searchingRematch: boolean = false;
   @State batchRematching: boolean = false;
   @State statusTip: string = '';
+  // 顶部滚动进度 0（封面）~1（完全滚过），驱动返回键收缩与顶部渐进毛玻璃。
+  @State headerProgress: number = 0;
+  private lastHeaderProgress: number = -1;
+  private listScroller: Scroller = new Scroller();
   private unregisterBack: (() => void) | null = null;
 
   aboutToAppear(): void {
@@ -57,6 +88,166 @@ export struct PlaylistDetailSheet {
       }
     }
     return out;
+  }
+
+  private platformLabel(p: PlaylistPlatform): string {
+    if (p === 'netease') {
+      return '网易云音乐';
+    }
+    if (p === 'qq') {
+      return 'QQ音乐';
+    }
+    if (p === 'apple') {
+      return 'Apple Music';
+    }
+    if (p === 'kugou') {
+      return '酷狗音乐';
+    }
+    return '本地歌单';
+  }
+
+  private isFavPlaylist(): boolean {
+    return this.playlist.favorite !== false;
+  }
+
+  private isCurrentRow(row: PlaylistTrackRow): boolean {
+    return this.currentTrack !== null && row.track !== null &&
+      row.track.id === this.currentTrack.id;
+  }
+
+  private mixColor(a: string, b: string, t: number): string {
+    const ca = hexToRgb(a);
+    const cb = hexToRgb(b);
+    const r = Math.round(ca[0] + (cb[0] - ca[0]) * t);
+    const g = Math.round(ca[1] + (cb[1] - ca[1]) * t);
+    const bl = Math.round(ca[2] + (cb[2] - ca[2]) * t);
+    return `rgb(${r},${g},${bl})`;
+  }
+
+  private updateHeaderProgress(y: number): void {
+    const p = Math.min(1, Math.max(0, y / 180));
+    if (Math.abs(p - this.lastHeaderProgress) >= 0.01) {
+      this.lastHeaderProgress = p;
+      this.headerProgress = p;
+    }
+  }
+
+  // 顶部模糊：16 段半径沿 y 用幂曲线平滑归零，模糊从返回钮附近才开始，
+  // 向上逐渐增强；段高很小、半径差不足 1vp，不会出现分层台阶。
+  private topBlurRadius(i: number): number {
+    const segments: number = 16;
+    const t: number = i / (segments - 1); // 0=顶部，1=底部
+    const k: number = Math.pow(1 - t, 2.2);
+    return 22 * k * this.headerProgress;
+  }
+
+  @Builder
+  topBlurLayer() {
+    Stack() {
+      // 连续底色：顶部实，向返回钮下缘平滑透明，本身无分段。
+      Column()
+        .width('100%')
+        .height(this.safeTopVp + 60)
+        .linearGradient({
+          direction: GradientDirection.Bottom,
+          colors: [
+            [withAlpha(this.theme.surface, (this.theme.isDark ? 0.92 : 0.95) * this.headerProgress), 0],
+            [withAlpha(this.theme.surface, (this.theme.isDark ? 0.70 : 0.78) * this.headerProgress), 0.30],
+            [withAlpha(this.theme.surface, (this.theme.isDark ? 0.26 : 0.32) * this.headerProgress), 0.62],
+            [withAlpha(this.theme.surface, 0), 1],
+          ],
+        })
+
+      // 分段实时模糊：半径向下平滑衰减到 0，避免层底硬切出一条分界线。
+      Column() {
+        ForEach([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], (i: number) => {
+          Column()
+            .layoutWeight(1)
+            .width('100%')
+            .backdropBlur(this.topBlurRadius(i))
+        }, (i: number) => `pl_topblur_${i}`)
+      }
+      .width('100%')
+      .height(this.safeTopVp + 60)
+    }
+    .width('100%')
+    .height(this.safeTopVp + 60)
+    .position({ x: 0, y: 0 })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
+  animatedBackButton() {
+    Stack() {
+      // 封面阶段的半透明黑底，随滚动淡出。
+      Column()
+        .width('100%')
+        .height('100%')
+        .borderRadius(20)
+        .backgroundColor(`rgba(0,0,0,${0.28 * (1 - this.headerProgress)})`)
+
+      // 滚动后的液态玻璃圆底。
+      Column()
+        .width('100%')
+        .height('100%')
+        .borderRadius(20)
+        .backdropBlur(18 * this.headerProgress)
+        .backgroundColor(withAlpha(
+          this.theme.surface,
+          (this.theme.isDark ? 0.72 : 0.86) * this.headerProgress))
+        .border({
+          width: 1,
+          color: withAlpha('#FFFFFF',
+            (this.theme.isDark ? 0.10 : 0.65) * this.headerProgress),
+        })
+
+      Row() {
+        Row() {
+          AppIcon({
+            iconResource: $r('app.media.ic_back'),
+            iconSize: 22,
+            iconColor: this.mixColor('#FFFFFF', this.theme.primary, this.headerProgress),
+          })
+        }
+        .width(42)
+        .height(42)
+        .justifyContent(FlexAlign.Center)
+
+        Text('返回')
+          .fontSize(14)
+          .fontColor(this.mixColor('#FFFFFF', this.theme.primary, this.headerProgress))
+          .opacity(1 - this.headerProgress)
+          .width(52 * (1 - this.headerProgress))
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Clip })
+      }
+      .width('100%')
+      .height('100%')
+      .justifyContent(FlexAlign.Start)
+      .alignItems(VerticalAlign.Center)
+      .clip(true)
+    }
+    .width(42 + 52 * (1 - this.headerProgress))
+    .height(42)
+    .borderRadius(21)
+    .position({ x: 16, y: 12 + this.safeTopVp })
+    .onClick(() => this.onClose())
+  }
+
+  private toggleFavPlaylist(): void {
+    const next: UserPlaylist = {
+      id: this.playlist.id,
+      name: this.playlist.name,
+      description: this.playlist.description,
+      coverUrl: this.playlist.coverUrl,
+      originPlatform: this.playlist.originPlatform,
+      originId: this.playlist.originId,
+      originUrl: this.playlist.originUrl,
+      createdAt: this.playlist.createdAt,
+      items: this.playlist.items,
+      favorite: !this.isFavPlaylist(),
+    };
+    this.onUpdatePlaylist(next);
   }
 
   private async openRematch(row: PlaylistTrackRow): Promise<void> {
@@ -105,6 +296,7 @@ export struct PlaylistDetailSheet {
       originUrl: this.playlist.originUrl,
       createdAt: this.playlist.createdAt,
       items: nextItems,
+      favorite: this.playlist.favorite !== false,
     };
     this.rematchRow = null;
     this.onUpdatePlaylist(updated);
@@ -154,142 +346,368 @@ export struct PlaylistDetailSheet {
       originUrl: this.playlist.originUrl,
       createdAt: this.playlist.createdAt,
       items: nextItems,
+      favorite: this.playlist.favorite !== false,
     });
+  }
+
+  @Builder
+  coverHeader() {
+    Stack({ alignContent: Alignment.BottomStart }) {
+      if (this.playlist.coverUrl) {
+        Image(this.playlist.coverUrl)
+          .width('100%')
+          .height(300)
+          .objectFit(ImageFit.Cover)
+          .backgroundColor(this.theme.primarySoft)
+      } else {
+        Column() {
+          AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 56, iconColor: this.theme.primary })
+        }
+        .width('100%')
+        .height(300)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.theme.primarySoft)
+      }
+
+      // 顶部压暗渐变，保证状态栏与返回键可读。
+      Column()
+        .width('100%')
+        .height(this.safeTopVp + 58)
+        .linearGradient({
+          direction: GradientDirection.Bottom,
+          colors: [['rgba(0,0,0,0.42)', 0], ['rgba(0,0,0,0)', 1]],
+        })
+        .position({ x: 0, y: 0 })
+
+      // 底部过渡到页面底色，封面与信息区柔和衔接。
+      Column()
+        .width('100%')
+        .height(110)
+        .linearGradient({
+          direction: GradientDirection.Bottom,
+          colors: [[withAlpha(this.theme.bgBase, 0), 0], [this.theme.bgBase, 1]],
+        })
+        .position({ x: 0, y: 190 })
+    }
+    .width('100%')
+    .height(300)
+  }
+
+  @Builder
+  infoBlock() {
+    Column({ space: 10 }) {
+      Text(this.playlist.name)
+        .fontSize(21)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(this.theme.textPrimary)
+        .width('100%')
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+
+      Text(`${this.platformLabel(this.playlist.originPlatform)} · ${this.playlist.items.length} 首`)
+        .fontSize(12)
+        .fontColor(this.theme.textSecondary)
+        .width('100%')
+
+      if (this.playlist.description) {
+        Text(this.playlist.description)
+          .fontSize(12.5)
+          .fontColor(this.theme.textSecondary)
+          .width('100%')
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .lineHeight(18)
+      }
+
+      Row({ space: 10 }) {
+        Row({ space: 8 }) {
+          AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 18, iconColor: this.theme.textOnPrimary })
+          Text(`播放全部 ${this.playableTracks().length}`)
+            .fontSize(15)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.theme.textOnPrimary)
+        }
+        .layoutWeight(1)
+        .height(44)
+        .borderRadius(22)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.theme.primary)
+        .onClick(() => {
+          const list = this.playableTracks();
+          if (list.length > 0) {
+            this.onPlayTrack(list[0], list);
+          }
+        })
+
+        Row() {
+          AppIcon({
+            iconResource: this.isFavPlaylist() ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
+            iconSize: 21,
+            iconColor: this.isFavPlaylist() ? this.theme.primary : this.theme.textSecondary,
+          })
+        }
+        .width(44)
+        .height(44)
+        .borderRadius(22)
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor(this.theme.surface)
+        .border({ width: 1, color: this.theme.border })
+        .onClick(() => this.toggleFavPlaylist())
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        Text(this.batchRematching ? '补匹配中...' : 'MSCD 补匹配')
+          .fontSize(12.5)
+          .fontColor(this.theme.primary)
+          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+          .borderRadius(16)
+          .backgroundColor(this.theme.primarySoft)
+          .onClick(() => {
+            void this.rematchUnmatched();
+          })
+
+        if (this.statusTip) {
+          Text(this.statusTip)
+            .fontSize(11.5)
+            .fontColor(this.theme.textSecondary)
+            .layoutWeight(1)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .padding({ left: 16, right: 16, top: 2, bottom: 12 })
+  }
+
+  @Builder
+  trackRow(row: PlaylistTrackRow, idx: number) {
+    Column() {
+      Row({ space: 10 }) {
+        if (row.track && row.track.coverUrl) {
+          Image(row.track.coverUrl)
+            .width(46)
+            .height(46)
+            .borderRadius(9)
+            .objectFit(ImageFit.Cover)
+            .backgroundColor(this.theme.primarySoft)
+        } else {
+          Column() {
+            AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 20, iconColor: this.theme.primary })
+          }
+          .width(46)
+          .height(46)
+          .borderRadius(9)
+          .backgroundColor(this.theme.primarySoft)
+          .justifyContent(FlexAlign.Center)
+        }
+
+        Column({ space: 3 }) {
+          Text(row.track ? row.track.title : row.rawTitle)
+            .fontSize(14)
+            .fontWeight(this.isCurrentRow(row) ? FontWeight.Bold : FontWeight.Medium)
+            .fontColor(this.isCurrentRow(row)
+              ? this.theme.primary
+              : (row.track ? this.theme.textPrimary : this.theme.textMuted))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(row.track ? row.track.artist : row.rawArtist)
+            .fontSize(11.5)
+            .fontColor(this.theme.textSecondary)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        Text(row.matchStatus === 'manual' ? '已换源' : (row.track ? 'MSCD' : '未匹配'))
+          .fontSize(10)
+          .fontColor(row.track ? this.theme.success : this.theme.danger)
+          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+          .backgroundColor(this.theme.surfaceSoft)
+          .borderRadius(6)
+
+        Text('换源')
+          .fontSize(11.5)
+          .fontColor(this.theme.primary)
+          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+          .border({ width: 1, color: this.theme.border })
+          .borderRadius(8)
+          .onClick(() => {
+            void this.openRematch(row);
+          })
+      }
+      .width('100%')
+      .padding({ left: 16, right: 16, top: 9, bottom: 9 })
+      .onClick(() => {
+        if (row.track) {
+          this.onPlayTrack(row.track, this.playableTracks());
+        } else {
+          void this.openRematch(row);
+        }
+      })
+
+      if (idx < this.playlist.items.length - 1) {
+        Divider()
+          .strokeWidth(0.5)
+          .color(this.theme.border)
+          .margin({ left: 72, right: 16 })
+      }
+    }
+    .width('100%')
+  }
+
+  // 与首页 Dock 一致的官方沉浸液态玻璃：THIN 材质 + 低透明度染色。
+  private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
+  }
+
+  @Builder
+  miniPlayerBar() {
+    Row({ space: 12 }) {
+      Image(this.currentTrack?.coverUrl || this.playlist.coverUrl || $r('app.media.startIcon'))
+        .width(42)
+        .height(42)
+        .borderRadius(10)
+        .objectFit(ImageFit.Cover)
+        .backgroundColor(this.theme.surfaceSoft)
+
+      Column({ space: 2 }) {
+        Text(this.currentTrack ? this.currentTrack.title : `播放全部 ${this.playableTracks().length} 首`)
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.theme.textPrimary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(this.currentTrack ? this.currentTrack.artist : '点击播放第一首')
+          .fontSize(11)
+          .fontColor(this.theme.textSecondary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      Row() {
+        AppIcon({
+          iconResource: this.isPlaying ? $r('app.media.ic_pause') : $r('app.media.ic_play'),
+          iconSize: 18,
+          iconColor: this.theme.primary,
+        })
+      }
+      .width(36)
+      .height(36)
+      .borderRadius(18)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(this.theme.primarySoft)
+      .onClick(() => {
+        if (this.currentTrack) {
+          this.onTogglePlay();
+        } else {
+          const list = this.playableTracks();
+          if (list.length > 0) {
+            this.onPlayTrack(list[0], list);
+          }
+        }
+      })
+
+      if (this.currentTrack) {
+        Row() {
+          AppIcon({ iconResource: $r('app.media.ic_next'), iconSize: 20, iconColor: this.theme.textSecondary })
+        }
+        .width(36)
+        .height(36)
+        .borderRadius(18)
+        .justifyContent(FlexAlign.Center)
+        .onClick(() => this.onNext())
+      }
+    }
+    .width('100%')
+    .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+    .borderRadius(22)
+    .clip(true)
+    .systemMaterial(this.dockGlassMaterial())
+    .onClick(() => {
+      if (this.currentTrack) {
+        this.onOpenPlayer();
+      }
+    })
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
+      // 列表铺满整页；底部播放条悬浮覆盖，歌曲可从玻璃条下方穿过，
+      // 不再因播放条占位而在列表末尾形成硬分界。
       Column() {
-        // Header Bar
-        Row() {
-        Row({ space: 2 }) {
-          AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
-          Text('返回')
-            .fontSize(14)
-            .fontColor(this.theme.primary)
-        }
-        .padding({ left: 4, right: 8, top: 6, bottom: 6 })
-        .onClick(() => this.onClose())
-          Blank()
-          Text('歌单详情')
-            .fontSize(16)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.theme.textPrimary)
-          Blank()
-          Text(`${this.playableTracks().length}/${this.playlist.items.length}`)
-            .fontSize(12)
-            .fontColor(this.theme.textSecondary)
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })
-
-        // Playlist Info Card
-        Column({ space: 10 }) {
-          Text(this.playlist.name)
-            .fontSize(19)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(this.theme.textPrimary)
-            .width('100%')
-
-          Row({ space: 10 }) {
-            Button(`播放全部 (${this.playableTracks().length})`)
-              .layoutWeight(1)
-              .height(40)
-              .backgroundColor(this.theme.primary)
-              .fontColor(this.theme.textOnPrimary)
-              .onClick(() => {
-                const list = this.playableTracks();
-                if (list.length > 0) {
-                  this.onPlayTrack(list[0], list);
-                }
-              })
-
-            Button(this.batchRematching ? '补匹配中...' : 'MSCD 补匹配')
-              .height(40)
-              .backgroundColor(this.theme.surfaceSoft)
-              .fontColor(this.theme.primary)
-              .onClick(() => {
-                void this.rematchUnmatched();
-              })
+        List({ scroller: this.listScroller, space: 0 }) {
+          ListItem() {
+            this.coverHeader()
           }
-          .width('100%')
-
-          if (this.statusTip) {
-            Text(this.statusTip)
-              .fontSize(11.5)
-              .fontColor(this.theme.textSecondary)
-              .width('100%')
+          ListItem() {
+            this.infoBlock()
           }
-        }
-        .padding(14)
-        .margin({ left: 16, right: 16, bottom: 10 })
-        .backgroundColor(this.theme.surface)
-        .borderRadius(this.theme.radiusCard)
-        .border({ width: 1, color: this.theme.border })
-
-        // Track Rows (in-place update preserves scroll offset)
-        List({ space: 8 }) {
           ForEach(this.playlist.items, (row: PlaylistTrackRow, idx: number) => {
             ListItem() {
-              Row({ space: 10 }) {
-                Text(`${idx + 1}`)
-                  .width(24)
-                  .fontSize(12)
-                  .fontColor(this.theme.textMuted)
-
-                Column({ space: 2 }) {
-                  Text(row.track ? row.track.title : row.rawTitle)
-                    .fontSize(14)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(row.track ? this.theme.textPrimary : this.theme.textMuted)
-                    .maxLines(1)
-                    .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  Text(row.track ? row.track.artist : row.rawArtist)
-                    .fontSize(11.5)
-                    .fontColor(this.theme.textSecondary)
-                    .maxLines(1)
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start)
-                .onClick(() => {
-                  if (row.track) {
-                    this.onPlayTrack(row.track, this.playableTracks());
-                  } else {
-                    void this.openRematch(row);
-                  }
-                })
-
-                Text(row.matchStatus === 'manual' ? '已换源' : (row.track ? 'MSCD' : '未匹配'))
-                  .fontSize(10.5)
-                  .fontColor(row.track ? this.theme.success : this.theme.danger)
-                  .padding({ left: 7, right: 7, top: 3, bottom: 3 })
-                  .backgroundColor(this.theme.surfaceSoft)
-                  .borderRadius(6)
-
-                Text('换源')
-                  .fontSize(11.5)
-                  .fontColor(this.theme.primary)
-                  .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-                  .border({ width: 1, color: this.theme.border })
-                  .borderRadius(8)
-                  .onClick(() => {
-                    void this.openRematch(row);
-                  })
-              }
-              .width('100%')
-              .padding(12)
-              .backgroundColor(this.theme.surface)
-              .borderRadius(this.theme.isEndfield ? 0 : 14)
-              .border({ width: 1, color: this.theme.border })
+              this.trackRow(row, idx)
             }
           }, (row: PlaylistTrackRow) => row.rowId)
+
+          // 末尾占位：高度=悬浮播放条+顶部间距+底部安全区，
+          // 让最后一行能滚到播放条上方；滚动过程中歌曲可从玻璃条后方穿过。
+          ListItem() {
+            Column()
+              .width('100%')
+              .height(92 + this.safeBottomVp)
+          }
         }
         .layoutWeight(1)
-        .padding({ left: 16, right: 16, bottom: 16 + this.safeBottomVp })
+        .width('100%')
+        .scrollBar(BarState.Off)
+        .onScroll(() => {
+          // 不依赖回调参数语义（部分版本为帧增量），直接取累计偏移。
+          const offset = this.listScroller.currentOffset().yOffset;
+          this.updateHeaderProgress(offset);
+        })
       }
       .width('100%')
       .height('100%')
       .backgroundColor(this.theme.bgBase)
+
+      // 悬浮底部播放条（不占列表布局空间）。
+      Column() {
+        Column() {
+          this.miniPlayerBar()
+        }
+        .width('100%')
+        .borderRadius(22)
+        // 与首页 Dock 完全一致：外层 14 模糊 + 低透明底色，内层再叠官方液态玻璃，
+        // 保证歌曲从后方穿过时播放条文字仍清晰。
+        .backdropBlur(14)
+        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
+        .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
+        .shadow({
+          radius: 18,
+          color: withAlpha('#2A1B5E', this.theme.isDark ? 0.45 : 0.12),
+          offsetX: 0,
+          offsetY: 8,
+        })
+      }
+      .width('100%')
+      .padding({ left: 28, right: 28, bottom: 10 + this.safeBottomVp })
+
+      // 顶部渐进毛玻璃 + 随滚动收缩为液态玻璃圆钮的返回键。
+      this.topBlurLayer()
+      this.animatedBackButton()
 
       // Manual Source Switch Modal
       if (this.rematchRow) {

@@ -1,0 +1,37 @@
+[
+  {
+    "key": "doubao_agg",
+    "file": "doubao_agg.js",
+    "sourceUrl": "bundled://doubao-aggregate-v11.11",
+    "priority": -5,
+    "bytes": 61762
+  },
+  {
+    "key": "dujia_v7",
+    "file": "dujia_v7.js",
+    "sourceUrl": "bundled://dujia-v7",
+    "priority": -4,
+    "bytes": 64094
+  },
+  {
+    "key": "changqing_svip",
+    "file": "changqing_svip.js",
+    "sourceUrl": "https://13413.kstore.vip/lxmusic/changqing.json",
+    "priority": -3,
+    "bytes": 44876
+  },
+  {
+    "key": "fish",
+    "file": "fish.js",
+    "sourceUrl": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/fish/latest.js",
+    "priority": -2,
+    "bytes": 639619
+  },
+  {
+    "key": "helloworld",
+    "file": "helloworld.js",
+    "sourceUrl": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/helloworld/latest.js",
+    "priority": -1,
+    "bytes": 21421
+  }
+]
