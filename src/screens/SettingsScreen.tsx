@@ -26,6 +26,7 @@ import {
   APP_REPO_NAME,
   APP_REPO_OWNER,
   CURRENT_APP_VERSION,
+  requestAndroidBatteryKeepAlive,
 } from '@/services/updater/appUpdater';
 import { RecommendationRepo } from '@/db/repositories';
 import { AsrProvider, MscdBitrate, ThemeId } from '@/types';
@@ -405,6 +406,38 @@ export const SettingsScreen: React.FC = () => {
                   前往系统悬浮窗权限设置
                 </Text>
               </Pressable>
+              {Platform.OS === 'android' ? (
+                <Pressable
+                  style={[
+                    styles.outlineBtn,
+                    {
+                      backgroundColor: theme.primarySoft,
+                      borderColor: theme.primary,
+                      borderRadius: theme.radiusPill,
+                    },
+                  ]}
+                  onPress={async () => {
+                    try {
+                      const status = await requestAndroidBatteryKeepAlive();
+                      if (status === 'ALREADY_IGNORED') {
+                        Alert.alert(
+                          '已开启后台保活',
+                          '当前应用已加入系统电池优化白名单，锁屏可持续播放音乐。'
+                        );
+                      }
+                    } catch {
+                      Alert.alert(
+                        '提示',
+                        '请在系统「应用设置 → 省电策略」中将该应用设为「无限制」。'
+                      );
+                    }
+                  }}
+                >
+                  <Text style={[styles.outlineBtnText, { color: theme.primary }]}>
+                    开启后台锁屏保活（忽略电池优化 / 小米防杀后台）
+                  </Text>
+                </Pressable>
+              ) : null}
             </>
           ) : (
             <View style={styles.iosNoteRow}>

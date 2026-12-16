@@ -1,3 +1,4 @@
+import { PermissionsAndroid, Platform } from 'react-native';
 import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
@@ -12,26 +13,53 @@ import { parseLrc } from './lrcParser';
 import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 
 let isPlayerInitialized = false;
+let notificationPermRequested = false;
+
+async function ensureAndroidNotificationPermission(): Promise<void> {
+  if (Platform.OS !== 'android' || notificationPermRequested) return;
+  notificationPermRequested = true;
+  if (Number(Platform.Version) < 33) return;
+  try {
+    const perm = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+    if (!perm) return;
+    const granted = await PermissionsAndroid.check(perm);
+    if (!granted) {
+      await PermissionsAndroid.request(perm, {
+        title: '开启后台播放通知栏权限',
+        message:
+          'Android / 小米澎湃 OS 需要通知栏媒体控制权限，才能在锁屏与后台持续播放音乐不被系统清理。',
+        buttonPositive: '允许',
+        buttonNegative: '稍后',
+      });
+    }
+  } catch {
+    // Ignore permission request errors on unsupported devices
+  }
+}
 
 export async function ensureTrackPlayerReady(): Promise<void> {
+  await ensureAndroidNotificationPermission();
   if (isPlayerInitialized) return;
   try {
     await TrackPlayer.setupPlayer({
       autoHandleInterruptions: true,
     });
+    const caps = [
+      Capability.Play,
+      Capability.Pause,
+      Capability.SkipToNext,
+      Capability.SkipToPrevious,
+      Capability.SeekTo,
+      Capability.Stop,
+    ];
     await TrackPlayer.updateOptions({
       android: {
         appKilledPlaybackBehavior:
           AppKilledPlaybackBehavior.ContinuePlayback,
+        alwaysPauseOnInterruption: false,
       },
-      capabilities: [
-        Capability.Play,
-        Capability.Pause,
-        Capability.SkipToNext,
-        Capability.SkipToPrevious,
-        Capability.SeekTo,
-        Capability.Stop,
-      ],
+      capabilities: caps,
+      notificationCapabilities: caps,
       compactCapabilities: [
         Capability.Play,
         Capability.Pause,

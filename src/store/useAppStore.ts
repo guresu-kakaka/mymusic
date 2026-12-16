@@ -80,6 +80,25 @@ export function pickTrueRandomIndex(length: number, currentIndex: number): numbe
 }
 
 let lastPushedDesktopKey = '';
+let playRequestSeq = 0;
+
+function metaToOptimisticLocalTrack(meta: TrackMeta): LocalTrack {
+  return {
+    id: `${meta.pluginId}:${meta.id}`,
+    pluginId: meta.pluginId,
+    externalId: meta.id,
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album ?? null,
+    durationMs: meta.durationMs ?? 0,
+    coverUrl: meta.coverUrl ?? null,
+    extraJson: meta.extra ? JSON.stringify(meta.extra) : null,
+    cachedPath: null,
+    cacheSize: 0,
+    isFavorite: false,
+    createdAt: Date.now(),
+  };
+}
 
 function findActiveBilingualIndex(
   lines: BilingualSubtitleLine[],
@@ -367,6 +386,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   dismissMascotBubble: () => set({ mascotBubbleVisible: false }),
 
   playTrack: async (trackOrMeta, queueList) => {
+    const seq = ++playRequestSeq;
     const prevTrack = get().currentTrack;
     const prevPos = get().positionMs;
     const prevDur = get().durationMs;
@@ -376,55 +396,104 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       void recordTrackHistory(prevTrack, prevPos, completed, !completed);
     }
 
-    set({ isLoadingTrack: true, statusBanner: null });
+    // 1. Instant optimistic UI switch (< 16ms) — never wait on SQLite batch or network resolution
+    const optimisticTarget: LocalTrack = isLocalTrack(trackOrMeta)
+      ? trackOrMeta
+      : metaToOptimisticLocalTrack(trackOrMeta);
+
+    let nextQueue = get().queue;
+    let nextIndex = nextQueue.findIndex((t) => t.id === optimisticTarget.id);
+    if (queueList && queueList.length > 0) {
+      nextQueue = queueList.map((item) =>
+        isLocalTrack(item) ? item : metaToOptimisticLocalTrack(item)
+      );
+      nextIndex = nextQueue.findIndex((t) => t.id === optimisticTarget.id);
+    } else if (nextIndex < 0) {
+      nextQueue = [...nextQueue, optimisticTarget];
+      nextIndex = nextQueue.length - 1;
+    }
+
+    set({
+      queue: nextQueue,
+      queueIndex: Math.max(0, nextIndex),
+      currentTrack: optimisticTarget,
+      isPlaying: false,
+      isLoadingTrack: true,
+      statusBanner: '正在缓冲音频...',
+      positionMs: 0,
+      durationMs: optimisticTarget.durationMs,
+      lyrics: [],
+      bilingualSubtitles: [],
+      podcastTranscriptKind: null,
+      translatingPodcast: false,
+      translateStatusText: null,
+    });
+
+    // Kick off lyrics & cover color extraction immediately in parallel
+    void loadLyricsForTrack(optimisticTarget).then((lyrics) => {
+      if (playRequestSeq === seq && get().currentTrack?.id === optimisticTarget.id) {
+        set({ lyrics });
+        lastPushedDesktopKey = '';
+        syncDesktopLyricsDisplay(
+          get().settings.desktopLyricsEnabled,
+          optimisticTarget,
+          lyrics,
+          get().positionMs
+        );
+      }
+    });
+    void extractCoverAccentColor(optimisticTarget.coverUrl).then((accentColor) => {
+      if (playRequestSeq === seq && get().currentTrack?.id === optimisticTarget.id) {
+        set({ accentColor });
+      }
+    });
 
     try {
       const target = isLocalTrack(trackOrMeta)
         ? trackOrMeta
         : await TrackRepo.upsertFromMeta(trackOrMeta);
 
-      let nextQueue = get().queue;
-      let nextIndex = nextQueue.findIndex((t) => t.id === target.id);
-
+      // Persist non-local queue items lazily in background so playback starts immediately
       if (queueList && queueList.length > 0) {
-        const persistedQueue: LocalTrack[] = [];
-        for (const item of queueList) {
-          persistedQueue.push(
-            isLocalTrack(item) ? item : await TrackRepo.upsertFromMeta(item)
+        const metasToPersist = queueList.filter((it): it is TrackMeta => !isLocalTrack(it));
+        if (metasToPersist.length > 0) {
+          void Promise.all(
+            metasToPersist.slice(0, 40).map((m) => TrackRepo.upsertFromMeta(m).catch(() => null))
           );
         }
-        nextQueue = persistedQueue;
-        nextIndex = nextQueue.findIndex((t) => t.id === target.id);
-      } else if (nextIndex < 0) {
-        nextQueue = [...nextQueue, target];
-        nextIndex = nextQueue.length - 1;
       }
 
+      if (seq !== playRequestSeq) return;
+
       const { usedFallback } = await resolveAndPlayTrack(target, (notice) => {
-        set({ statusBanner: notice });
+        if (seq === playRequestSeq) {
+          set({ statusBanner: notice });
+        }
       });
+      if (seq !== playRequestSeq) return;
+
       await syncNativeRepeatMode(get().settings.repeatMode);
       await syncPlaybackRate(
         target.pluginId === 'builtin_podcast' ? get().settings.playbackRate : 1.0
       );
+      if (seq !== playRequestSeq) return;
 
       set({
-        queue: nextQueue,
-        queueIndex: Math.max(0, nextIndex),
         currentTrack: target,
         isPlaying: true,
         isLoadingTrack: false,
-        positionMs: 0,
+        statusBanner: usedFallback ? get().statusBanner : null,
         durationMs: target.durationMs,
-        lyrics: [],
-        bilingualSubtitles: [],
-        podcastTranscriptKind: null,
-        translatingPodcast: false,
-        translateStatusText: null,
       });
 
       lastPushedDesktopKey = '';
-      syncDesktopLyricsDisplay(get().settings.desktopLyricsEnabled, target, [], 0, []);
+      syncDesktopLyricsDisplay(
+        get().settings.desktopLyricsEnabled,
+        target,
+        get().lyrics,
+        0,
+        []
+      );
 
       // Load cached bilingual transcript automatically for podcasts
       if (target.pluginId === 'builtin_podcast') {
@@ -452,26 +521,8 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
           ? `PRTS // 已自动切源播放《${target.title}》`
           : `PRTS // 正在播放《${target.title}》 - ${target.artist}`
       );
-
-      // Load lyrics & dynamic cover accent asynchronously
-      void loadLyricsForTrack(target).then((lyrics) => {
-        if (get().currentTrack?.id === target.id) {
-          set({ lyrics });
-          lastPushedDesktopKey = '';
-          syncDesktopLyricsDisplay(
-            get().settings.desktopLyricsEnabled,
-            target,
-            lyrics,
-            get().positionMs
-          );
-        }
-      });
-      void extractCoverAccentColor(target.coverUrl).then((accentColor) => {
-        if (get().currentTrack?.id === target.id) {
-          set({ accentColor });
-        }
-      });
     } catch (err) {
+      if (seq !== playRequestSeq) return;
       const message = err instanceof Error ? err.message : '音频播放失败';
       set({ isLoadingTrack: false, isPlaying: false, statusBanner: message });
       get().triggerMascot('source_error', `PRTS // ${message}`);
