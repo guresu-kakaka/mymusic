@@ -10,7 +10,6 @@ import {
 import { AppIcon } from './AppIcon';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
-import uiMaterial from '@ohos.arkui.uiMaterial';
 
 function withAlpha(hex: string, alpha: number): string {
   if (!hex || hex.length < 7) {
@@ -560,18 +559,6 @@ export struct PlaylistDetailSheet {
     .width('100%')
   }
 
-  // 与首页 Dock 一致的官方沉浸液态玻璃：THIN 材质 + 低透明度染色。
-  private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
-      colorInvert: false,
-      applyShadow: false,
-      interactive: true,
-      lightEffect: { color: '#FFFFFF' },
-    });
-  }
-
   @Builder
   miniPlayerBar() {
     Row({ space: 12 }) {
@@ -636,7 +623,7 @@ export struct PlaylistDetailSheet {
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
     .borderRadius(22)
     .clip(true)
-    .systemMaterial(this.dockGlassMaterial())
+    .backgroundBlurStyle(BlurStyle.Thin)
     .onClick(() => {
       if (this.currentTrack) {
         this.onOpenPlayer();

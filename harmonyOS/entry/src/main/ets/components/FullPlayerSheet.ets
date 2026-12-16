@@ -9,7 +9,6 @@ import {
   TrackItem,
 } from '../model/Types';
 import { AppIcon } from './AppIcon';
-import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明玻璃光感。 */
@@ -70,18 +69,6 @@ export struct FullPlayerSheet {
   private lyricUserPaused: boolean = false;
   private lyricResumeTimer: number = -1;
   private unregisterBack: (() => void) | null = null;
-
-  // 官方沉浸液态玻璃：THIN 材质 + 低透明染色 + 按压交互光感。
-  private immersiveGlass(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
-      colorInvert: false,
-      applyShadow: false,
-      interactive: true,
-      lightEffect: { color: '#FFFFFF' },
-    });
-  }
 
   aboutToAppear(): void {
     // 系统返回：播放队列抽屉打开时先关抽屉，否则交给 Index 关闭整个播放页。
@@ -274,7 +261,7 @@ export struct FullPlayerSheet {
         .width('100%')
         .height('100%')
         .borderRadius(21)
-        .systemMaterial(this.immersiveGlass())
+        .backgroundBlurStyle(BlurStyle.Thin)
         .backdropBlur(18)
         .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.28 : 0.34))
         .linearGradient({

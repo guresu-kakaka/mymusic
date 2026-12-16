@@ -44,7 +44,6 @@ import {
 } from '../service/PlaylistImporter';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AppIcon } from '../components/AppIcon';
-import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
 
 interface CatRect {
@@ -1104,30 +1103,6 @@ struct Index {
     animateTo({ duration, curve: Curve.EaseOut }, action);
   }
 
-  // 官方沉浸液态玻璃：THIN 材质 + 低透明度染色，保留触控光感与按压缩放形变。
-  private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
-      colorInvert: false,
-      applyShadow: false,
-      interactive: true,
-      lightEffect: { color: '#FFFFFF' },
-    });
-  }
-
-  // 推荐瀑布流卡片：比 Dock 略高的染色，保证文字在滚动穿透时仍清晰。
-  private feedCardMaterial(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.26 : 0.34),
-      colorInvert: false,
-      applyShadow: false,
-      interactive: true,
-      lightEffect: { color: '#FFFFFF' },
-    });
-  }
-
   // 滚动中：模糊归零、底色加深为近实色（保证内容不花）；静止时恢复液态玻璃参数。
   private cardBlurRadius(): number {
     return this.feedScrolling ? 0 : 20;
@@ -1200,7 +1175,7 @@ struct Index {
       .padding(12)
       .borderRadius(this.theme.radiusCard)
       .clip(true)
-      .systemMaterial(this.feedCardMaterial())
+      .backgroundBlurStyle(BlurStyle.Thin)
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -1297,7 +1272,7 @@ struct Index {
       .width('100%')
       .borderRadius(this.theme.radiusCard)
       .clip(true)
-      .systemMaterial(this.feedCardMaterial())
+      .backgroundBlurStyle(BlurStyle.Thin)
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -1390,7 +1365,7 @@ struct Index {
       .padding(10)
       .borderRadius(18)
       .clip(true)
-      .systemMaterial(this.feedCardMaterial())
+      .backgroundBlurStyle(BlurStyle.Thin)
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -2747,7 +2722,7 @@ struct Index {
             .padding({ left: 14, right: 14, top: 10, bottom: 10 })
             .borderRadius(22)
             .clip(true)
-            .systemMaterial(this.dockGlassMaterial())
+            .backgroundBlurStyle(BlurStyle.Thin)
           }
           .width('100%')
           .constraintSize({ maxWidth: 520 })
@@ -2773,7 +2748,7 @@ struct Index {
             .height(58)
             .borderRadius(29)
             .clip(true)
-            .systemMaterial(this.dockGlassMaterial())
+            .backgroundBlurStyle(BlurStyle.Thin)
           }
           .width('100%')
           .constraintSize({ maxWidth: 520 })

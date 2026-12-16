@@ -14,7 +14,6 @@ import {
   searchPodcastDirectory,
   PodcastDirectoryEntry,
 } from '../service/PodcastService';
-import uiMaterial from '@ohos.arkui.uiMaterial';
 import { AppIcon } from './AppIcon';
 import { backDispatcher } from '../service/BackDispatcher';
 
@@ -106,17 +105,6 @@ export struct PodcastView {
   private unregisterBack: (() => void) | null = null;
   // 各频道已拉取的单集（按发布时间倒序）；排序变化时本地轮转重排，避免重复网络请求。
   private feedEpisodeCache: Map<string, PodcastEpisode[]> = new Map<string, PodcastEpisode[]>();
-
-  private podcastGlass(): uiMaterial.ImmersiveMaterial {
-    return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.48),
-      colorInvert: false,
-      applyShadow: false,
-      interactive: true,
-      lightEffect: { color: '#FFFFFF' },
-    });
-  }
 
   aboutToAppear(): void {
     // 系统返回：排序弹层 / 单频道详情优先逐级退出，否则不消费（交给 Index）。
@@ -870,7 +858,7 @@ export struct PodcastView {
                 .padding(12)
                 .borderRadius(this.theme.radiusCard)
                 .clip(true)
-                .systemMaterial(this.podcastGlass())
+                .backgroundBlurStyle(BlurStyle.Thin)
                 .backdropBlur(20)
                 .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.50))
                 .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.60) })
