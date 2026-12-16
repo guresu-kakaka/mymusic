@@ -154,6 +154,24 @@ jobs:
             console.log('No signing secrets found; building unsigned HAP.');
           }
 
+          // CI command-line-tools 6.1.1 ships API24. A bare target version
+          // like "26.0.1" is rejected by this hvigor ("x.y.z(api)" required).
+          // Normalize it to the compatible form. This only rewrites the CI
+          // checkout; the committed build-profile.json5 is untouched.
+          for (const product of cfg.app.products || []) {
+            const normalize = (v) => {
+              if (typeof v !== 'string') return v;
+              if (/\(\d+\)\s*$/.test(v)) return v;
+              return product.compatibleSdkVersion || v;
+            };
+            if (product.targetSdkVersion) {
+              product.targetSdkVersion = normalize(product.targetSdkVersion);
+            }
+            if (product.compileSdkVersion) {
+              product.compileSdkVersion = normalize(product.compileSdkVersion);
+            }
+          }
+
           fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + '\n');
           NODE
 
