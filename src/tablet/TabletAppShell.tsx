@@ -564,7 +564,12 @@ export const TabletAppShell: React.FC = () => {
               </Text>
             </Pressable>
           </View>
-          <ImportWizardScreen />
+          <ImportWizardScreen
+            onImported={() => {
+              setImportOpen(false);
+              setActiveTab('playlists');
+            }}
+          />
         </View>
       </Modal>
     </SafeAreaView>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { NavigationContext } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -61,8 +61,14 @@ const PLATFORM_OPTIONS: Array<{
   },
 ];
 
-export const ImportWizardScreen: React.FC = () => {
-  const navigation = useNavigation<any>();
+export interface ImportWizardScreenProps {
+  onImported?: (playlistId: string) => void;
+}
+
+export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
+  onImported,
+}) => {
+  const navigation = useContext(NavigationContext) as any;
   const theme = useTheme();
   const cardShadow = getCardShadow(theme);
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
@@ -179,7 +185,11 @@ export const ImportWizardScreen: React.FC = () => {
         },
       });
       await refreshLibrary();
-      navigation.replace('PlaylistDetail', { playlistId: result.playlist.id });
+      if (onImported) {
+        onImported(result.playlist.id);
+      } else if (navigation?.replace) {
+        navigation.replace('PlaylistDetail', { playlistId: result.playlist.id });
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '导入匹配失败';
       Alert.alert('导入失败', msg);
