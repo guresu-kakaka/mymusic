@@ -2,7 +2,7 @@
 
 基于 **ArkTS / ArkUI Stage 模型**构建的纯血鸿蒙音乐与播客客户端，`bundleName` 为 `com.onkyo.unit01`。工程零三方运行时依赖（`oh-package.json5` 无外部依赖），使用系统 `AVPlayer`、`AVSession`、`backgroundTaskManager` 与 `UIMaterial` 液态玻璃能力，支持手机 / 平板与高刷新率屏幕。
 
-- 当前版本：**1.2.3**（versionCode `1002003`）
+- 当前版本：**1.3.0**（versionCode `1003000`）
 - 兼容 SDK：HarmonyOS 6.1.1（API 24），目标 API 26
 - 网络权限：`ohos.permission.INTERNET`
 - 后台播放：`ohos.permission.KEEP_BACKGROUND_RUNNING` + `audioPlayback` 后台模式
