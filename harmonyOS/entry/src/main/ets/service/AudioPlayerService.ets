@@ -2,6 +2,7 @@ import { media } from '@kit.MediaKit';
 import { avSession } from '@kit.AVSessionKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { common, wantAgent } from '@kit.AbilityKit';
+import { BusinessError } from '@ohos.base';
 import {
   AppSettings,
   LyricLine,
@@ -9,7 +10,9 @@ import {
   TrackItem,
 } from '../model/Types';
 import { fetchTrackLyrics, resolveMscdAudioCandidates } from './MscdService';
+import { PluginManager } from './plugins/PluginManager';
 import { CacheService } from './CacheService';
+import { StorageService } from '../store/StorageService';
 
 export interface PlayerSnapshot {
   currentTrack: TrackItem | null;
@@ -47,6 +50,8 @@ export class AudioPlayerService {
   private isLoading: boolean = false;
   private positionMs: number = 0;
   private durationMs: number = 0;
+  // timeUpdate 回调频率高，进度上报节流到约 200ms，避免播放页/歌词/黑胶被高频重建拖卡
+  private lastPositionEmitMs: number = 0;
   private lyrics: LyricLine[] = [];
   private errorText: string = '';
   private repeatMode: RepeatMode = 'queue';
@@ -63,6 +68,13 @@ export class AudioPlayerService {
   private activeFd: number = -1;
   // 本地缓存候选失败后，是否允许回退到在线音源重试一次
   private localFallbackPending: boolean = false;
+  // 本轮候选失败原因统计：区分“明确试听/时长截断”与“网络/解码/链接失效”
+  private trialSkippedCount: number = 0;
+  private lxFallbackTried: boolean = false;
+  private playErrorCount: number = 0;
+  private lastPlayError: string = '';
+  // 当前曲目是否已收藏：切歌时从存储读取一次，供 AVSession 收藏按钮状态使用，避免高频读盘。
+  private currentFavorite: boolean = false;
 
   static getInstance(): AudioPlayerService {
     if (!AudioPlayerService.instance) {
@@ -143,9 +155,11 @@ export class AudioPlayerService {
         const metaDuration = this.currentTrack?.durationMs ?? 0;
         this.durationMs = realDuration > 0 ? realDuration : metaDuration;
 
-        // 试听/截断兜底：真实时长不足搜索时长 60%，判定为版权片段，切换下一候选
-        if (metaDuration > 0 && realDuration > 0 && realDuration < metaDuration * 0.6) {
-          console.info(`[Audio] trial skipped real=${realDuration} meta=${metaDuration} idx=${this.candidateIndex}`);
+        // 试听/截断兜底：真实时长不足搜索时长 35% 才判定为片段（真试听通常仅占 10%~25%）。
+        // 阈值放宽，避免元数据偏差或 prepared 早期时长不准而误杀正常歌曲。
+        if (metaDuration > 0 && realDuration > 0 && realDuration < metaDuration * 0.35) {
+          this.trialSkippedCount++;
+          console.info(`[Audio] trial skipped real=${realDuration} meta=${metaDuration} ratio=${(realDuration / metaDuration).toFixed(2)} idx=${this.candidateIndex}`);
           this.isLoading = true;
           this.emit();
           this.advanceCandidate(player);
@@ -179,11 +193,15 @@ export class AudioPlayerService {
 
     player.on('timeUpdate', (time: number) => {
       this.positionMs = time;
-      this.emit();
+      const now = Date.now();
+      if (now - this.lastPositionEmitMs >= 200) {
+        this.lastPositionEmitMs = now;
+        this.emit();
+      }
     });
 
-    player.on('error', () => {
-      this.handleCandidateError(player);
+    player.on('error', (err: BusinessError) => {
+      this.handleCandidateError(player, err);
     });
 
     this.avPlayer = player;
@@ -209,6 +227,22 @@ export class AudioPlayerService {
       s.on('playPrevious', () => {
         void this.playPrevious();
       });
+      // 车机/蓝牙播控：进度拖动、循环模式、收藏、按 assetId 点歌。
+      s.on('seek', (time: number) => {
+        this.seekToMs(time);
+      });
+      s.on('setLoopMode', (mode: avSession.LoopMode) => {
+        this.applyLoopMode(mode);
+      });
+      s.on('toggleFavorite', (assetId: string) => {
+        void this.toggleFavoriteFromSession(assetId);
+      });
+      s.on('playFromAssetId', (assetId: number) => {
+        void this.playAssetId(String(assetId));
+      });
+      s.on('playWithAssetId', (assetId: string) => {
+        void this.playAssetId(assetId);
+      });
       await s.activate();
       this.session = s;
     } catch {
@@ -228,6 +262,14 @@ export class AudioPlayerService {
         mediaImage: track.coverUrl || undefined,
         duration: track.durationMs > 0 ? track.durationMs : undefined,
       };
+      // 上一首/下一首 id，供车机播控中心与历史歌单切换。
+      if (this.queueIndex > 0 && this.queue[this.queueIndex - 1]) {
+        metadata.previousAssetId = this.queue[this.queueIndex - 1].id;
+      }
+      if (this.queueIndex >= 0 && this.queueIndex < this.queue.length - 1
+        && this.queue[this.queueIndex + 1]) {
+        metadata.nextAssetId = this.queue[this.queueIndex + 1].id;
+      }
       await this.session.setAVMetadata(metadata);
     } catch {
       // Ignore metadata error
@@ -247,6 +289,8 @@ export class AudioPlayerService {
           elapsedTime: this.positionMs,
           updateTime: Date.now(),
         },
+        loopMode: this.toAvLoopMode(this.repeatMode),
+        isFavorite: this.currentFavorite,
       };
       await this.session.setAVPlaybackState(state);
     } catch {
@@ -292,11 +336,19 @@ export class AudioPlayerService {
   }
 
   private failAllCandidates(): void {
-    console.info('[Audio] all candidates exhausted (copyright trial)');
+    // 只有“全部候选都因试听/时长截断被跳过、且没有任何播放错误”时，才判定为真版权试听；
+    // 若存在网络/解码/链接失效等错误，应提示音源或网络异常，避免把临时故障误报成无版权。
+    const onlyTrial = this.playErrorCount === 0 && this.trialSkippedCount > 0;
+    console.info(`[Audio] all candidates exhausted trial=${this.trialSkippedCount} playError=${this.playErrorCount} lastErr=${this.lastPlayError}`);
     this.isPlaying = false;
     this.isLoading = false;
-    this.errorText =
-      '该歌曲为版权曲目，当前音源仅提供试听片段，已尝试全部可用音源；可在设置中更换音源后端';
+    if (onlyTrial) {
+      this.errorText =
+        '该歌曲为版权曲目，当前音源仅提供试听片段，已尝试全部可用音源；可在设置中更换音源后端';
+    } else {
+      this.errorText =
+        '音源暂时无法播放（网络异常、播放链接失效或音源接口故障），请稍后重试，或在设置中更换音源后端';
+    }
     this.emit();
   }
 
@@ -313,7 +365,77 @@ export class AudioPlayerService {
       void this.fallbackToOnline(player, token);
       return;
     }
+    // MSCD 在线候选全部失败（试听截断/链接失效/网络错误）后，懒加载 LX 脚本音源兜底一次。
+    if (!this.lxFallbackTried && this.currentTrack && this.lastSettings &&
+      this.canUseLxFallback(this.currentTrack)) {
+      this.lxFallbackTried = true;
+      void this.tryLxFallback(player, token);
+      return;
+    }
     this.failAllCandidates();
+  }
+
+  private canUseLxFallback(track: TrackItem): boolean {
+    const pid: string = track.pluginId;
+    // 仅对 MSCD/网易来源（或无来源标记）做 LX 兜底；LX 自身与海外源不重复串行。
+    return pid === 'builtin_mscd' || pid.length === 0;
+  }
+
+  // MSCD 候选耗尽后，按优先级串行尝试启用的 LX/自定义脚本取流。
+  private async tryLxFallback(player: media.AVPlayer, token: number): Promise<void> {
+    const track = this.currentTrack;
+    const settings = this.lastSettings;
+    if (!track || !settings) {
+      this.failAllCandidates();
+      return;
+    }
+    this.isLoading = true;
+    this.errorText = '';
+    this.emit();
+    try {
+      const url: string | null = await PluginManager.getInstance().resolveLxFallback(track, settings);
+      if (token !== this.playToken) {
+        return;
+      }
+      if (!url) {
+        this.failAllCandidates();
+        return;
+      }
+      await player.reset();
+      if (token !== this.playToken) {
+        return;
+      }
+      this.closeActiveFd();
+      this.candidates = [{ url, fd: -1, size: 0 }];
+      this.candidateIndex = 0;
+      this.errorHandledKey = -1;
+      this.trialSkippedCount = 0;
+      this.playErrorCount = 0;
+      await this.loadCandidate(player, token);
+    } catch {
+      if (token === this.playToken) {
+        this.failAllCandidates();
+      }
+    }
+  }
+
+  // 在线候选：直链音源（Jamendo 等）直接使用；需二次解析的源（Internet Archive）走插件管理器；
+  // MSCD 走多候选（试听过滤/Metin 302）逻辑。
+  private async buildOnlineCandidates(track: TrackItem, settings: AppSettings): Promise<AudioCandidate[]> {
+    if (track.audioUrl && /^https?:\/\//i.test(track.audioUrl) && track.pluginId !== 'builtin_mscd') {
+      return [{ url: track.audioUrl, fd: -1, size: 0 }];
+    }
+    if (track.pluginId !== 'builtin_mscd') {
+      const resolved = await PluginManager.getInstance().resolvePlayUrl(track, settings);
+      if (resolved) {
+        return [{ url: resolved, fd: -1, size: 0 }];
+      }
+      return [];
+    }
+    const urls = await resolveMscdAudioCandidates(track, settings);
+    return urls.map((u: string): AudioCandidate => {
+      return { url: u, fd: -1, size: 0 };
+    });
   }
 
   private async fallbackToOnline(player: media.AVPlayer, token: number): Promise<void> {
@@ -324,11 +446,11 @@ export class AudioPlayerService {
       return;
     }
     try {
-      const urls = await resolveMscdAudioCandidates(track, settings);
+      const online = await this.buildOnlineCandidates(track, settings);
       if (token !== this.playToken) {
         return;
       }
-      if (urls.length === 0) {
+      if (online.length === 0) {
         this.failAllCandidates();
         return;
       }
@@ -337,9 +459,7 @@ export class AudioPlayerService {
         return;
       }
       this.closeActiveFd();
-      this.candidates = urls.map((u: string): AudioCandidate => {
-        return { url: u, fd: -1, size: 0 };
-      });
+      this.candidates = online;
       this.candidateIndex = 0;
       // 重置错误去重键，否则在线候选的首个错误会被当作重复事件忽略。
       this.errorHandledKey = -1;
@@ -351,13 +471,18 @@ export class AudioPlayerService {
     }
   }
 
-  private handleCandidateError(player: media.AVPlayer): void {
+  private handleCandidateError(player: media.AVPlayer, err?: BusinessError): void {
     // stateChange('error') 与 player.on('error') 可能同时触发，按 令牌+候选下标 去重
     const key = this.playToken * 100000 + this.candidateIndex;
     if (this.errorHandledKey === key) {
       return;
     }
     this.errorHandledKey = key;
+    this.playErrorCount++;
+    const code = err && err.code !== undefined ? err.code : -1;
+    const message = err && err.message ? err.message : '';
+    this.lastPlayError = `code=${code} ${message}`;
+    console.error(`[Audio] candidate error idx=${this.candidateIndex} code=${code} msg=${message}`);
     this.isPlaying = false;
     this.advanceCandidate(player);
   }
@@ -413,6 +538,7 @@ export class AudioPlayerService {
     }
 
     this.currentTrack = track;
+    this.currentFavorite = this.computeFavorite(track);
     this.isLoading = true;
     this.positionMs = 0;
     this.durationMs = track.durationMs;
@@ -422,6 +548,10 @@ export class AudioPlayerService {
     this.candidateIndex = 0;
     this.errorHandledKey = -1;
     this.localFallbackPending = false;
+    this.trialSkippedCount = 0;
+    this.playErrorCount = 0;
+    this.lxFallbackTried = false;
+    this.lastPlayError = '';
     const token = ++this.playToken;
     this.emit();
 
@@ -437,10 +567,7 @@ export class AudioPlayerService {
         candidates = [{ url: '', fd: localFd.fd, size: localFd.size }];
         this.localFallbackPending = true;
       } else {
-        const urls = await resolveMscdAudioCandidates(track, settings);
-        candidates = urls.map((u: string): AudioCandidate => {
-          return { url: u, fd: -1, size: 0 };
-        });
+        candidates = await this.buildOnlineCandidates(track, settings);
       }
       if (token !== this.playToken) {
         return;
@@ -502,6 +629,94 @@ export class AudioPlayerService {
       this.emit();
     } catch {
       // Ignore
+    }
+  }
+
+  private toAvLoopMode(mode: RepeatMode): avSession.LoopMode {
+    if (mode === 'track') {
+      return avSession.LoopMode.LOOP_MODE_SINGLE;
+    }
+    if (mode === 'shuffle') {
+      return avSession.LoopMode.LOOP_MODE_SHUFFLE;
+    }
+    return avSession.LoopMode.LOOP_MODE_LIST;
+  }
+
+  private computeFavorite(track: TrackItem): boolean {
+    try {
+      const favorites = StorageService.getInstance().loadFavorites();
+      for (let i = 0; i < favorites.length; i++) {
+        if (favorites[i].id === track.id) {
+          return true;
+        }
+      }
+    } catch {
+      // 存储不可用时按未收藏处理
+    }
+    return false;
+  }
+
+  // 车机/蓝牙切换循环模式：同步内部状态、持久化设置并回传 AVSession。
+  private applyLoopMode(mode: avSession.LoopMode): void {
+    let next: RepeatMode = 'queue';
+    if (mode === avSession.LoopMode.LOOP_MODE_SINGLE) {
+      next = 'track';
+    } else if (mode === avSession.LoopMode.LOOP_MODE_SHUFFLE) {
+      next = 'shuffle';
+    }
+    this.setRepeatMode(next);
+    if (this.lastSettings) {
+      this.lastSettings.repeatMode = next;
+      try {
+        StorageService.getInstance().saveSettings(this.lastSettings);
+      } catch {
+        // 持久化失败不影响本次播放
+      }
+    }
+    void this.syncAVSessionState(this.isPlaying);
+    this.emit();
+  }
+
+  // 车机收藏按钮：toggleFavorite 回调只给 assetId，收藏状态由应用维护并通过 isFavorite 回传。
+  private async toggleFavoriteFromSession(assetId: string): Promise<void> {
+    let target = this.currentTrack;
+    if (assetId && target && assetId !== target.id) {
+      for (let i = 0; i < this.queue.length; i++) {
+        if (this.queue[i].id === assetId) {
+          target = this.queue[i];
+          break;
+        }
+      }
+    }
+    if (!target) {
+      return;
+    }
+    const current: TrackItem = target;
+    const favorites = StorageService.getInstance().loadFavorites();
+    const exists = favorites.some((f: TrackItem) => f.id === current.id);
+    const next = exists
+      ? favorites.filter((f: TrackItem) => f.id !== current.id)
+      : [current].concat(favorites);
+    try {
+      StorageService.getInstance().saveFavorites(next);
+    } catch {
+      // ignore
+    }
+    this.currentFavorite = !exists;
+    await this.syncAVSessionState(this.isPlaying);
+    this.emit();
+  }
+
+  // 车机点歌（playFromAssetId/playWithAssetId）：在当前队列内定位并播放。
+  private async playAssetId(assetId: string): Promise<void> {
+    if (!assetId || !this.lastSettings) {
+      return;
+    }
+    for (let i = 0; i < this.queue.length; i++) {
+      if (this.queue[i].id === assetId) {
+        await this.playTrack(this.queue[i], this.lastSettings, this.queue);
+        return;
+      }
     }
   }
 

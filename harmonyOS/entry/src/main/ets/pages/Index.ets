@@ -11,13 +11,17 @@ import {
   TrackItem,
   UserPlaylist,
 } from '../model/Types';
-import { getThemeById } from '../theme/Themes';
+import { effectiveThemeId, getThemeById } from '../theme/Themes';
 import { DEFAULT_SETTINGS, StorageService } from '../store/StorageService';
 import { WindowInsets } from '../store/WindowInsets';
 import { AudioPlayerService, PlayerSnapshot } from '../service/AudioPlayerService';
 import { CacheService } from '../service/CacheService';
 import { promptAction } from '@kit.ArkUI';
 import { searchMscdTracks, resolveMscdAudioCandidates } from '../service/MscdService';
+import { PluginManager } from '../service/plugins/PluginManager';
+import { LxEngine } from '../service/plugins/LxEngine';
+import { webview } from '@kit.ArkWeb';
+import { common } from '@kit.AbilityKit';
 import {
   generateDailyRecommendations,
   recordPlayOutcome,
@@ -32,6 +36,12 @@ import { FullPlayerSheet } from '../components/FullPlayerSheet';
 import { PodcastView } from '../components/PodcastView';
 import { PlaylistDetailSheet } from '../components/PlaylistDetailSheet';
 import { ImportWizardSheet } from '../components/ImportWizardSheet';
+import {
+  buildNeteaseDirectPlaylist,
+  fetchExternalPlaylist,
+  fetchNeteaseRecommendPlaylists,
+  NeteaseRecommendPlaylist,
+} from '../service/PlaylistImporter';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AppIcon } from '../components/AppIcon';
 import uiMaterial from '@ohos.arkui.uiMaterial';
@@ -100,6 +110,9 @@ interface FeedCard {
   likesLabel: string;
   aspect: number; // 0=方图 1=长图
   tracks: TrackItem[];
+  // 真实网易云歌单：存在时点击直接拉详情并打开，曲目数/播放量以接口为准。
+  realPlaylistId?: string;
+  realTrackCount?: number;
 }
 
 interface CategoryCopy {
@@ -154,6 +167,17 @@ function pseudoPlays(seed: string): string {
   return `${((feedHash(seed) % 480) + 45).toFixed(1)}W 播放`;
 }
 
+/** 真实播放量格式化：万 / 亿。 */
+function formatPlayCount(n: number): string {
+  if (n >= 100000000) {
+    return `${(n / 100000000).toFixed(1)}亿 播放`;
+  }
+  if (n >= 10000) {
+    return `${(n / 10000).toFixed(1)}W 播放`;
+  }
+  return `${n} 播放`;
+}
+
 /** 卡片副标题优先展示个性化推荐理由，无理由时回退到分类文案。 */
 function pickReason(
   reasons: Map<string, string> | undefined,
@@ -175,7 +199,8 @@ function buildFeedCards(
   page: number,
   seedOffset: number,
   fresh: TrackItem[],
-  reasons?: Map<string, string>
+  reasons?: Map<string, string>,
+  recommend?: NeteaseRecommendPlaylist[]
 ): FeedCard[] {
   const copy: CategoryCopy = CATEGORY_COPY[cat] ?? CATEGORY_COPY['推荐'];
   const cards: FeedCard[] = [];
@@ -203,21 +228,29 @@ function buildFeedCards(
     const colTracks = fresh.slice(cursor, cursor + 5);
     cursor += Math.min(3, colTracks.length);
     const lead = colTracks[0] as TrackItem;
+    // 推荐分类优先用真实网易云歌单填充合集卡；其他分类或接口失败时回退本地切片。
+    const rp = cat === '推荐' && recommend && recommend.length > page ? recommend[page] : null;
     const card: FeedCard = {
-      id: `${prefix}_col_${lead.id}`,
+      id: rp ? `${prefix}_col_real_${rp.id}` : `${prefix}_col_${lead.id}`,
       kind: 'collection',
-      title: copy.collections[(page + seedOffset) % copy.collections.length],
-      subtitle: pickReason(
-        reasons,
-        lead.id,
-        `包含「${lead.title}」等 ${colTracks.length} 首精选`
-      ),
+      title: rp ? rp.name : copy.collections[(page + seedOffset) % copy.collections.length],
+      subtitle: rp
+        ? (rp.description && rp.description.trim().length > 0
+          ? rp.description
+          : `网易云音乐 · ${rp.trackCount} 首`)
+        : pickReason(
+          reasons,
+          lead.id,
+          `包含「${lead.title}」等 ${colTracks.length} 首精选`
+        ),
       badge: '歌单',
-      coverUrl: lead.coverUrl,
-      playsLabel: pseudoPlays(lead.title),
+      coverUrl: rp && rp.coverUrl.length > 0 ? rp.coverUrl : lead.coverUrl,
+      playsLabel: rp ? formatPlayCount(rp.playCount) : pseudoPlays(lead.title),
       likesLabel: '',
       aspect: 0,
       tracks: colTracks,
+      realPlaylistId: rp ? rp.id : undefined,
+      realTrackCount: rp ? rp.trackCount : undefined,
     };
     cards.push(card);
   }
@@ -242,7 +275,9 @@ function buildFeedCards(
   }
 
   let remainIdx = 0;
-  while (cursor < fresh.length && remainIdx < 6) {
+  // 推荐分类放宽单曲卡数量，避免一页很快到底；其他分类保持原有节奏。
+  const maxRemain = cat === '推荐' ? 14 : 6;
+  while (cursor < fresh.length && remainIdx < maxRemain) {
     const t = fresh[cursor++];
     const fallbackTagline = t.album && t.album !== t.title
       ? `收录于《${t.album}》`
@@ -264,6 +299,52 @@ function buildFeedCards(
     remainIdx++;
   }
 
+  // 推荐分类：把其余真实歌单按“每 3 张歌曲卡”穿插进瀑布流（最多 8 个），
+  // 避免全部堆在列表末尾导致首屏只有一个歌单；穿插后仍有剩余的追加到末尾。
+  if (cat === '推荐' && page === 0 && recommend && recommend.length > 1) {
+    const recQueue = recommend.slice(1, 9);
+    const merged: FeedCard[] = [];
+    let recIdx = 0;
+    let songSince = 0;
+    const pushRecCard = (rp: NeteaseRecommendPlaylist, suffix: string): void => {
+      merged.push({
+        id: `${prefix}_recpl_${rp.id}_${suffix}`,
+        kind: 'collection',
+        title: rp.name,
+        subtitle: rp.description && rp.description.trim().length > 0
+          ? rp.description
+          : `网易云音乐 · ${rp.trackCount} 首`,
+        badge: '歌单',
+        coverUrl: rp.coverUrl,
+        playsLabel: formatPlayCount(rp.playCount),
+        likesLabel: '',
+        aspect: 0,
+        tracks: [],
+        realPlaylistId: rp.id,
+        realTrackCount: rp.trackCount,
+      });
+    };
+
+    for (let i = 0; i < cards.length; i++) {
+      const c = cards[i];
+      merged.push(c);
+      // 首个 collection 本身就是歌单，不计入“歌曲卡”节奏。
+      if (c.kind !== 'collection') {
+        songSince++;
+        if (songSince >= 3 && recIdx < recQueue.length) {
+          pushRecCard(recQueue[recIdx], `ins_${recIdx}`);
+          recIdx++;
+          songSince = 0;
+        }
+      }
+    }
+    while (recIdx < recQueue.length) {
+      pushRecCard(recQueue[recIdx], `tail_${recIdx}`);
+      recIdx++;
+    }
+    return merged;
+  }
+
   return cards;
 }
 
@@ -273,6 +354,7 @@ struct Index {
   @State bootSplashVisible: boolean = true;
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
+  @StorageProp('systemDark') @Watch('onSystemDarkChange') systemDark: boolean = false;
   @State settings: AppSettings = DEFAULT_SETTINGS;
   @State theme: ThemePalette = getThemeById('eva01');
   @State rootTab: 'home' | 'mine' = 'home';
@@ -291,14 +373,21 @@ struct Index {
   @State feedHasMore: boolean = true;
   @State feedPage: number = 0;
   @State feedSeedOffset: number = 0;
+  // 首页真实网易云推荐歌单；为空时合集卡回退到本地切片。
+  @State recommendPlaylists: NeteaseRecommendPlaylist[] = [];
+  @State openingOnlinePlaylist: boolean = false;
   // 切换分类时列表的淡入淡出（0 隐藏 / 1 显示）。
   @State feedFade: number = 0;
+  // 列表滚动中临时关闭卡片实时模糊、改用实色底，停止后再恢复毛玻璃，避免滑动掉帧。
+  @State feedScrolling: boolean = false;
   // 分类选中滑块的位置与宽度（相对分类内容 Row）。
   @State catIndicatorX: number = 0;
   @State catIndicatorW: number = 0;
   @State catIndicatorReady: boolean = false;
   private feedSeenKeys: Set<string> = new Set<string>();
   private feedQueryPages: Map<string, number> = new Map<string, number>();
+  // 推荐流连续没有新歌曲的页数，用于在音源耗尽时停止触底加载。
+  private feedEmptyStreak: number = 0;
   private feedRequestId: number = 0;
   private catRects: CatRect[] = [];
   @State searchMode: boolean = false;
@@ -346,11 +435,12 @@ struct Index {
   private unsubscribePlayer: (() => void) | null = null;
   private lastErrorShown: string = '';
 
+  private lxController: webview.WebviewController = new webview.WebviewController();
+
   aboutToAppear(): void {
     const store = StorageService.getInstance();
     this.settings = store.loadSettings();
-    this.theme = getThemeById(this.settings.themeId);
-    WindowInsets.setBarContentColor(this.theme.isDark);
+    this.applyTheme();
     this.playlists = store.loadPlaylists();
     this.favorites = store.loadFavorites();
     this.recentTracks = store.loadHistory();
@@ -386,6 +476,11 @@ struct Index {
         this.lastErrorShown = '';
       }
     });
+
+    const abilityCtx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    LxEngine.getInstance().attach(this.lxController, abilityCtx);
+    PluginManager.getInstance().setContext(abilityCtx);
+    void PluginManager.getInstance().seedBundledLx(abilityCtx);
 
     void this.loadHomeCategory('推荐');
   }
@@ -460,6 +555,12 @@ struct Index {
     this.feedSeedOffset = Math.floor(Math.random() * 1000);
     this.feedSeenKeys = new Set<string>();
     this.feedQueryPages = new Map<string, number>();
+    this.feedEmptyStreak = 0;
+    // 推荐分类首次进入时拉真实歌单（失败返回空数组，不阻塞歌曲流）；
+    // 之后切回该分类直接用缓存，避免重复网络请求拖慢切换。
+    if (cat === '推荐' && this.recommendPlaylists.length === 0) {
+      this.recommendPlaylists = await this.loadRecommendPlaylists();
+    }
     // 切换分类时保留旧列表，先淡出；新数据到达后再淡入，避免清空 + 转圈的硬切。
     if (!isFirstLoad) {
       animateTo({ duration: 180, curve: Curve.EaseIn }, () => {
@@ -520,8 +621,8 @@ struct Index {
       return;
     }
     const cat = HOME_CATEGORIES[this.homeCatIndex];
-    if (cat === '播客' || cat === '推荐') {
-      // 播客为本地内容；每日个性化推荐数量有限，换一批即重新生成，不做无限分页。
+    if (cat === '播客') {
+      // 播客为本地内容，不做在线分页。
       return;
     }
     this.loadingMoreFeed = true;
@@ -575,7 +676,9 @@ struct Index {
       fresh.push(track);
     }
 
-    const newCards = buildFeedCards(cat, page, this.feedSeedOffset, fresh);
+    // 真实歌单只在推荐首屏（reset）穿插；触底追加页不再重复插入同一批歌单。
+    const playlistArg = cat === '推荐' && isReset ? this.recommendPlaylists : undefined;
+    const newCards = buildFeedCards(cat, page, this.feedSeedOffset, fresh, undefined, playlistArg);
     if (isReset) {
       this.feedTracks = fresh;
       this.feedCards = newCards;
@@ -586,7 +689,17 @@ struct Index {
     this.rebuildFeedColumns();
 
     this.feedPage = page + 1;
-    this.feedHasMore = page + 1 < FEED_MAX_PAGES;
+    if (fresh.length === 0) {
+      this.feedEmptyStreak++;
+    } else {
+      this.feedEmptyStreak = 0;
+    }
+    if (cat === '推荐') {
+      // 推荐不设固定页数上限：只要还有去重后的新歌就继续；连续 3 页无新增才停止。
+      this.feedHasMore = this.feedEmptyStreak < 3;
+    } else {
+      this.feedHasMore = page + 1 < FEED_MAX_PAGES;
+    }
   }
 
   // 个性化推荐：口味画像 -> 种子搜索 -> 去重 -> 带理由的混合瀑布流。
@@ -604,7 +717,7 @@ struct Index {
         signals: this.tasteSignals,
         history: this.recentTracks,
         forceRefresh: force,
-        targetCount: 24,
+        targetCount: 36,
       });
       if (requestId !== this.feedRequestId) {
         return;
@@ -631,7 +744,8 @@ struct Index {
         0,
         this.feedSeedOffset,
         fresh,
-        this.recReasonMap
+        this.recReasonMap,
+        this.recommendPlaylists
       );
       if (isReset) {
         this.feedTracks = fresh;
@@ -642,13 +756,90 @@ struct Index {
       }
       this.rebuildFeedColumns();
       this.feedPage = 1;
-      this.feedHasMore = false;
+      // 首批个性化之后允许触底继续用关键词分页追加，保证推荐可一直下滑。
+      this.feedHasMore = true;
+      this.feedEmptyStreak = 0;
     } catch (e) {
       // 个性化生成失败时回退到原关键词推荐，保证首页不空白。
       if (requestId === this.feedRequestId) {
         await this.fetchFeedPage('推荐', true);
       }
     }
+  }
+
+  // 拉取首页真实网易云推荐歌单；失败返回空数组，合集卡回退到本地切片。
+  private async loadRecommendPlaylists(): Promise<NeteaseRecommendPlaylist[]> {
+    try {
+      const list = await fetchNeteaseRecommendPlaylists(this.settings, 12);
+      this.recommendPlaylists = list;
+      return list;
+    } catch (e) {
+      console.warn(`[NeteaseRec] load failed: ${(e as Error)?.message ?? e}`);
+      return [];
+    }
+  }
+
+  // 点击首页真实歌单卡：拉详情 -> 直接用歌曲 id 构造可播放歌单 -> 保存并打开详情。
+  private async openOnlinePlaylist(playlistId: string): Promise<void> {
+    if (this.openingOnlinePlaylist) {
+      return;
+    }
+    this.openingOnlinePlaylist = true;
+    promptAction.showToast({ message: '正在加载歌单…', duration: 1500 });
+    try {
+      const meta = await fetchExternalPlaylist(playlistId, 'netease');
+      if (!meta.tracks || meta.tracks.length === 0) {
+        promptAction.showToast({ message: '歌单为空或暂时无法读取', duration: 2000 });
+        return;
+      }
+      const built = buildNeteaseDirectPlaylist(meta);
+      const existingIdx = this.playlists.findIndex(
+        (p: UserPlaylist) => p.originPlatform === 'netease' && p.originId === built.originId
+      );
+      if (existingIdx >= 0) {
+        // 同一网易云歌单已导入：保留本地 id/创建时间，更新曲目与封面，避免重复。
+        const old = this.playlists[existingIdx];
+        built.id = old.id;
+        built.createdAt = old.createdAt;
+        built.favorite = old.favorite !== false;
+        const next = this.playlists.slice();
+        next[existingIdx] = built;
+        this.playlists = next;
+      } else {
+        built.favorite = true;
+        this.playlists = [built, ...this.playlists];
+      }
+      StorageService.getInstance().savePlaylists(this.playlists);
+      this.setActivePlaylist(built.id);
+    } catch (e) {
+      console.error(`[NeteaseRec] open playlist failed: ${(e as Error)?.message ?? e}`);
+      promptAction.showToast({ message: '歌单加载失败，请稍后重试', duration: 2000 });
+    } finally {
+      this.openingOnlinePlaylist = false;
+    }
+  }
+
+  private togglePlaylistFavorite(pl: UserPlaylist): void {
+    const fav = pl.favorite === false;
+    const next = this.playlists.map((p: UserPlaylist) => {
+      if (p.id !== pl.id) {
+        return p;
+      }
+      return {
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        coverUrl: p.coverUrl,
+        originPlatform: p.originPlatform,
+        originId: p.originId,
+        originUrl: p.originUrl,
+        createdAt: p.createdAt,
+        items: p.items,
+        favorite: fav,
+      };
+    });
+    this.playlists = next;
+    StorageService.getInstance().savePlaylists(next);
   }
 
   // 按卡片高度权重贪心分到左右两列，还原安卓错落瀑布流。
@@ -683,9 +874,9 @@ struct Index {
     this.searchPage = 0;
     this.searchHasMore = true;
     try {
-      const items = await searchMscdTracks(q, this.settings, SEARCH_PAGE_SIZE, 0);
-      this.searchResults = items;
-      this.searchHasMore = items.length >= SEARCH_PAGE_SIZE;
+      const result = await PluginManager.getInstance().searchAll(q, this.settings, SEARCH_PAGE_SIZE, 1);
+      this.searchResults = result.items;
+      this.searchHasMore = result.hasMore;
     } catch {
       this.searchResults = [];
       this.searchHasMore = false;
@@ -703,25 +894,24 @@ struct Index {
     this.searchLoadingMore = true;
     const nextPage = this.searchPage + 1;
     try {
-      const items = await searchMscdTracks(
+      const result = await PluginManager.getInstance().searchAll(
         q,
         this.settings,
         SEARCH_PAGE_SIZE,
-        nextPage * SEARCH_PAGE_SIZE
+        nextPage
       );
-      if (items.length > 0) {
-        const existing = new Set<string>(this.searchResults.map((t) => t.id));
-        const merged = this.searchResults.slice();
-        for (let i = 0; i < items.length; i++) {
-          if (!existing.has(items[i].id)) {
-            merged.push(items[i]);
-            existing.add(items[i].id);
-          }
+      const items = result.items;
+      const existing = new Set<string>(this.searchResults.map((t) => t.id));
+      const merged = this.searchResults.slice();
+      for (let i = 0; i < items.length; i++) {
+        if (!existing.has(items[i].id)) {
+          merged.push(items[i]);
+          existing.add(items[i].id);
         }
-        this.searchResults = merged;
-        this.searchPage = nextPage;
       }
-      this.searchHasMore = items.length >= SEARCH_PAGE_SIZE;
+      this.searchResults = merged;
+      this.searchPage = nextPage;
+      this.searchHasMore = result.hasMore;
     } catch {
       // 保留已加载结果，下次触底可重试。
     } finally {
@@ -744,10 +934,59 @@ struct Index {
     void AudioPlayerService.getInstance().playTrack(track, this.settings, list);
   }
 
+  // 关闭跟随用单一 themeId；开启跟随则按系统深浅取 lightThemeId/darkThemeId。
+  private applyTheme(): void {
+    const id = effectiveThemeId(
+      this.settings.themeId,
+      this.settings.followSystemDark,
+      this.systemDark,
+      this.settings.lightThemeId,
+      this.settings.darkThemeId
+    );
+    this.theme = getThemeById(id);
+    WindowInsets.setBarContentColor(this.theme.isDark);
+  }
+
+  private onSystemDarkChange(): void {
+    if (!this.settings.followSystemDark) {
+      return;
+    }
+    const id = effectiveThemeId(
+      this.settings.themeId,
+      true,
+      this.systemDark,
+      this.settings.lightThemeId,
+      this.settings.darkThemeId
+    );
+    if (id !== this.settings.themeId) {
+      const next: AppSettings = {
+        themeId: id,
+        followSystemDark: this.settings.followSystemDark,
+        lightThemeId: this.settings.lightThemeId,
+        darkThemeId: this.settings.darkThemeId,
+        repeatMode: this.settings.repeatMode,
+        mscdSiteUrl: this.settings.mscdSiteUrl,
+        mscdMetingBaseUrl: this.settings.mscdMetingBaseUrl,
+        mscdNeteaseBaseUrl: this.settings.mscdNeteaseBaseUrl,
+        mscdQuality: this.settings.mscdQuality,
+        asrApiKey: this.settings.asrApiKey,
+        asrBaseUrl: this.settings.asrBaseUrl,
+        asrModel: this.settings.asrModel,
+        subtitleDisplayMode: this.settings.subtitleDisplayMode,
+        playbackRate: this.settings.playbackRate,
+        autoCheckUpdate: this.settings.autoCheckUpdate,
+        podcastIndexApiKey: this.settings.podcastIndexApiKey,
+        podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
+      };
+      this.saveSettings(next);
+    } else {
+      this.applyTheme();
+    }
+  }
+
   private saveSettings(next: AppSettings): void {
     this.settings = next;
-    this.theme = getThemeById(next.themeId);
-    WindowInsets.setBarContentColor(this.theme.isDark);
+    this.applyTheme();
     StorageService.getInstance().saveSettings(next);
     AudioPlayerService.getInstance().setRepeatMode(next.repeatMode);
     AudioPlayerService.getInstance().setPlaybackRate(next.playbackRate);
@@ -783,6 +1022,9 @@ struct Index {
     const nextMode = order[(idx + 1) % order.length];
     this.saveSettings({
       themeId: this.settings.themeId,
+      followSystemDark: this.settings.followSystemDark,
+      lightThemeId: this.settings.lightThemeId,
+      darkThemeId: this.settings.darkThemeId,
       repeatMode: nextMode,
       mscdSiteUrl: this.settings.mscdSiteUrl,
       mscdMetingBaseUrl: this.settings.mscdMetingBaseUrl,
@@ -805,6 +1047,9 @@ struct Index {
     const nextRate = rates[(idx + 1) % rates.length];
     this.saveSettings({
       themeId: this.settings.themeId,
+      followSystemDark: this.settings.followSystemDark,
+      lightThemeId: this.settings.lightThemeId,
+      darkThemeId: this.settings.darkThemeId,
       repeatMode: this.settings.repeatMode,
       mscdSiteUrl: this.settings.mscdSiteUrl,
       mscdMetingBaseUrl: this.settings.mscdMetingBaseUrl,
@@ -883,6 +1128,18 @@ struct Index {
     });
   }
 
+  // 滚动中：模糊归零、底色加深为近实色（保证内容不花）；静止时恢复液态玻璃参数。
+  private cardBlurRadius(): number {
+    return this.feedScrolling ? 0 : 20;
+  }
+
+  private cardBgAlpha(): number {
+    if (this.feedScrolling) {
+      return this.theme.isDark ? 0.88 : 0.95;
+    }
+    return this.theme.isDark ? 0.24 : 0.38;
+  }
+
   @Builder
   feedCardView(card: FeedCard) {
     if (card.kind === 'trio') {
@@ -944,8 +1201,8 @@ struct Index {
       .borderRadius(this.theme.radiusCard)
       .clip(true)
       .systemMaterial(this.feedCardMaterial())
-      .backdropBlur(26)
-      .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.24 : 0.38))
+      .backdropBlur(this.cardBlurRadius())
+      .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
       .shadow({
         radius: 14,
@@ -1025,7 +1282,7 @@ struct Index {
             Blank()
             Row({ space: 3 }) {
               AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 11, iconColor: this.theme.primary })
-              Text(`${card.tracks.length}首`)
+              Text(`${card.realTrackCount ?? card.tracks.length}首`)
                 .fontSize(10.5)
                 .fontColor(this.theme.textMuted)
             }
@@ -1041,8 +1298,8 @@ struct Index {
       .borderRadius(this.theme.radiusCard)
       .clip(true)
       .systemMaterial(this.feedCardMaterial())
-      .backdropBlur(26)
-      .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.24 : 0.38))
+      .backdropBlur(this.cardBlurRadius())
+      .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
       .shadow({
         radius: 14,
@@ -1051,6 +1308,10 @@ struct Index {
         offsetY: 6,
       })
       .onClick(() => {
+        if (card.realPlaylistId) {
+          void this.openOnlinePlaylist(card.realPlaylistId);
+          return;
+        }
         const first = card.tracks[0];
         if (first) {
           this.playTrack(first, card.tracks);
@@ -1130,8 +1391,8 @@ struct Index {
       .borderRadius(18)
       .clip(true)
       .systemMaterial(this.feedCardMaterial())
-      .backdropBlur(26)
-      .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.24 : 0.38))
+      .backdropBlur(this.cardBlurRadius())
+      .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
       .shadow({
         radius: 14,
@@ -1534,11 +1795,13 @@ struct Index {
 
   // 边缘渐进模糊：当前兼容 SDK 的 mask 不支持 LinearGradient，改用多层递减 backdropBlur 模拟连续衰减。
   private edgeBlurRadius(edge: string, i: number, active: boolean): number {
-    if (!active) {
+    // 滚动中顶部多层模糊也归零，仅保留渐变底色做内容淡出，停止后恢复。
+    if (!active || this.feedScrolling) {
       return 0;
     }
-    const radii: number[] = [28, 28, 27, 27, 26, 26, 25, 24, 23, 21, 15, 0];
-    const step: number = edge === 'top' ? i : 11 - i;
+    // 8 段阶梯（原 12 段）：层数减少约 1/3，渐变仍连续，降低滚动/转场时的模糊合成开销。
+    const radii: number[] = [28, 27, 26, 25, 23, 21, 15, 0];
+    const step: number = edge === 'top' ? i : 7 - i;
     return radii[step];
   }
 
@@ -1546,16 +1809,23 @@ struct Index {
     if (!active) {
       return 0;
     }
+    if (edge === 'top') {
+      // 状态栏区域必须足够不透明，避免滚动时卡片标题与系统时间重叠；向下快速渐隐。
+      const topAlphas: number[] = this.theme.isDark
+        ? [0.92, 0.90, 0.86, 0.80, 0.70, 0.54, 0.28, 0]
+        : [0.95, 0.93, 0.89, 0.83, 0.73, 0.57, 0.30, 0];
+      return topAlphas[i];
+    }
     const alphas: number[] = this.theme.isDark
-      ? [0.30, 0.30, 0.29, 0.29, 0.28, 0.28, 0.27, 0.26, 0.24, 0.21, 0.12, 0]
-      : [0.40, 0.40, 0.39, 0.39, 0.38, 0.38, 0.37, 0.36, 0.34, 0.30, 0.18, 0];
-    const step: number = edge === 'top' ? i : 11 - i;
+      ? [0.30, 0.29, 0.28, 0.27, 0.24, 0.21, 0.12, 0]
+      : [0.40, 0.39, 0.38, 0.37, 0.34, 0.30, 0.18, 0];
+    const step: number = 7 - i;
     return alphas[step];
   }
 
   @Builder
   edgeBlurLayers(edge: string, active: boolean) {
-    ForEach([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], (i: number) => {
+    ForEach([0, 1, 2, 3, 4, 5, 6, 7], (i: number) => {
       Column()
         .layoutWeight(1)
         .width('100%')
@@ -1786,6 +2056,21 @@ struct Index {
 
   build() {
     Stack() {
+      // LX 音源常驻隐藏 WebView：仅用于脚本执行与原生网络桥，不拦截触摸。
+      Web({ src: 'about:blank', controller: this.lxController })
+        .width(1)
+        .height(1)
+        .opacity(0)
+        .hitTestBehavior(HitTestMode.None)
+        .onPageEnd(() => {
+          LxEngine.getInstance().markPageReady();
+        })
+        .javaScriptProxy({
+          object: LxEngine.getInstance().getNativeBridge(),
+          name: 'nativeBridge',
+          methodList: ['ping', 'report', 'onInited', 'scriptError', 'invokeResult', 'httpRequest'],
+          controller: this.lxController
+        })
       // Main App Shell
       Column() {
         // 内容 + 顶部毛玻璃 Header + 底部液态玻璃 Dock 叠加层
@@ -1811,7 +2096,7 @@ struct Index {
                     Image(track.coverUrl)
                       .width(48)
                       .height(48)
-                      .borderRadius(this.theme.isEndfield ? 0 : 10)
+                      .borderRadius(10)
                       .backgroundColor(this.theme.surfaceSoft)
                     Column({ space: 3 }) {
                       Text(track.title)
@@ -1953,6 +2238,15 @@ struct Index {
               .align(Alignment.Top)
               .padding({ left: 16, right: 16, top: this.safeTopVp + 104, bottom: 150 })
               .onScroll((_x: number, y: number) => this.onContentScroll(y))
+              .onScrollStart(() => {
+                this.feedScrolling = true;
+              })
+              .onScrollStop(() => {
+                // 惯性滚动结束后再柔和恢复毛玻璃，避免停止瞬间硬切。
+                animateTo({ duration: 220, curve: Curve.EaseOut }, () => {
+                  this.feedScrolling = false;
+                });
+              })
               .onReachStart(() => this.onContentReachStart())
               .onReachEnd(() => this.loadMoreFeed())
               .opacity(this.feedFade)
@@ -1966,7 +2260,7 @@ struct Index {
           // Mine / Library Screen
           Scroll() {
             Column({ space: 14 }) {
-              // Profile Card：渐变耳机头像 + 风格/缓存 + 换肤胶囊
+              // Profile Card：渐变耳机头像 + 当前风格/缓存（换肤统一在设置页）
               Row({ space: 12 }) {
                 Stack() {
                   Column()
@@ -1997,17 +2291,6 @@ struct Index {
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
-
-                Text('换肤')
-                  .fontSize(12)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.theme.primary)
-                  .padding({ left: 12, right: 12, top: 7, bottom: 7 })
-                  .backgroundColor(this.theme.primarySoft)
-                  .borderRadius(this.theme.radiusPill)
-                  .onClick(() => {
-                    this.setSettingsVisible(true);
-                  })
               }
               .width('100%')
               .padding(14)
@@ -2177,6 +2460,18 @@ struct Index {
                       })
 
                       Row() {
+                        AppIcon({
+                          iconResource: (pl.favorite !== false) ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
+                          iconSize: 18,
+                          iconColor: (pl.favorite !== false) ? this.theme.primary : this.theme.textMuted,
+                        })
+                      }
+                      .width(34)
+                      .height(34)
+                      .justifyContent(FlexAlign.Center)
+                      .onClick(() => this.togglePlaylistFavorite(pl))
+
+                      Row() {
                         AppIcon({ iconResource: $r('app.media.ic_trash'), iconSize: 18, iconColor: this.theme.textMuted })
                       }
                       .width(34)
@@ -2191,7 +2486,7 @@ struct Index {
                     .backgroundColor(this.theme.surface)
                     .borderRadius(this.theme.radiusCard)
                     .border({ width: 1, color: this.theme.border })
-                  }, (pl: UserPlaylist) => pl.id)
+                  }, (pl: UserPlaylist) => `${pl.id}_${pl.favorite === false ? 0 : 1}`)
                 }
                 .width('100%')
               }
@@ -2396,7 +2691,7 @@ struct Index {
               Image(this.currentTrack?.coverUrl || $r('app.media.startIcon'))
                 .width(42)
                 .height(42)
-                .borderRadius(this.theme.isEndfield ? 0 : 10)
+                .borderRadius(10)
                 .backgroundColor(this.theme.surfaceSoft)
 
               Column({ space: 2 }) {
@@ -2458,7 +2753,7 @@ struct Index {
           .constraintSize({ maxWidth: 520 })
           .alignSelf(ItemAlign.Center)
           .borderRadius(22)
-          .backdropBlur(18)
+          .backdropBlur(14)
           .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
           .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
           .shadow({
@@ -2484,7 +2779,7 @@ struct Index {
           .constraintSize({ maxWidth: 520 })
           .alignSelf(ItemAlign.Center)
           .borderRadius(29)
-          .backdropBlur(18)
+          .backdropBlur(14)
           .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
           .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
           .shadow({
@@ -2511,17 +2806,28 @@ struct Index {
           theme: this.theme,
           playlist: this.getActivePlaylist()!,
           settings: this.settings,
+          currentTrack: this.currentTrack,
+          isPlaying: this.isPlaying,
           onClose: () => {
             this.setActivePlaylist('');
           },
           onPlayTrack: (t: TrackItem, q: TrackItem[]) => {
+            // 留在歌单页播放，由底部迷你播放条控制；点迷你条再进全屏。
             this.playTrack(t, q);
-            this.setFullPlayerVisible(true);
           },
           onUpdatePlaylist: (updated: UserPlaylist) => {
             const next = this.playlists.map((p: UserPlaylist) => (p.id === updated.id ? updated : p));
             this.playlists = next;
             StorageService.getInstance().savePlaylists(next);
+          },
+          onTogglePlay: () => {
+            void AudioPlayerService.getInstance().togglePlayPause();
+          },
+          onNext: () => {
+            void AudioPlayerService.getInstance().playNext();
+          },
+          onOpenPlayer: () => {
+            this.setFullPlayerVisible(true);
           },
         })
         .transition(sheetTransition())
@@ -2661,6 +2967,9 @@ struct Index {
           onChangeSubMode: (mode: SubtitleDisplayMode) => {
             this.saveSettings({
               themeId: this.settings.themeId,
+              followSystemDark: this.settings.followSystemDark,
+              lightThemeId: this.settings.lightThemeId,
+              darkThemeId: this.settings.darkThemeId,
               repeatMode: this.settings.repeatMode,
               mscdSiteUrl: this.settings.mscdSiteUrl,
               mscdMetingBaseUrl: this.settings.mscdMetingBaseUrl,

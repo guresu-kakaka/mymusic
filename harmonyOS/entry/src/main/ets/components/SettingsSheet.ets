@@ -1,6 +1,14 @@
-import { AppSettings, ThemeId, ThemePalette } from '../model/Types';
-import { THEME_LIST } from '../theme/Themes';
+import { webview } from '@kit.ArkWeb';
+import { AppSettings, PluginRecord, ThemeId, ThemePalette } from '../model/Types';
+import { isDarkTheme, THEME_LIST } from '../theme/Themes';
+import { PluginManager } from '../service/plugins/PluginManager';
+import { JsSandboxService, SandboxTestResult } from '../service/plugins/JsSandboxService';
+import { LxEngine } from '../service/plugins/LxEngine';
+import { searchMscdTracks } from '../service/MscdService';
 import { AppIcon } from './AppIcon';
+
+// 主题选择分组：当前自选 / 浅色偏好 / 深色偏好。
+type ThemePickKind = 'current' | 'light' | 'dark';
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于半透明主题光带。 */
 function withAlpha(hex: string, alpha: number): string {
@@ -23,6 +31,7 @@ export struct SettingsSheet {
 
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
+  @StorageProp('systemDark') systemDark: boolean = false;
   @State metingUrl: string = '';
   @State neteaseUrl: string = '';
   @State asrKey: string = '';
@@ -30,6 +39,15 @@ export struct SettingsSheet {
   @State piSecret: string = '';
   @State quality: number = 320;
   @State savedTip: string = '';
+  @State pluginRecords: PluginRecord[] = [];
+  @State sandboxBusy: boolean = false;
+  @State sandboxResult: SandboxTestResult | null = null;
+  @State lxBusy: boolean = false;
+  @State lxResult: string = '';
+  @State lxResolveBusy: boolean = false;
+  @State lxResolveResult: string = '';
+  private webController: webview.WebviewController = new webview.WebviewController();
+  private jsBridge = JsSandboxService.getInstance().getBridge();
 
   aboutToAppear(): void {
     this.metingUrl = this.settings.mscdMetingBaseUrl;
@@ -38,11 +56,190 @@ export struct SettingsSheet {
     this.piKey = this.settings.podcastIndexApiKey;
     this.piSecret = this.settings.podcastIndexApiSecret;
     this.quality = this.settings.mscdQuality;
+    this.refreshPlugins();
+    JsSandboxService.getInstance().attach(this.webController);
   }
 
-  private selectTheme(id: ThemeId): void {
-    const next: AppSettings = {
-      themeId: id,
+  private async runSandboxTest(): Promise<void> {
+    if (this.sandboxBusy) {
+      return;
+    }
+    this.sandboxBusy = true;
+    this.sandboxResult = null;
+    try {
+      this.sandboxResult = await JsSandboxService.getInstance().selfTest();
+    } finally {
+      this.sandboxBusy = false;
+    }
+  }
+
+  private sandboxSummary(): string {
+    const r = this.sandboxResult;
+    if (!r) {
+      return '';
+    }
+    const lines: string[] = [];
+    lines.push(`WebView：${r.webLoaded ? '已加载' : '未加载'}`);
+    lines.push(`同步桥 ping：${r.pingOk ? '成功' : '失败'}（${r.pingMs}ms）`);
+    lines.push(`异步 HTTP 桥：${r.httpOk ? '成功' : '失败'} HTTP ${r.httpStatus}（${r.httpMs}ms）`);
+    if (r.httpPreview) {
+      lines.push(`响应预览：${r.httpPreview}`);
+    }
+    if (r.error) {
+      lines.push(`错误：${r.error}`);
+    }
+    return lines.join('\n');
+  }
+
+  private sandboxAllOk(): boolean {
+    const r = this.sandboxResult;
+    return !!r && r.webLoaded && r.pingOk && r.httpOk;
+  }
+
+  private pluginKindLabel(r: PluginRecord): string {
+    if (r.bundledFile !== undefined) {
+      return r.engineReady ? 'LX 脚本 · 已加载' : 'LX 脚本 · 待加载';
+    }
+    if (r.isBuiltin) {
+      return '内置音源';
+    }
+    return r.engineReady ? '扩展音源' : '扩展音源 · 引擎待加载';
+  }
+
+  private pluginKindColor(r: PluginRecord): ResourceColor {
+    if (!r.isBuiltin && r.engineReady === false && r.bundledFile === undefined) {
+      return this.theme.danger;
+    }
+    return this.theme.textMuted;
+  }
+
+  // 加载第一个启用的 LX 预置脚本，验证 rawfile 读取、桥注入、脚本执行与 inited 上报。
+  private async runLxTest(): Promise<void> {
+    if (this.lxBusy) {
+      return;
+    }
+    this.lxBusy = true;
+    this.lxResult = '';
+    try {
+      const pm = PluginManager.getInstance();
+      const all = pm.listAll();
+      let target: PluginRecord | null = null;
+      for (let i = 0; i < all.length; i++) {
+        const r = all[i];
+        if (r.enabled && (r.bundledFile !== undefined || !r.isBuiltin)) {
+          target = r;
+          break;
+        }
+      }
+      if (target === null) {
+        this.lxResult = '没有启用的 LX 音源';
+        return;
+      }
+      const t: PluginRecord = target;
+      const code: string = await pm.loadLxCode(t);
+      if (code.length === 0) {
+        this.lxResult = `${t.name}：脚本读取失败（rawfile 或导入代码为空）`;
+        return;
+      }
+      const engine = LxEngine.getInstance();
+      const sources = await engine.loadScript(t.id, code, {
+        name: t.name,
+        version: t.version,
+        author: '',
+        description: '',
+      });
+      if (sources === null) {
+        this.lxResult = `${t.name}：脚本已执行，但 3s 内未上报 inited。${engine.getLastError()}`;
+        return;
+      }
+      const plats: string[] = [];
+      if (sources.tx !== undefined) {
+        plats.push('tx');
+      }
+      if (sources.wy !== undefined) {
+        plats.push('wy');
+      }
+      if (sources.mg !== undefined) {
+        plats.push('mg');
+      }
+      if (sources.kw !== undefined) {
+        plats.push('kw');
+      }
+      if (sources.kg !== undefined) {
+        plats.push('kg');
+      }
+      const qualities: string[] = [];
+      const wy = sources.wy;
+      if (wy !== undefined && wy.qualitys !== undefined) {
+        for (let i = 0; i < wy.qualitys.length; i++) {
+          qualities.push(wy.qualitys[i]);
+        }
+      }
+      pm.markEngineReady(t.id);
+      this.refreshPlugins();
+      this.lxResult = `已加载 ${t.name}；平台：${plats.length > 0 ? plats.join('/') : '未声明'}；音质：${qualities.length > 0 ? qualities.join(',') : '默认'}`;
+    } catch (e) {
+      this.lxResult = `加载异常：${String(e)}`;
+    } finally {
+      this.lxBusy = false;
+    }
+  }
+
+  // 取流自检：搜一首版权歌，只走优先级最高的启用 LX 源，验证 musicUrl 事件与原生 HTTP 桥。
+  private async runLxResolveTest(): Promise<void> {
+    if (this.lxResolveBusy) {
+      return;
+    }
+    this.lxResolveBusy = true;
+    this.lxResolveResult = '';
+    try {
+      const tracks = await searchMscdTracks('晴天', this.settings, 1, 0);
+      if (tracks.length === 0) {
+        this.lxResolveResult = '搜索「晴天」无结果';
+        return;
+      }
+      const t = tracks[0];
+      if (!t) {
+        this.lxResolveResult = '搜索结果为空';
+        return;
+      }
+      const url: string | null =
+        await PluginManager.getInstance().resolveLxFallback(t, this.settings, 1);
+      if (url !== null && url.length > 0) {
+        this.lxResolveResult =
+          `取流成功：${t.title} - ${t.artist}\n${url.substring(0, 180)}`;
+      } else {
+        this.lxResolveResult =
+          `取流失败：${t.title}（id=${t.id}）。${LxEngine.getInstance().getLastError()}`;
+      }
+    } catch (e) {
+      this.lxResolveResult = `取流异常：${String(e)}`;
+    } finally {
+      this.lxResolveBusy = false;
+    }
+  }
+
+  private refreshPlugins(): void {
+    this.pluginRecords = PluginManager.getInstance().listAll();
+  }
+
+  private togglePlugin(id: string, enabled: boolean): void {
+    PluginManager.getInstance().setEnabled(id, enabled);
+    this.refreshPlugins();
+  }
+
+  private movePlugin(id: string, direction: 'up' | 'down'): void {
+    PluginManager.getInstance().movePriority(id, direction);
+    this.refreshPlugins();
+  }
+
+  // 以当前设置为底构造完整对象，避免新增字段时漏传。
+  private baseSettings(): AppSettings {
+    return {
+      themeId: this.settings.themeId,
+      followSystemDark: this.settings.followSystemDark,
+      lightThemeId: this.settings.lightThemeId,
+      darkThemeId: this.settings.darkThemeId,
       repeatMode: this.settings.repeatMode,
       mscdSiteUrl: this.settings.mscdSiteUrl,
       mscdMetingBaseUrl: this.settings.mscdMetingBaseUrl,
@@ -57,32 +254,155 @@ export struct SettingsSheet {
       podcastIndexApiKey: this.settings.podcastIndexApiKey,
       podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
     };
+  }
+
+  // kind=current：关闭跟随系统时的单一自选；light/dark：跟随模式下的浅/深偏好。
+  private pickTheme(id: ThemeId, kind: ThemePickKind): void {
+    const next: AppSettings = this.baseSettings();
+    if (kind === 'light') {
+      next.lightThemeId = id;
+      if (!this.systemDark) {
+        next.themeId = id;
+      }
+    } else if (kind === 'dark') {
+      next.darkThemeId = id;
+      if (this.systemDark) {
+        next.themeId = id;
+      }
+    } else {
+      next.themeId = id;
+    }
+    this.onSaveSettings(next);
+  }
+
+  private toggleFollowSystem(on: boolean): void {
+    const next: AppSettings = this.baseSettings();
+    next.followSystemDark = on;
+    if (on) {
+      // 开启瞬间：若当前主题与系统同深浅，把它记为该深浅的偏好，避免跳回默认；
+      // 否则对齐到已保存的对应偏好。themeId 始终同步为当前生效主题。
+      if (this.systemDark) {
+        if (isDarkTheme(next.themeId)) {
+          next.darkThemeId = next.themeId;
+        }
+        next.themeId = next.darkThemeId;
+      } else {
+        if (!isDarkTheme(next.themeId)) {
+          next.lightThemeId = next.themeId;
+        }
+        next.themeId = next.lightThemeId;
+      }
+    }
     this.onSaveSettings(next);
   }
 
   private saveConfig(): void {
-    const next: AppSettings = {
-      themeId: this.settings.themeId,
-      repeatMode: this.settings.repeatMode,
-      mscdSiteUrl: this.settings.mscdSiteUrl,
-      mscdMetingBaseUrl: this.metingUrl.trim() || 'https://api.qijieya.cn/meting/',
-      mscdNeteaseBaseUrl: this.neteaseUrl.trim() || 'https://zm.wwoyun.cn/',
-      mscdQuality: this.quality,
-      asrApiKey: this.asrKey.trim(),
-      asrBaseUrl: this.settings.asrBaseUrl,
-      asrModel: this.settings.asrModel,
-      subtitleDisplayMode: this.settings.subtitleDisplayMode,
-      playbackRate: this.settings.playbackRate,
-      autoCheckUpdate: this.settings.autoCheckUpdate,
-      podcastIndexApiKey: this.piKey.trim(),
-      podcastIndexApiSecret: this.piSecret.trim(),
-    };
+    const next: AppSettings = this.baseSettings();
+    next.mscdMetingBaseUrl = this.metingUrl.trim() || 'https://api.qijieya.cn/meting/';
+    next.mscdNeteaseBaseUrl = this.neteaseUrl.trim() || 'https://zm.wwoyun.cn/';
+    next.mscdQuality = this.quality;
+    next.asrApiKey = this.asrKey.trim();
+    next.podcastIndexApiKey = this.piKey.trim();
+    next.podcastIndexApiSecret = this.piSecret.trim();
     this.onSaveSettings(next);
     this.savedTip = '设置已保存';
   }
 
+  // 直接读取对应分组的选中 id，避免嵌套 @Builder 按值传布尔导致 ForEach 行不刷新。
+  private isThemeSelected(id: ThemeId, kind: ThemePickKind): boolean {
+    if (kind === 'light') {
+      return id === this.settings.lightThemeId;
+    }
+    if (kind === 'dark') {
+      return id === this.settings.darkThemeId;
+    }
+    return id === this.settings.themeId;
+  }
+
+  @Builder
+  themeRow(item: ThemePalette, kind: ThemePickKind) {
+    Row({ space: 12 }) {
+      Row({ space: 4 }) {
+        ForEach(item.swatches, (hex: string) => {
+          Circle({ width: 14, height: 14 }).fill(hex)
+        })
+      }
+      Column({ space: 2 }) {
+        Text(item.name)
+          .fontSize(14)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(this.theme.textPrimary)
+        Text(item.subtitle)
+          .fontSize(11)
+          .fontColor(this.theme.textSecondary)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+
+      Row({ space: 3 }) {
+        if (this.isThemeSelected(item.id, kind)) {
+          AppIcon({ iconResource: $r('app.media.ic_check'), iconSize: 13, iconColor: this.theme.primary })
+        }
+        Text(this.isThemeSelected(item.id, kind) ? '当前' : '选择')
+          .fontSize(12)
+          .fontColor(this.isThemeSelected(item.id, kind) ? this.theme.primary : this.theme.textMuted)
+      }
+    }
+    .width('100%')
+    .padding(12)
+    .backgroundColor(this.isThemeSelected(item.id, kind) ? this.theme.primarySoft : this.theme.surfaceSoft)
+    .borderRadius(14)
+    .border({
+      width: 1,
+      color: this.isThemeSelected(item.id, kind) ? this.theme.primary : this.theme.border,
+    })
+    .onClick(() => this.pickTheme(item.id, kind))
+  }
+
+  @Builder
+  themeGroup(title: string, wantDark: boolean, allThemes: boolean, kind: ThemePickKind) {
+    Column({ space: 8 }) {
+      Text(title)
+        .fontSize(13)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(this.theme.textSecondary)
+        .width('100%')
+
+      Column({ space: 8 }) {
+        ForEach(
+          allThemes ? THEME_LIST : THEME_LIST.filter((t: ThemePalette) => t.isDark === wantDark),
+          (item: ThemePalette) => {
+            this.themeRow(item, kind)
+          },
+          (item: ThemePalette) => item.id + (this.isThemeSelected(item.id, kind) ? '_on' : '_off')
+        )
+      }
+      .width('100%')
+      .padding(12)
+      .backgroundColor(this.theme.surface)
+      .borderRadius(this.theme.radiusCard)
+      .border({ width: 1, color: this.theme.border })
+    }
+    .width('100%')
+  }
+
   build() {
     Column() {
+      // 常驻隐藏 WebView：JS/LX 音源脚本沙箱（最小往返验证阶段）。
+      Web({ src: 'about:blank', controller: this.webController })
+        .width(1)
+        .height(1)
+        .opacity(0)
+        .javaScriptProxy({
+          object: this.jsBridge,
+          name: 'nativeBridge',
+          methodList: ['ping', 'httpGet', 'report'],
+          controller: this.webController,
+        })
+        .onPageEnd(() => {
+          JsSandboxService.getInstance().markPageLoaded();
+        })
+
       Row() {
       Row({ space: 2 }) {
         AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
@@ -107,54 +427,195 @@ export struct SettingsSheet {
 
       Scroll() {
         Column({ space: 14 }) {
-          // 1. 6-Theme Switcher
-          Text('界面风格切换（6 套主题）')
+          // 1. 界面风格：跟随系统开关 + 浅/深分别配置，或关闭时的单一自选。
+          Text('界面风格')
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
             .width('100%')
 
-          Column({ space: 8 }) {
-            ForEach(THEME_LIST, (item: ThemePalette) => {
-              Row({ space: 12 }) {
-                Row({ space: 4 }) {
-                  ForEach(item.swatches, (hex: string) => {
-                    Circle({ width: 14, height: 14 }).fill(hex)
-                  })
-                }
+          Row({ space: 12 }) {
+            Column({ space: 3 }) {
+              Text('跟随系统深浅')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.theme.textPrimary)
+              Text('开启后浅色、深色可分别选择主题，并随系统自动切换')
+                .fontSize(11.5)
+                .fontColor(this.theme.textSecondary)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            Toggle({ type: ToggleType.Switch, isOn: this.settings.followSystemDark })
+              .selectedColor(this.theme.primary)
+              .onChange((on: boolean) => this.toggleFollowSystem(on))
+          }
+          .width('100%')
+          .padding(12)
+          .backgroundColor(this.theme.surface)
+          .borderRadius(this.theme.radiusCard)
+          .border({ width: 1, color: this.theme.border })
+
+          if (this.settings.followSystemDark) {
+            Row({ space: 6 }) {
+              Circle({ width: 7, height: 7 }).fill(this.theme.primary)
+              Text(this.systemDark ? '当前为深色模式，正在使用深色主题' : '当前为浅色模式，正在使用浅色主题')
+                .fontSize(11.5)
+                .fontColor(this.theme.textSecondary)
+            }
+            .width('100%')
+
+            this.themeGroup('浅色主题', false, false, 'light')
+            this.themeGroup('深色主题', true, false, 'dark')
+          } else {
+            this.themeGroup('当前自选主题', false, true, 'current')
+          }
+
+          // 1.5 音源管理（优先级 / 开关 / 排序）
+          Text('音源管理')
+            .fontSize(14.5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.theme.textPrimary)
+            .width('100%')
+
+          Column({ space: 4 }) {
+            Text('按从上到下的优先级搜索与解析；关闭后该音源不参与搜索和播放。Jamendo、Internet Archive 为海外源，需可访问外网，搜索转圈时可先关闭。JS/LX 扩展音源引擎接入中。')
+              .fontSize(11.5)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+              .margin({ bottom: 6 })
+
+            ForEach(this.pluginRecords, (r: PluginRecord, index: number) => {
+              Row({ space: 6 }) {
                 Column({ space: 2 }) {
-                  Text(item.name)
-                    .fontSize(14)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor(this.theme.textPrimary)
-                  Text(item.subtitle)
-                    .fontSize(11)
-                    .fontColor(this.theme.textSecondary)
+                  Row({ space: 6 }) {
+                    Text(r.name)
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.theme.textPrimary)
+                      .maxLines(1)
+                      .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    Text(`v${r.version}`)
+                      .fontSize(10.5)
+                      .fontColor(this.theme.textMuted)
+                  }
+                  .width('100%')
+
+                  Text(this.pluginKindLabel(r))
+                    .fontSize(10.5)
+                    .fontColor(this.pluginKindColor(r))
                 }
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
 
-                Row({ space: 3 }) {
-                  if (item.id === this.settings.themeId) {
-                    AppIcon({ iconResource: $r('app.media.ic_check'), iconSize: 13, iconColor: this.theme.primary })
-                  }
-                  Text(item.id === this.settings.themeId ? '当前' : '切换')
-                    .fontSize(12)
-                    .fontColor(item.id === this.settings.themeId ? this.theme.primary : this.theme.textMuted)
-                }
+                Text('↑')
+                  .fontSize(15)
+                  .fontColor(index === 0 ? this.theme.textMuted : this.theme.textSecondary)
+                  .width(30)
+                  .height(30)
+                  .textAlign(TextAlign.Center)
+                  .onClick(() => {
+                    if (index > 0) {
+                      this.movePlugin(r.id, 'up');
+                    }
+                  })
+
+                Text('↓')
+                  .fontSize(15)
+                  .fontColor(index === this.pluginRecords.length - 1 ? this.theme.textMuted : this.theme.textSecondary)
+                  .width(30)
+                  .height(30)
+                  .textAlign(TextAlign.Center)
+                  .onClick(() => {
+                    if (index < this.pluginRecords.length - 1) {
+                      this.movePlugin(r.id, 'down');
+                    }
+                  })
+
+                Toggle({ type: ToggleType.Switch, isOn: r.enabled })
+                  .selectedColor(this.theme.primary)
+                  .scale({ x: 0.82, y: 0.82 })
+                  .onChange((on: boolean) => {
+                    this.togglePlugin(r.id, on);
+                  })
               }
               .width('100%')
-              .padding(12)
-              .backgroundColor(item.id === this.settings.themeId ? this.theme.primarySoft : this.theme.surfaceSoft)
-              .borderRadius(this.theme.isEndfield ? 0 : 14)
+              .padding({ top: 8, bottom: 8 })
               .border({
-                width: 1,
-                color: item.id === this.settings.themeId ? this.theme.primary : this.theme.border,
+                width: { bottom: index === this.pluginRecords.length - 1 ? 0 : 1 },
+                color: this.theme.border,
               })
-              .onClick(() => this.selectTheme(item.id))
-            })
+            }, (r: PluginRecord) => r.id)
+
+            Row({ space: 8 }) {
+              Button(this.sandboxBusy ? '检测中…' : 'JS 沙箱自检')
+                .height(32)
+                .padding({ left: 14, right: 14 })
+                .fontSize(12)
+                .fontColor(this.theme.primary)
+                .backgroundColor(this.theme.primarySoft)
+                .borderRadius(this.theme.radiusPill)
+                .onClick(() => {
+                  void this.runSandboxTest();
+                })
+              Button(this.lxBusy ? '加载中…' : 'LX 加载测试')
+                .height(32)
+                .padding({ left: 14, right: 14 })
+                .fontSize(12)
+                .fontColor(this.theme.primary)
+                .backgroundColor(this.theme.primarySoft)
+                .borderRadius(this.theme.radiusPill)
+                .onClick(() => {
+                  void this.runLxTest();
+                })
+            }
+            .width('100%')
+            .margin({ top: 8 })
+
+            Row({ space: 8 }) {
+              Button(this.lxResolveBusy ? '取流中…' : 'LX 取流测试（晴天）')
+                .height(32)
+                .padding({ left: 14, right: 14 })
+                .fontSize(12)
+                .fontColor(this.theme.primary)
+                .backgroundColor(this.theme.primarySoft)
+                .borderRadius(this.theme.radiusPill)
+                .onClick(() => {
+                  void this.runLxResolveTest();
+                })
+            }
+            .width('100%')
+            .margin({ top: 8 })
+
+            if (this.sandboxResult) {
+              Text(this.sandboxSummary())
+                .fontSize(11.5)
+                .lineHeight(17)
+                .fontColor(this.sandboxAllOk() ? this.theme.success : this.theme.danger)
+                .width('100%')
+                .margin({ top: 8 })
+            }
+
+            if (this.lxResult.length > 0) {
+              Text(this.lxResult)
+                .fontSize(11.5)
+                .lineHeight(17)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+                .margin({ top: 8 })
+            }
+
+            if (this.lxResolveResult.length > 0) {
+              Text(this.lxResolveResult)
+                .fontSize(11.5)
+                .lineHeight(17)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+                .margin({ top: 8 })
+            }
           }
-          .padding(12)
+          .padding(14)
           .backgroundColor(this.theme.surface)
           .borderRadius(this.theme.radiusCard)
           .border({ width: 1, color: this.theme.border })

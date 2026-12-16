@@ -1,4 +1,4 @@
-import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { StorageService } from '../store/StorageService';
@@ -12,6 +12,17 @@ export default class EntryAbility extends UIAbility {
     StorageService.getInstance().init(this.context);
     AudioPlayerService.getInstance().attachContext(this.context);
     CacheService.getInstance().init(this.context);
+    // 初始系统深浅，供 Index 通过 @StorageProp 监听。
+    AppStorage.setOrCreate(
+      'systemDark',
+      this.context.config?.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK
+    );
+  }
+
+  onConfigurationUpdate(newConfig: Configuration): void {
+    const dark: boolean =
+      newConfig.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
+    AppStorage.setOrCreate('systemDark', dark);
   }
 
   onDestroy(): void {

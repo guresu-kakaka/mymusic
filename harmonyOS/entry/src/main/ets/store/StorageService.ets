@@ -8,10 +8,13 @@ import {
   PodcastFeed,
   PlaylistPlatform,
   PlaylistTrackRow,
+  PluginRecord,
   TasteSignal,
   TrackItem,
+  ThemeId,
   UserPlaylist,
 } from '../model/Types';
+import { getThemeById } from '../theme/Themes';
 
 const STORE_NAME = 'onkyo_unit01_prefs_v1';
 const KEY_SETTINGS = 'settings_json';
@@ -25,6 +28,7 @@ const KEY_TRANSCRIPT_PREFIX = 'transcript_';
 const KEY_TASTE_SIGNALS = 'taste_signals_json';
 const KEY_RECOMMEND_PREFIX = 'recommend_daily_';
 const KEY_MIGRATION_VERSION = 'migration_version_v1';
+const KEY_PLUGINS = 'plugin_records_json';
 
 // 旧版本落盘的宽松结构：字段可能缺失，歌单 items 甚至可能直接是 TrackItem[]。
 interface StoredTrack {
@@ -68,11 +72,15 @@ interface StoredPlaylist {
   originId?: string;
   originUrl?: string;
   createdAt?: number;
+  favorite?: boolean;
   items?: StoredPlaylistRow[];
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   themeId: 'eva01',
+  followSystemDark: false,
+  lightThemeId: 'ivoryGold',
+  darkThemeId: 'eva01',
   repeatMode: 'queue',
   mscdSiteUrl: 'https://mscdownload.pages.dev/',
   mscdMetingBaseUrl: 'https://api.qijieya.cn/meting/',
@@ -137,6 +145,9 @@ export class StorageService {
     if (!raw) {
       return {
         themeId: DEFAULT_SETTINGS.themeId,
+        followSystemDark: DEFAULT_SETTINGS.followSystemDark,
+        lightThemeId: DEFAULT_SETTINGS.lightThemeId,
+        darkThemeId: DEFAULT_SETTINGS.darkThemeId,
         repeatMode: DEFAULT_SETTINGS.repeatMode,
         mscdSiteUrl: DEFAULT_SETTINGS.mscdSiteUrl,
         mscdMetingBaseUrl: DEFAULT_SETTINGS.mscdMetingBaseUrl,
@@ -154,8 +165,16 @@ export class StorageService {
     }
     try {
       const parsed = JSON.parse(raw) as Partial<AppSettings>;
+      const baseThemeId: ThemeId = parsed.themeId ?? DEFAULT_SETTINGS.themeId;
+      const baseIsDark: boolean = getThemeById(baseThemeId).isDark;
+      // 旧版本只有单一 themeId：按其深浅归入对应偏好，另一深浅给默认主题。
+      const fallbackLight: ThemeId = baseIsDark ? 'ivoryGold' : baseThemeId;
+      const fallbackDark: ThemeId = baseIsDark ? baseThemeId : 'eva01';
       return {
-        themeId: parsed.themeId ?? DEFAULT_SETTINGS.themeId,
+        themeId: baseThemeId,
+        followSystemDark: parsed.followSystemDark ?? DEFAULT_SETTINGS.followSystemDark,
+        lightThemeId: parsed.lightThemeId ?? fallbackLight,
+        darkThemeId: parsed.darkThemeId ?? fallbackDark,
         repeatMode: parsed.repeatMode ?? DEFAULT_SETTINGS.repeatMode,
         mscdSiteUrl: parsed.mscdSiteUrl ?? DEFAULT_SETTINGS.mscdSiteUrl,
         mscdMetingBaseUrl: parsed.mscdMetingBaseUrl ?? DEFAULT_SETTINGS.mscdMetingBaseUrl,
@@ -181,6 +200,23 @@ export class StorageService {
 
   saveSettings(settings: AppSettings): void {
     this.putString(KEY_SETTINGS, JSON.stringify(settings));
+  }
+
+  loadPluginRecords(): PluginRecord[] {
+    const raw = this.getString(KEY_PLUGINS);
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as PluginRecord[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  savePluginRecords(records: PluginRecord[]): void {
+    this.putString(KEY_PLUGINS, JSON.stringify(records));
   }
 
   loadPlaylists(): UserPlaylist[] {
@@ -351,6 +387,7 @@ export class StorageService {
       originId: raw.originId || '',
       originUrl: raw.originUrl || '',
       createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
+      favorite: raw.favorite !== false,
       items: items,
     };
   }

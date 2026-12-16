@@ -419,7 +419,7 @@ export struct PodcastView {
               .fontColor(this.theme.textPrimary)
               .placeholderColor(this.theme.textMuted)
               .backgroundColor(this.theme.surfaceSoft)
-              .borderRadius(this.theme.isEndfield ? 0 : 12)
+              .borderRadius(12)
               .onChange((v: string) => {
                 this.dirQuery = v;
               })
@@ -512,7 +512,7 @@ export struct PodcastView {
                       Image(entry.artworkUrl)
                         .width(52)
                         .height(52)
-                        .borderRadius(this.theme.isEndfield ? 0 : 12)
+                        .borderRadius(12)
                         .backgroundColor(this.theme.surfaceSoft)
                         .objectFit(ImageFit.Cover)
                       Column({ space: 3 }) {
@@ -581,7 +581,7 @@ export struct PodcastView {
                 .fontColor(this.theme.textPrimary)
                 .placeholderColor(this.theme.textMuted)
                 .backgroundColor(this.theme.surfaceSoft)
-                .borderRadius(this.theme.isEndfield ? 0 : 12)
+                .borderRadius(12)
                 .onChange((v: string) => {
                   this.customRssUrl = v;
                 })
@@ -619,7 +619,7 @@ export struct PodcastView {
                     Image(feed.artworkUrl)
                       .width(52)
                       .height(52)
-                      .borderRadius(this.theme.isEndfield ? 0 : 12)
+                      .borderRadius(12)
                       .backgroundColor(this.theme.surfaceSoft)
                     Column({ space: 3 }) {
                       Text(`[${this.langBadge(feed.language)}] ${feed.title}`)

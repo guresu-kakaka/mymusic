@@ -104,7 +104,7 @@ export const THEME_LIST: ThemePalette[] = [
   {
     id: 'endfieldLight',
     name: '终末地工业 · 浅色',
-    subtitle: '高对比工业白底与警戒黄锐角',
+    subtitle: '高对比工业白底与警戒黄点缀',
     isDark: false,
     isEndfield: true,
     bgBase: '#ECEEEF',
@@ -122,8 +122,8 @@ export const THEME_LIST: ThemePalette[] = [
     textOnPrimary: '#FFFA00',
     success: '#1D8F5A',
     danger: '#D6382E',
-    radiusCard: 0,
-    radiusPill: 0,
+    radiusCard: 16,
+    radiusPill: 999,
     swatches: ['#ECEEEF', '#FFFA00', '#161616'],
   },
   {
@@ -147,8 +147,8 @@ export const THEME_LIST: ThemePalette[] = [
     textOnPrimary: '#111214',
     success: '#4CD48B',
     danger: '#F05248',
-    radiusCard: 0,
-    radiusPill: 0,
+    radiusCard: 16,
+    radiusPill: 999,
     swatches: ['#111214', '#FFFA00', '#30343B'],
   },
 ];
@@ -160,4 +160,24 @@ export function getThemeById(id: ThemeId): ThemePalette {
     }
   }
   return THEME_LIST[0];
+}
+
+// 主题是否为深色。
+export function isDarkTheme(id: ThemeId): boolean {
+  return getThemeById(id).isDark;
+}
+
+// 计算实际生效的主题：
+// 关闭跟随系统时用单一 themeId；开启时按系统深浅取 lightThemeId/darkThemeId。
+export function effectiveThemeId(
+  themeId: ThemeId,
+  followSystem: boolean,
+  systemDark: boolean,
+  lightThemeId: ThemeId,
+  darkThemeId: ThemeId
+): ThemeId {
+  if (!followSystem) {
+    return themeId;
+  }
+  return systemDark ? darkThemeId : lightThemeId;
 }
