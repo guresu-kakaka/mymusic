@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -11,12 +11,6 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
 import { State, usePlaybackState, useProgress } from 'react-native-track-player';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/themes';
@@ -124,27 +118,6 @@ export default function App() {
     setActiveRoute(tab);
   };
 
-  const routeProgress = useSharedValue(1);
-  const lastRootTabRef = useRef<RootTabKey | null>(null);
-
-  // A cheap solid veil fades away on root-tab switches: no full-screen
-  // transform or alpha on the navigation tree, so it stays on the compositor.
-  useEffect(() => {
-    const rootTab: RootTabKey | null =
-      activeRoute === 'Home' ? 'Home' : activeRoute === 'Mine' ? 'Mine' : null;
-    if (!rootTab || lastRootTabRef.current === rootTab) return;
-    lastRootTabRef.current = rootTab;
-    routeProgress.value = 0;
-    routeProgress.value = withTiming(1, {
-      duration: 240,
-      easing: Easing.out(Easing.quad),
-    });
-  }, [activeRoute, routeProgress]);
-
-  const veilStyle = useAnimatedStyle(() => ({
-    opacity: (1 - routeProgress.value) * 0.94,
-  }));
-
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
@@ -188,7 +161,7 @@ export default function App() {
                         fontSize: 16,
                         fontWeight: '700',
                       },
-                      animation: 'fade',
+                      animation: 'none',
                     }}
                   >
                     <Stack.Screen
@@ -223,15 +196,6 @@ export default function App() {
                     />
                   </Stack.Navigator>
                 </NavigationContainer>
-
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: theme.bgBase },
-                    veilStyle,
-                  ]}
-                />
               </View>
 
               {/* Always-present bottom dock across all screens */}
