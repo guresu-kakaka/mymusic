@@ -1,3 +1,5 @@
+**简体中文** | [English](./README.en.md)
+
 # OnkyoUnit01（音響再生装置 〇一）— 自由音源跨平台音乐与播客终端
 
 一款基于 **React Native + Expo Development Build（Prebuild）** 与 **HarmonyOS NEXT 原生 ArkTS** 打造的**纯本地单机跨平台（Android / iOS / HarmonyOS NEXT）音乐与播客播放器**。
