@@ -84,13 +84,13 @@ npx expo run:ios
 
 ---
 
-## 装机到纯血鸿蒙手机（HarmonyOS NEXT 5.0+ / API 12+）教程
+## 装机到纯血鸿蒙手机（HarmonyOS 6.1 / API 24+）教程
 
-仓库已提供独立纯原生 ArkTS / ArkUI 工程目录 [`harmonyOS/`](./harmonyOS/)（支持 120Hz 原生渲染、鸿蒙 `AVPlayer + AVSession` 后台播控中心、6 套主题、MSCD 优先歌单导入与播客双语字幕）。
+仓库已提供独立纯原生 ArkTS / ArkUI 工程目录 [`harmonyOS/`](./harmonyOS/)（当前版本 1.2.3，零三方运行时依赖；支持系统 `AVPlayer + AVSession` 后台播控、液态玻璃悬浮控件、6 套主题、网易云 / QQ 歌单导入与 MSCD 优先匹配、真实推荐歌单、歌单收藏、LX / JS 音源插件、播客双语字幕与系统播放意图）。完整功能清单与编译说明见 [harmonyOS/README.md](./harmonyOS/README.md)。
 
 ### 方式一：原生 `.hap` 编译安装（DevEco Studio 3 步）
 
-1. **安装 DevEco Studio**：从华为开发者联盟下载安装最新 **DevEco Studio 5.x**（自带 HarmonyOS NEXT API 12 SDK、`ohpm` 与 `hvigor`）。
+1. **安装 DevEco Studio**：下载与 HarmonyOS 6.1.1（API 24）匹配的 DevEco Studio 版本（自带对应 SDK、`ohpm` 与 `hvigor`）。
 2. **打开工程并自动签名**：
    - 在 DevEco Studio 中点击 **Open**，选择本仓库内的 `harmonyOS/` 目录。
    - 用数据线连接纯血鸿蒙手机（手机需在「设置 → 系统 → 开发者选项」打开 **USB 调试**）。
