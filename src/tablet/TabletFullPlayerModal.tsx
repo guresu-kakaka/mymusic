@@ -24,11 +24,91 @@ import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { formatDurationMs } from '@/theme/tokens';
 import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { VinylTurntable } from '@/components/VinylTurntable';
-import { RepeatMode, SubtitleDisplayMode } from '@/types';
+import { BilingualSubtitleLine, RepeatMode, SubtitleDisplayMode } from '@/types';
 
-const LINES_PER_PAGE = 8;
-const LINES_PER_SPREAD = LINES_PER_PAGE * 2;
 const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
+
+interface BookPageItem {
+  line: BilingualSubtitleLine;
+  globalIdx: number;
+}
+
+function estimateWeightedWidth(text: string): number {
+  let w = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    // CJK / full-width chars take ~1.0em, ASCII takes ~0.55em
+    w += code > 0x2e00 ? 1.0 : 0.56;
+  }
+  return w;
+}
+
+function estimateBookItemHeight(
+  line: BilingualSubtitleLine,
+  mode: SubtitleDisplayMode,
+  pageWidth: number
+): number {
+  const innerTextWidth = Math.max(160, pageWidth - 60);
+  let total = 18; // vertical padding (16) + 2px safety
+
+  if (mode !== 'translated' && line.original) {
+    const emPerLine = Math.max(10, innerTextWidth / 14.5);
+    const origLines = Math.max(1, Math.ceil(estimateWeightedWidth(line.original) / emPerLine));
+    total += origLines * 20;
+  }
+  if (mode !== 'original' && line.translated) {
+    const emPerLine = Math.max(11, innerTextWidth / 13.0);
+    const transLines = Math.max(1, Math.ceil(estimateWeightedWidth(line.translated) / emPerLine));
+    total += transLines * 18;
+  }
+  if (mode === 'bilingual' && line.original && line.translated) {
+    total += 3; // gap: 3
+  }
+  return total;
+}
+
+function paginateBookSpreads(
+  subtitles: BilingualSubtitleLine[],
+  mode: SubtitleDisplayMode,
+  pageWidth: number,
+  pageHeight: number
+): Array<{ left: BookPageItem[]; right: BookPageItem[] }> {
+  if (subtitles.length === 0) {
+    return [{ left: [], right: [] }];
+  }
+  const usableHeight = Math.max(220, pageHeight - 36);
+  const gapPx = 10;
+  const pages: BookPageItem[][] = [];
+  let curPage: BookPageItem[] = [];
+  let curHeight = 0;
+
+  for (let i = 0; i < subtitles.length; i++) {
+    const item: BookPageItem = { line: subtitles[i], globalIdx: i };
+    const h = estimateBookItemHeight(subtitles[i], mode, pageWidth);
+    const added = curPage.length === 0 ? h : gapPx + h;
+
+    if (curPage.length > 0 && curHeight + added > usableHeight) {
+      pages.push(curPage);
+      curPage = [item];
+      curHeight = h;
+    } else {
+      curPage.push(item);
+      curHeight += added;
+    }
+  }
+  if (curPage.length > 0) {
+    pages.push(curPage);
+  }
+
+  const spreads: Array<{ left: BookPageItem[]; right: BookPageItem[] }> = [];
+  for (let p = 0; p < pages.length; p += 2) {
+    spreads.push({
+      left: pages[p] ?? [],
+      right: pages[p + 1] ?? [],
+    });
+  }
+  return spreads.length > 0 ? spreads : [{ left: [], right: [] }];
+}
 
 export const TabletFullPlayerModal: React.FC = () => {
   const theme = useTheme();
@@ -69,8 +149,9 @@ export const TabletFullPlayerModal: React.FC = () => {
   const [showVinyl, setShowVinyl] = useState(true);
   const [barWidth, setBarWidth] = useState(320);
 
-  // Podcast two-page book spread state
+  // Podcast two-page book spread state (height-aware dynamic pagination)
   const [manualSpread, setManualSpread] = useState<number | null>(null);
+  const [bookPageSize, setBookPageSize] = useState({ width: 420, height: 480 });
   const lyricsScrollRef = useRef<ScrollView>(null);
 
   // Shimmering wave halo around the watercolor vinyl
@@ -127,12 +208,33 @@ export const TabletFullPlayerModal: React.FC = () => {
     return idx;
   }, [bilingualSubtitles, positionMs]);
 
-  const totalSpreads = Math.max(
-    1,
-    Math.ceil(bilingualSubtitles.length / LINES_PER_SPREAD)
+  const bookSpreads = useMemo(
+    () =>
+      paginateBookSpreads(
+        bilingualSubtitles,
+        settings.subtitleDisplayMode,
+        bookPageSize.width,
+        bookPageSize.height
+      ),
+    [
+      bilingualSubtitles,
+      settings.subtitleDisplayMode,
+      bookPageSize.width,
+      bookPageSize.height,
+    ]
   );
-  const autoSpread =
-    activeSubIdx >= 0 ? Math.floor(activeSubIdx / LINES_PER_SPREAD) : 0;
+
+  const totalSpreads = bookSpreads.length;
+  const autoSpread = useMemo(() => {
+    if (activeSubIdx < 0) return 0;
+    const found = bookSpreads.findIndex(
+      (sp) =>
+        sp.left.some((it) => it.globalIdx === activeSubIdx) ||
+        sp.right.some((it) => it.globalIdx === activeSubIdx)
+    );
+    return found >= 0 ? found : 0;
+  }, [bookSpreads, activeSubIdx]);
+
   const currentSpread =
     manualSpread !== null
       ? Math.max(0, Math.min(totalSpreads - 1, manualSpread))
@@ -142,21 +244,9 @@ export const TabletFullPlayerModal: React.FC = () => {
     setManualSpread(null);
   }, [currentTrack?.id, visible]);
 
-  const leftPageLines = useMemo(() => {
-    const start = currentSpread * LINES_PER_SPREAD;
-    return bilingualSubtitles.slice(start, start + LINES_PER_PAGE).map((line, i) => ({
-      line,
-      globalIdx: start + i,
-    }));
-  }, [bilingualSubtitles, currentSpread]);
-
-  const rightPageLines = useMemo(() => {
-    const start = currentSpread * LINES_PER_SPREAD + LINES_PER_PAGE;
-    return bilingualSubtitles.slice(start, start + LINES_PER_PAGE).map((line, i) => ({
-      line,
-      globalIdx: start + i,
-    }));
-  }, [bilingualSubtitles, currentSpread]);
+  const activeSpread = bookSpreads[currentSpread] ?? { left: [], right: [] };
+  const leftPageLines = activeSpread.left;
+  const rightPageLines = activeSpread.right;
 
   const cycleRepeat = () => {
     const order: RepeatMode[] = ['queue', 'track', 'shuffle'];
@@ -367,8 +457,20 @@ export const TabletFullPlayerModal: React.FC = () => {
               </View>
             ) : (
               <View style={styles.bookSpreadContainer}>
-                {/* Left Book Page (Lines 1..8 of spread) */}
+                {/* Left Book Page (height-packed, zero bottom clipping) */}
                 <ScrollView
+                  onLayout={(e) => {
+                    const w = Math.round(e.nativeEvent.layout.width);
+                    const h = Math.round(e.nativeEvent.layout.height);
+                    if (
+                      w > 120 &&
+                      h > 120 &&
+                      (Math.abs(w - bookPageSize.width) > 4 ||
+                        Math.abs(h - bookPageSize.height) > 4)
+                    ) {
+                      setBookPageSize({ width: w, height: h });
+                    }
+                  }}
                   style={[
                     styles.bookPage,
                     {
@@ -546,7 +648,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                 )}
               </View>
 
-              <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                 <Text
                   style={[styles.smallPodTitle, { color: theme.playerTextPrimary }]}
                   numberOfLines={1}
@@ -1166,17 +1268,15 @@ const styles = StyleSheet.create({
   podcastCornerDock: {
     position: 'absolute',
     left: 0,
+    right: 0,
     bottom: 0,
-    width: '62%',
-    minWidth: 480,
-    maxWidth: 680,
     height: 68,
     borderWidth: 0.75,
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    gap: 12,
+    paddingHorizontal: 16,
+    gap: 14,
   },
   smallPodCover: {
     width: 46,
