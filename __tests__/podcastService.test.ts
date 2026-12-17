@@ -9,7 +9,10 @@ import {
   EXTRA_PODCAST_LIBRARY,
   PODCAST_LIBRARY_CATALOG,
 } from '@/services/podcast/podcastCatalog';
-import { translateLinesToChinese } from '@/services/podcast/podcastTranslator';
+import {
+  mergeFragmentedCues,
+  translateLinesToChinese,
+} from '@/services/podcast/podcastTranslator';
 
 describe('Podcast RSS, Transcript & API helpers', () => {
   test('pureSha1Hex matches RFC 3174 standard test vectors', () => {
@@ -103,5 +106,21 @@ Today we examine global markets.`;
 
     const passthrough = await translateLinesToChinese(['你好，播客世界'], 'zh');
     expect(passthrough).toEqual(['你好，播客世界']);
+  });
+
+  test('mergeFragmentedCues merges sub-clauses across 17+ min without losing timestamps', () => {
+    const cues = [
+      { timeMs: 1020000, endMs: 1022500, text: 'When we look at' },
+      { timeMs: 1022800, endMs: 1025000, text: 'the global economy today.' },
+      { timeMs: 1026000, endMs: 1029000, text: 'Inflation is cooling.' },
+    ];
+    const merged = mergeFragmentedCues(cues, 'en');
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toEqual({
+      timeMs: 1020000,
+      endMs: 1025000,
+      text: 'When we look at the global economy today.',
+    });
+    expect(merged[1].timeMs).toBe(1026000);
   });
 });

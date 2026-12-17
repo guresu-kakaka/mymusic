@@ -14,4 +14,4 @@ export const APP_DISPLAY_NAME = IS_TABLET_HD
   ? '音響再生装置 〇一 HD'
   : '音響再生装置 〇一';
 
-export const HD_APP_VERSION = '1.0.4';
+export const HD_APP_VERSION = '1.0.5';
