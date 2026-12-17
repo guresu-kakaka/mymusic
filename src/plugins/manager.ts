@@ -151,6 +151,23 @@ class PluginManagerImpl {
       setFlag('lx_presets_bundle_v3');
     }
 
+    // One-time v4 migration: put LX sources first (-5..-1), MSCD second (0), keep fish disabled
+    if (!hasFlag('lx_first_mscd_second_v4')) {
+      const mscdEntry = this.registry.get('builtin_mscd');
+      if (mscdEntry) {
+        await PluginRepo.setPriority('builtin_mscd', 0);
+        await PluginRepo.setEnabled('builtin_mscd', true);
+        mscdEntry.record = { ...mscdEntry.record, priority: 0, enabled: true };
+      }
+      for (const [id, entry] of this.registry.entries()) {
+        if (id.startsWith('lx_fish') && entry.record.enabled) {
+          await PluginRepo.setEnabled(id, false);
+          entry.record = { ...entry.record, enabled: false };
+        }
+      }
+      setFlag('lx_first_mscd_second_v4');
+    }
+
     this.initialized = true;
     return this.listAll();
   }
@@ -519,12 +536,13 @@ class PluginManagerImpl {
       }
     };
 
-    const primary = this.getPlugin(track.pluginId);
-    if (primary) {
+    const tryPrimary = async () => {
+      const primary = this.getPlugin(track.pluginId);
+      if (!primary) return null;
       try {
         const res = await withTimeout(
           primary.getMediaSource(track),
-          7000,
+          3800,
           `primary:${primary.id}`
         );
         if (
@@ -541,14 +559,21 @@ class PluginManagerImpl {
       } catch (err) {
         console.warn(`[PluginManager] Primary source failed (${primary.id}):`, err);
       }
-    }
+      return null;
+    };
 
-    // Automatic fallback: prioritize MSCD first if not primary, then race remaining enabled plugins concurrently
+    // Automatic fallback order: non-fish LX sources first (-2), MSCD second (-1), others (0), fish last (2)
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
         const rank = (id: string) =>
-          id === 'builtin_mscd' ? -2 : id.startsWith('lx_fish') ? 2 : 0;
+          id.startsWith('lx_') && !id.startsWith('lx_fish')
+            ? -2
+            : id === 'builtin_mscd'
+              ? -1
+              : id.startsWith('lx_fish')
+                ? 2
+                : 0;
         const diff = rank(a.plugin.id) - rank(b.plugin.id);
         return diff !== 0 ? diff : a.record.priority - b.record.priority;
       })
@@ -562,13 +587,13 @@ class PluginManagerImpl {
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
       let searchRes = await withTimeout(
         plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 5),
-        6500,
+        4500,
         `search:${plugin.id}`
       );
       if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
         searchRes = await withTimeout(
           plugin.searchTracks(cleanTitle, 1, 5),
-          5500,
+          4000,
           `search2:${plugin.id}`
         );
       }
@@ -576,7 +601,7 @@ class PluginManagerImpl {
       if (!best) throw new Error('no_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
-        7000,
+        5000,
         `source:${plugin.id}`
       );
       if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');
@@ -589,25 +614,16 @@ class PluginManagerImpl {
       };
     };
 
-    const mscdIdx = others.findIndex((o) => o.plugin.id === 'builtin_mscd');
-    if (mscdIdx >= 0) {
-      try {
-        return await tryFallbackPlugin(others[mscdIdx].plugin);
-      } catch (err) {
-        console.warn('[PluginManager] MSCD fallback failed:', err);
-      }
-    }
-
-    const rest = others.filter((_, idx) => idx !== mscdIdx);
-    if (rest.length > 0) {
-      const raced = await new Promise<{
+    const runFallbacks = async () => {
+      if (others.length === 0) return null;
+      return await new Promise<{
         source: MediaSourceResult;
         resolvedPluginId: string;
         usedFallback: boolean;
       } | null>((resolve) => {
-        let remaining = rest.length;
+        let remaining = others.length;
         let settled = false;
-        for (const { plugin } of rest) {
+        for (const { plugin } of others) {
           void tryFallbackPlugin(plugin).then(
             (hit) => {
               if (!settled) {
@@ -625,7 +641,61 @@ class PluginManagerImpl {
           );
         }
       });
-      if (raced) return raced;
+    };
+
+    // Race primary against delayed parallel fallbacks (1.2s head start for primary):
+    // healthy primary wins instantly with zero extra requests; stalled primary never delays playlist playback!
+    const primaryHitOrNull = await new Promise<{
+      source: MediaSourceResult;
+      resolvedPluginId: string;
+      usedFallback: boolean;
+    } | null>((resolve) => {
+      let settled = false;
+      let primaryDone = false;
+      let fallbackDone = others.length === 0;
+      let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = (
+        res: {
+          source: MediaSourceResult;
+          resolvedPluginId: string;
+          usedFallback: boolean;
+        } | null
+      ) => {
+        if (settled) return;
+        settled = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+        resolve(res);
+      };
+
+      const startFallbacks = () => {
+        if (settled || others.length === 0) return;
+        void runFallbacks().then((hit) => {
+          fallbackDone = true;
+          if (hit) finish(hit);
+          else if (primaryDone) finish(null);
+        });
+      };
+
+      fallbackTimer = setTimeout(startFallbacks, 1200);
+
+      void tryPrimary().then((hit) => {
+        primaryDone = true;
+        if (hit) {
+          finish(hit);
+        } else {
+          if (fallbackTimer) {
+            clearTimeout(fallbackTimer);
+            fallbackTimer = null;
+          }
+          if (fallbackDone) finish(null);
+          else startFallbacks();
+        }
+      });
+    });
+
+    if (primaryHitOrNull) {
+      return primaryHitOrNull;
     }
 
     // Last-resort emergency mirror (vkeys Tencent) so playback still succeeds when upstream MSCD/LX servers are down

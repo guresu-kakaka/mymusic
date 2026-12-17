@@ -2,7 +2,7 @@
   "expo": {
     "name": "OnkyoUnit01",
     "slug": "onkyo-unit-01",
-    "version": "1.2.11",
+    "version": "1.2.12",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/icon.png",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.lumina.musicplayer",
-      "buildNumber": "14",
+      "buildNumber": "15",
       "infoPlist": {
         "CFBundleDisplayName": "音響再生装置 〇一",
         "UIBackgroundModes": [

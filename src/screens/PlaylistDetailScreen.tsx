@@ -26,7 +26,8 @@ import {
 import {
   extractCoreTitle,
   isExcludedPlaylistPlugin,
-  PREFERRED_PLAYLIST_PLUGIN_ID,
+  isPreferredLxPlugin,
+  SECONDARY_PLAYLIST_PLUGIN_ID,
 } from '@/services/importer/trackMatcher';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
@@ -90,9 +91,9 @@ export const PlaylistDetailScreen: React.FC = () => {
     list
       .filter((c) => !isExcludedPlaylistPlugin(c.pluginId))
       .sort((a, b) => {
-        const aMscd = a.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID ? 0 : 1;
-        const bMscd = b.pluginId === PREFERRED_PLAYLIST_PLUGIN_ID ? 0 : 1;
-        return aMscd - bMscd;
+        const rank = (id: string) =>
+          isPreferredLxPlugin(id) ? 0 : id === SECONDARY_PLAYLIST_PLUGIN_ID ? 1 : 2;
+        return rank(a.pluginId) - rank(b.pluginId);
       });
 
   const formatSourceTag = (pluginId: string): string => {

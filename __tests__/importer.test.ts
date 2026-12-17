@@ -256,7 +256,7 @@ describe('Track normalizer & matcher', () => {
     expect(best.track?.id).toBe('1');
   });
 
-  it('prefers MSCD over LX sources and completely excludes fish source', () => {
+  it('prefers LX sources first, MSCD second, and completely excludes fish source', () => {
     const raw = { title: '晴天', artist: '周杰伦', durationMs: 269000 };
     const fishCand: TrackMeta = {
       id: 'fish-1',
@@ -280,10 +280,14 @@ describe('Track normalizer & matcher', () => {
       durationMs: 269000,
     };
 
-    // Even when fish & lx appear first, MSCD wins
-    const picked = selectBestMatch(raw, [fishCand, lxCand, mscdCand]);
-    expect(picked.track?.pluginId).toBe('builtin_mscd');
-    expect(picked.track?.id).toBe('186016');
+    // LX wins first when both LX and MSCD match
+    const picked = selectBestMatch(raw, [fishCand, mscdCand, lxCand]);
+    expect(picked.track?.pluginId).toBe('lx_doubao_agg');
+    expect(picked.track?.id).toBe('lx-1');
+
+    // When only MSCD and Jamendo/Fish are present, MSCD wins second
+    const pickedMscd = selectBestMatch(raw, [fishCand, mscdCand]);
+    expect(pickedMscd.track?.pluginId).toBe('builtin_mscd');
 
     // If only fish is present, it must NOT be selected
     const fishOnly = selectBestMatch(raw, [fishCand]);
