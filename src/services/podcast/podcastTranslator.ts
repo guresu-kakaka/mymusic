@@ -62,19 +62,22 @@ export function mergeFragmentedCues(
   cues: RawTranscriptCue[],
   language: PodcastLanguage
 ): RawTranscriptCue[] {
-  if (cues.length <= 1) return cues;
+  if (cues.length === 0) return [];
+  // Ensure strictly monotonic start timestamps so binary/linear cue lookup never stalls
+  const sorted = [...cues].sort((a, b) => a.timeMs - b.timeMs);
+  if (sorted.length === 1) return sorted;
   const maxChars = language === 'ja' ? 75 : 150;
   const sentenceEndRe = /[.!?。！？…]$/;
 
   const merged: RawTranscriptCue[] = [];
   let cur: RawTranscriptCue = {
-    timeMs: cues[0].timeMs,
-    endMs: cues[0].endMs,
-    text: cues[0].text.replace(/\s+/g, ' ').trim(),
+    timeMs: sorted[0].timeMs,
+    endMs: sorted[0].endMs,
+    text: sorted[0].text.replace(/\s+/g, ' ').trim(),
   };
 
-  for (let i = 1; i < cues.length; i++) {
-    const next = cues[i];
+  for (let i = 1; i < sorted.length; i++) {
+    const next = sorted[i];
     const nextText = next.text.replace(/\s+/g, ' ').trim();
     if (!nextText) continue;
 
@@ -100,7 +103,7 @@ export function mergeFragmentedCues(
     } else {
       merged.push(cur);
       cur = {
-        timeMs: next.timeMs,
+        timeMs: Math.max(cur.timeMs, next.timeMs),
         endMs: next.endMs,
         text: nextText,
       };
@@ -171,11 +174,13 @@ export async function translateLinesToChinese(
                   {
                     role: 'system',
                     content:
-                      '你是专业播客双语字幕译者。请把输入的 JSON 数组逐条翻译为自然流畅的简体中文，保留专有名词准确度与口语语境。严格返回 JSON 对象 {"translations": [...]}，数组长度与顺序必须与输入完全一致。',
+                      '你是专业播客双语字幕译者。请把输入的每条带 id 的文本逐条翻译为自然流畅的简体中文，严禁合并或拆行。严格返回 JSON 对象 {"translations": [{"id": 0, "zh": "..."}, ...]}，每条 id 必须与输入完全一一对应。',
                   },
                   {
                     role: 'user',
-                    content: JSON.stringify({ items: slice }),
+                    content: JSON.stringify({
+                      items: slice.map((text, id) => ({ id, text })),
+                    }),
                   },
                 ],
               }),
@@ -192,26 +197,31 @@ export async function translateLinesToChinese(
             choices?: Array<{ message?: { content?: string } }>;
           };
           const rawContent = json.choices?.[0]?.message?.content || '';
-          const parsed = JSON.parse(rawContent) as { translations?: unknown[] };
-          if (
-            Array.isArray(parsed.translations) &&
-            parsed.translations.length === slice.length
-          ) {
-            for (let k = 0; k < slice.length; k++) {
-              const zh = String(parsed.translations[k] ?? '').trim();
-              results[start + k] = zh || slice[k];
-            }
-            llmCompleted += slice.length;
-            onProgress?.(llmCompleted, lines.length);
-          } else {
-            // Fall back to Google GTX for this specific batch only
-            const batchFallback = await translateLinesViaPublicEndpoints(slice, sl);
-            for (let k = 0; k < slice.length; k++) {
-              results[start + k] = batchFallback[k] || slice[k];
-            }
-            llmCompleted += slice.length;
-            onProgress?.(llmCompleted, lines.length);
+          const parsed = JSON.parse(rawContent) as {
+            translations?: Array<string | { id?: number; zh?: string; text?: string }>;
+          };
+          const byId = new Map<number, string>();
+          if (Array.isArray(parsed.translations)) {
+            parsed.translations.forEach((entry, arrIdx) => {
+              if (typeof entry === 'string') {
+                const clean = entry.trim();
+                if (clean) byId.set(arrIdx, clean);
+              } else if (entry && typeof entry === 'object') {
+                const id = typeof entry.id === 'number' ? entry.id : arrIdx;
+                const clean = String(entry.zh ?? entry.text ?? '').trim();
+                if (clean) byId.set(id, clean);
+              }
+            });
           }
+
+          // Fill any missing IDs individually so mid-batch shifts never happen
+          for (let k = 0; k < slice.length; k++) {
+            const hit = byId.get(k);
+            results[start + k] =
+              hit || (await translateSingleLinePublic(slice[k], sl)) || slice[k];
+          }
+          llmCompleted += slice.length;
+          onProgress?.(llmCompleted, lines.length);
         } catch {
           llmFailed = true;
           break;
@@ -279,8 +289,7 @@ async function translateLinesViaPublicEndpoints(
   onProgress?: (done: number, total: number) => void
 ): Promise<string[]> {
   const results: string[] = new Array(lines.length).fill('');
-  // Keep raw chunk <= 420 chars so Japanese UTF-8 URL-encoded length stays safely under ~3800 bytes
-  const SEP = '\n@@S@@\n';
+  // Keep raw chunk <= 400 chars so Japanese UTF-8 URL-encoded length stays safely under ~3600 bytes
   const chunks: Array<{ indices: number[]; texts: string[] }> = [];
   let curIndices: number[] = [];
   let curTexts: string[] = [];
@@ -288,7 +297,7 @@ async function translateLinesViaPublicEndpoints(
 
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].replace(/\s+/g, ' ').trim();
-    if ((curLen + t.length > 420 || curTexts.length >= 6) && curTexts.length > 0) {
+    if ((curLen + t.length > 400 || curTexts.length >= 5) && curTexts.length > 0) {
       chunks.push({ indices: curIndices, texts: curTexts });
       curIndices = [];
       curTexts = [];
@@ -296,7 +305,7 @@ async function translateLinesViaPublicEndpoints(
     }
     curIndices.push(i);
     curTexts.push(t);
-    curLen += t.length + SEP.length;
+    curLen += t.length + 10;
   }
   if (curTexts.length > 0) {
     chunks.push({ indices: curIndices, texts: curTexts });
@@ -304,8 +313,9 @@ async function translateLinesViaPublicEndpoints(
 
   let completed = 0;
   for (const chunk of chunks) {
-    const joined = chunk.texts.join(SEP);
-    let translatedParts: string[] | null = null;
+    // Prefix each line with an explicit numeric index tag [#k#] so misalignment is detectable
+    const joined = chunk.texts.map((t, k) => `[#${k}#] ${t}`).join('\n');
+    const byLocalIdx = new Map<number, string>();
 
     try {
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=zh-CN&dt=t&q=${encodeURIComponent(
@@ -318,12 +328,14 @@ async function translateLinesViaPublicEndpoints(
           const fullTranslated = (data[0] as unknown[])
             .map((seg) => (Array.isArray(seg) ? String(seg[0] ?? '') : ''))
             .join('');
-          const split = fullTranslated.split(/@@\s*S\s*@@/i);
-          if (
-            split.length === chunk.texts.length &&
-            split.every((part) => part.trim().length > 0)
-          ) {
-            translatedParts = split.map((s) => s.trim());
+          const tagRe = /\[#\s*(\d+)\s*#\]\s*([\s\S]*?)(?=(?:\[#\s*\d+\s*#\])|$)/g;
+          let m: RegExpExecArray | null;
+          while ((m = tagRe.exec(fullTranslated)) !== null) {
+            const idx = parseInt(m[1], 10);
+            const val = (m[2] || '').trim();
+            if (idx >= 0 && idx < chunk.texts.length && val) {
+              byLocalIdx.set(idx, val);
+            }
           }
         }
       }
@@ -331,14 +343,10 @@ async function translateLinesViaPublicEndpoints(
       // Fall back to line-by-line
     }
 
-    if (!translatedParts) {
-      translatedParts = await Promise.all(
-        chunk.texts.map((text) => translateSingleLinePublic(text, sl))
-      );
-    }
-
     for (let k = 0; k < chunk.indices.length; k++) {
-      results[chunk.indices[k]] = translatedParts[k] || chunk.texts[k];
+      const hit = byLocalIdx.get(k);
+      results[chunk.indices[k]] =
+        hit || (await translateSingleLinePublic(chunk.texts[k], sl)) || chunk.texts[k];
     }
     completed += chunk.indices.length;
     onProgress?.(completed, lines.length);
@@ -356,6 +364,7 @@ async function transcribeAudioViaWhisper(
   audioUrl: string,
   language: PodcastLanguage,
   settings: AppSettings,
+  trackDurationMs = 0,
   onStatus?: (msg: string) => void
 ): Promise<RawTranscriptCue[]> {
   const apiKey = settings.asrApiKey.trim();
@@ -375,21 +384,37 @@ async function transcribeAudioViaWhisper(
 
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const FileSystem = require('expo-file-system') as typeof import('expo-file-system');
-  const CHUNK_BYTES = 12 * 1024 * 1024; // 12 MB per chunk (well within 25 MB Whisper limit)
-  const MAX_CHUNKS = 10; // Up to 120 MB (~2 hours of podcast audio)
+  // 23 MB per chunk (under 25 MB Whisper limit): fits ~25-35 min podcasts in ONE un-split file (zero drift!)
+  const CHUNK_BYTES = 23 * 1024 * 1024;
+  const MAX_CHUNKS = 6; // Up to ~138 MB (~2+ hours)
 
-  // Probe total size via HEAD when available
+  // Resolve final CDN URL (avoids Dynamic Ad Insertion changing mid-episode across Range calls) & totalBytes
+  let resolvedAudioUrl = audioUrl;
   let totalBytes: number | null = null;
+  let etag: string | null = null;
   try {
-    const headRes = await fetchWithTimeout(audioUrl, 6000);
-    const cl = Number(headRes.headers.get('content-length') || '0');
-    if (Number.isFinite(cl) && cl > 0) totalBytes = cl;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const headRes = await fetch(audioUrl, {
+        method: 'HEAD',
+        redirect: 'follow',
+        signal: controller.signal,
+      });
+      if (headRes.url) resolvedAudioUrl = headRes.url;
+      const cl = Number(headRes.headers.get('content-length') || '0');
+      if (Number.isFinite(cl) && cl > 0) totalBytes = cl;
+      etag = headRes.headers.get('etag');
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
-    // Proceed without pre-known totalBytes
+    // Proceed with original audioUrl
   }
 
   const allCues: RawTranscriptCue[] = [];
   let cumulativeOffsetMs = 0;
+  let chunkCountUsed = 0;
 
   for (let chunkIdx = 0; chunkIdx < MAX_CHUNKS; chunkIdx++) {
     const startByte = chunkIdx * CHUNK_BYTES;
@@ -402,20 +427,25 @@ async function transcribeAudioViaWhisper(
     const tmpPath = `${FileSystem.cacheDirectory}pod_asr_${Date.now()}_${chunkIdx}.mp3`;
     onStatus?.(
       chunkIdx === 0
-        ? '正在下载第 1 段音频进行 AI 识别...'
+        ? '正在下载音频进行高精度 AI 识别...'
         : `正在识别第 ${chunkIdx + 1} 段音频（已对齐 ${Math.round(cumulativeOffsetMs / 60000)} 分钟）...`
     );
 
     try {
-      let dl = await FileSystem.downloadAsync(audioUrl, tmpPath, {
-        headers: {
-          Range: `bytes=${startByte}-${endByte}`,
-          'User-Agent': 'LuminaMusic/1.1',
-        },
+      const dlHeaders: Record<string, string> = {
+        Range: `bytes=${startByte}-${endByte}`,
+        'User-Agent': 'LuminaMusic/1.1',
+      };
+      if (chunkIdx > 0 && etag) {
+        dlHeaders['If-Range'] = etag;
+      }
+
+      let dl = await FileSystem.downloadAsync(resolvedAudioUrl, tmpPath, {
+        headers: dlHeaders,
       });
       if (dl.status < 200 || dl.status >= 300) {
         if (chunkIdx === 0) {
-          dl = await FileSystem.downloadAsync(audioUrl, tmpPath, {
+          dl = await FileSystem.downloadAsync(resolvedAudioUrl, tmpPath, {
             headers: { 'User-Agent': 'LuminaMusic/1.1' },
           });
           if (dl.status < 200 || dl.status >= 300) {
@@ -492,6 +522,7 @@ async function transcribeAudioViaWhisper(
         return parseTranscriptDocument(parsed.text, 'text/plain');
       }
 
+      chunkCountUsed += 1;
       cumulativeOffsetMs += Math.round(chunkEndSec * 1000);
 
       // Server returned HTTP 200 (entire file, ignoring Range) or we reached EOF
@@ -503,6 +534,23 @@ async function transcribeAudioViaWhisper(
         await FileSystem.deleteAsync(tmpPath, { idempotent: true });
       } catch {
         // Ignore cleanup errors
+      }
+    }
+  }
+
+  // Calibrate multi-chunk VBR drift against known episode duration when available
+  if (
+    chunkCountUsed > 1 &&
+    trackDurationMs > 60000 &&
+    cumulativeOffsetMs > 60000
+  ) {
+    const ratio = trackDurationMs / cumulativeOffsetMs;
+    if (ratio > 0.88 && ratio < 1.12 && Math.abs(trackDurationMs - cumulativeOffsetMs) > 2500) {
+      for (const cue of allCues) {
+        cue.timeMs = Math.round(cue.timeMs * ratio);
+        if (cue.endMs !== undefined) {
+          cue.endMs = Math.round(cue.endMs * ratio);
+        }
       }
     }
   }
@@ -563,12 +611,13 @@ export async function generateBilingualPodcastTranscript(params: {
     }
   }
 
-  // Tier 2: Whisper AI Full-Episode Audio Transcription (12MB sequential Range chunks)
+  // Tier 2: Whisper AI Full-Episode Audio Transcription (23MB chunks + VBR calibration)
   if (rawCues.length === 0 && settings.asrApiKey.trim() && extra?.audioUrl) {
     const cues = await transcribeAudioViaWhisper(
       extra.audioUrl,
       language,
       settings,
+      track.durationMs || 0,
       onStatus
     );
     if (cues.length > 0) {

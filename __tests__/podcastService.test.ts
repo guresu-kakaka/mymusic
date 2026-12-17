@@ -123,4 +123,48 @@ Today we examine global markets.`;
     });
     expect(merged[1].timeMs).toBe(1026000);
   });
+
+  test('mergeFragmentedCues sorts out-of-order timestamps monotonically and LLM path aligns by ID', async () => {
+    const unsorted = [
+      { timeMs: 8000, endMs: 11000, text: 'Second sentence.' },
+      { timeMs: 2000, endMs: 5000, text: 'First sentence.' },
+    ];
+    const merged = mergeFragmentedCues(unsorted, 'en');
+    expect(merged.map((c) => c.timeMs)).toEqual([2000, 8000]);
+
+    const origFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                translations: [
+                  { id: 1, zh: '第二句中文' },
+                  { id: 0, zh: '第一句中文' },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+    } as unknown as Response);
+
+    try {
+      const translated = await translateLinesToChinese(
+        ['First line.', 'Second line.'],
+        'en',
+        undefined,
+        {
+          asrApiKey: 'test-key',
+          asrBaseUrl: 'https://api.groq.com/openai/v1',
+        } as any
+      );
+      expect(translated).toEqual(['第一句中文', '第二句中文']);
+    } finally {
+      global.fetch = origFetch;
+    }
+  });
 });
