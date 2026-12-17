@@ -1,5 +1,5 @@
 import { request } from '@kit.BasicServicesKit';
-import { fileIo as fs, picker, fileShare } from '@kit.CoreFileKit';
+import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { CachedTrack, TrackItem } from '../model/Types';
@@ -48,25 +48,25 @@ export interface CachedFd {
   size: number;
 }
 
-export interface CacheMigrateResult {
-  moved: number;
+export interface CacheExportResult {
+  exported: number;
   failed: number;
+  missing: number;
+  cancelled: boolean;
+  failedTitles: string[];
 }
 
-// 公共音乐目录下的独立子文件夹名（ASCII，避免 URI 编码问题）。
-const PUBLIC_SUBDIR = 'mymusic';
-const AUDIO_EXT_RE = /\.(mp3|flac|m4a|ogg|aac|wav)$/i;
-// 目录持久化授权只使用 READ/WRITE（API11 起）。创建/删除由写权限隐含；
-// CREATE/DELETE 扩展位（API20+）若超出选择器实际授予范围，persist/activate 会报 13900001。
-const DIR_RW_MODE: fileShare.OperationMode =
-  (fileShare.OperationMode.READ_MODE |
-    fileShare.OperationMode.WRITE_MODE) as fileShare.OperationMode;
+interface ExportJob {
+  rec: CachedTrack;
+  src: string;
+  filename: string;
+}
 
 function sanitizeFilename(input: string): string {
   return input.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
 }
 
-// 清理歌名/歌手里的文件系统非法字符，避免在公共目录创建失败。
+// 清理歌名/歌手里的文件系统非法字符，避免导出时文件名异常。
 function safeNamePart(input: string): string {
   const cleaned = (input || '')
     .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
@@ -76,7 +76,7 @@ function safeNamePart(input: string): string {
   return cleaned.length > 0 ? cleaned.slice(0, 60) : 'unknown';
 }
 
-// 公共目录里使用可读文件名：“歌名 - 歌手_歌曲ID后8位.ext”，ID 后缀防止同名覆盖。
+// 导出文件名：“歌名 - 歌手_歌曲ID后8位.ext”，ID 后缀防止同名覆盖。
 function buildAudioFilename(title: string, artist: string, id: string, ext: string): string {
   const t = safeNamePart(title);
   const a = safeNamePart(artist);
@@ -106,16 +106,13 @@ function guessExtension(url: string): string {
 
 /**
  * 离线音频缓存：下载到应用沙箱 audio_cache，记录元数据与大小；
- * 播放时优先命中本地 file:// 路径。对齐安卓 cacheManager。
+ * 播放时优先命中本地文件。需要在系统文件管理中查看时，用 exportTracks 导出。
  */
 export class CacheService {
   private static instance: CacheService | null = null;
   private context: common.UIAbilityContext | null = null;
   private dir: string = '';
   private tasks: Map<string, request.DownloadTask> = new Map();
-  // 用户授权的公共音乐目录（系统 Music 下的 mymusic 子文件夹）；为空时回退应用沙箱。
-  private publicDirUri: string = '';
-  private publicDirName: string = '';
 
   static getInstance(): CacheService {
     if (!CacheService.instance) {
@@ -128,249 +125,6 @@ export class CacheService {
     this.context = context;
     this.dir = `${context.filesDir}/audio_cache`;
     this.ensureDir();
-    const store = StorageService.getInstance();
-    this.publicDirUri = store.getCacheDirUri();
-    this.publicDirName = store.getCacheDirName();
-    // 重启后持久化授权需重新激活才能读写。
-    if (this.publicDirUri.length > 0) {
-      void this.activatePublicDir();
-    }
-  }
-
-  hasPublicDir(): boolean {
-    return this.publicDirUri.length > 0;
-  }
-
-  getPublicDirName(): string {
-    return this.publicDirName;
-  }
-
-  getPublicDirUri(): string {
-    return this.publicDirUri;
-  }
-
-  async activatePublicDir(): Promise<void> {
-    if (!this.publicDirUri) {
-      return;
-    }
-    try {
-      await fileShare.activatePermission([{
-        uri: this.publicDirUri,
-        operationMode: DIR_RW_MODE,
-      }]);
-    } catch {
-      // 授权被系统回收或目录被删时，播放会按文件缺失处理；不主动清空配置，避免误删用户选择。
-    }
-  }
-
-  /**
-   * 拉起系统文件夹选择器，引导用户选择 Music（或任意父目录）。
-   * 选择后持久化读写授权，并在其下创建固定子文件夹 mymusic。
-   * 用户取消时返回 null。
-   */
-  /**
-   * 拉起系统文件夹选择器，引导用户选择 Music（或任意父目录）。
-   * 选择后持久化读写授权，并在其下创建固定子文件夹 mymusic。
-   * 用户取消时返回 null；系统不支持或授权/写入失败时抛出带中文信息的 Error。
-   */
-  async pickAndPersistMusicDir(): Promise<string | null> {
-    if (!this.context) {
-      throw new Error('缓存服务未初始化');
-    }
-
-    // 文件夹选择依赖 FolderSelection 系统能力；部分模拟器/设备不支持，选择器会退化成普通浏览。
-    let folderSupported = true;
-    try {
-      folderSupported = canIUse('SystemCapability.FileManagement.UserFileService.FolderSelection');
-    } catch (e) {
-      logError('canIUse FolderSelection failed', e);
-    }
-    logInfo(`FolderSelection supported=${folderSupported}`);
-    if (!folderSupported) {
-      throw new Error('当前设备/系统不支持选择文件夹，缓存仍会保存在应用内（可正常播放）');
-    }
-
-    let picked = '';
-    try {
-      const docPicker = new picker.DocumentViewPicker(this.context);
-      const result = await docPicker.select({
-        selectMode: picker.DocumentSelectMode.FOLDER,
-        maxSelectNumber: 1,
-      });
-      if (!result || result.length === 0) {
-        return null;
-      }
-      picked = result[0];
-    } catch (e) {
-      const msg = errMsg(e);
-      // 用户在选择器里取消（常见错误码 13900042 / 13900001 等），按取消处理，不弹错误。
-      if (msg.includes('cancel') || msg.includes('Cancel') || msg.includes('13900042') ||
-        msg.includes('13900001') || msg.includes('13900002')) {
-        logInfo('picker cancelled');
-        return null;
-      }
-      logError('picker select failed', e);
-      throw new Error(`打开文件夹选择器失败：${msg}`);
-    }
-    logInfo(`picked uri=${picked}`);
-
-    // 持久化授权（API12+ FILE_ACCESS_PERSIST 为 normal/system_grant），并立即激活。
-    let persisted = false;
-    try {
-      await fileShare.persistPermission([{
-        uri: picked,
-        operationMode: DIR_RW_MODE,
-      }]);
-      persisted = true;
-    } catch (e) {
-      // 持久化失败时本次会话仍有选择器授予的临时权限，继续尝试建目录与写入。
-      logError('persistPermission failed', e);
-    }
-    try {
-      await fileShare.activatePermission([{
-        uri: picked,
-        operationMode: DIR_RW_MODE,
-      }]);
-    } catch (e) {
-      logError('activatePermission failed', e);
-    }
-
-    let parentName = 'Music';
-    try {
-      const lastSeg = picked.split('/').pop();
-      if (lastSeg) {
-        parentName = decodeURIComponent(lastSeg);
-      }
-    } catch {
-      parentName = 'Music';
-    }
-
-    // 在所选父目录下创建独立子文件夹 mymusic；已存在则直接复用，无创建权限时降级为所选目录本身。
-    let finalUri = picked;
-    let displayName = parentName;
-    const subUri = `${picked}/${PUBLIC_SUBDIR}`;
-    let subReady = false;
-    try {
-      fs.mkdirSync(subUri, true);
-      subReady = true;
-    } catch (e) {
-      // mkdir 对“已存在”通常不抛；若仍失败，再用 access 判断一次。
-      try {
-        fs.accessSync(subUri);
-        subReady = true;
-      } catch (innerE) {
-        subReady = false;
-        logError('access subUri failed', innerE);
-      }
-      if (!subReady) {
-        logError('mkdir mymusic failed, fallback to picked root', e);
-      }
-    }
-    if (subReady) {
-      finalUri = subUri;
-      displayName = `${parentName}/${PUBLIC_SUBDIR}`;
-    }
-
-    // 写一个临时探针，确认当前授权确实可写，避免“选了目录但复制失败”。
-    const writable = await this.probeWritable(finalUri);
-    if (!writable) {
-      throw new Error('已选择文件夹，但应用没有写入权限，请重新选择并在系统弹窗中允许访问');
-    }
-
-    this.publicDirUri = finalUri;
-    this.publicDirName = displayName;
-    StorageService.getInstance().setCacheDir(finalUri, displayName);
-    logInfo(`cache dir set: ${finalUri} persisted=${persisted}`);
-    return finalUri;
-  }
-
-  // 在目标目录写删一个隐藏探针文件，验证读写权限。
-  private async probeWritable(dirUri: string): Promise<boolean> {
-    const probeUri = `${dirUri}/.mymusic_write_test`;
-    let fd = -1;
-    try {
-      const file = fs.openSync(probeUri, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE);
-      fd = file.fd;
-      fs.writeSync(fd, 'ok');
-      fs.closeSync(fd);
-      fd = -1;
-      try {
-        fs.unlinkSync(probeUri);
-      } catch {
-        // 探针删除失败不影响结论（隐藏文件）。
-      }
-      return true;
-    } catch (e) {
-      logError('probeWritable failed', e);
-      if (fd >= 0) {
-        try {
-          fs.closeSync(fd);
-        } catch {
-          // ignore
-        }
-      }
-      return false;
-    }
-  }
-
-  clearPublicDir(): void {
-    this.publicDirUri = '';
-    this.publicDirName = '';
-    StorageService.getInstance().clearCacheDir();
-  }
-
-  /**
-   * 选择公共目录后，把仍在应用沙箱里的旧缓存复制到 Music/mymusic 并删除沙箱文件。
-   * 已经在公共目录（URI）的记录跳过。返回成功迁移的数量。
-   */
-  async migrateSandboxToPublic(): Promise<CacheMigrateResult> {
-    if (!this.publicDirUri) {
-      const empty: CacheMigrateResult = { moved: 0, failed: 0 };
-      return empty;
-    }
-    const store = StorageService.getInstance();
-    const list = store.loadCachedTracks();
-    const prefix = this.dir.endsWith('/') ? this.dir : `${this.dir}/`;
-    let moved = 0;
-    let failed = 0;
-    for (let i = 0; i < list.length; i++) {
-      const rec = list[i];
-      // 只迁移仍在应用沙箱里的文件；已是公共 URI（file://docs/...）的跳过。
-      if (!rec.path || (!rec.path.startsWith(prefix) && rec.path !== this.dir)) {
-        continue;
-      }
-      const ext = extFromPath(rec.path, 'mp3');
-      const filename = buildAudioFilename(rec.title, rec.artist, rec.id, ext);
-      const target = `${this.publicDirUri}/${filename}`;
-      try {
-        let targetExists = false;
-        try {
-          targetExists = fs.statSync(target).size > 0;
-        } catch {
-          targetExists = false;
-        }
-        if (!targetExists) {
-          await fs.copyFile(rec.path, target);
-        }
-        try {
-          fs.unlinkSync(rec.path);
-        } catch {
-          // 沙箱旧文件删除失败不影响迁移结果。
-        }
-        rec.path = target;
-        moved++;
-      } catch (e) {
-        failed++;
-        logError(`migrate failed: ${rec.id}`, e);
-        // 单首迁移失败则保留原沙箱路径，下次可重试。
-      }
-    }
-    if (moved > 0) {
-      store.saveCachedTracks(list);
-    }
-    logInfo(`migrate done moved=${moved} failed=${failed}`);
-    const result: CacheMigrateResult = { moved, failed };
-    return result;
   }
 
   private ensureDir(): void {
@@ -403,7 +157,7 @@ export class CacheService {
     }
     try {
       if (fs.accessSync(record.path)) {
-        // 公共目录记录本身已是 file://docs/... URI，不能再拼前缀。
+        // 历史记录可能已是 file://docs/... URI，不能再拼前缀。
         return record.path.startsWith('file://') ? record.path : `file://${record.path}`;
       }
     } catch {
@@ -432,7 +186,7 @@ export class CacheService {
       return { fd: file.fd, size: stat.size };
     } catch (e) {
       logError(`openCachedFd failed: ${id} path=${record.path}`, e);
-      // 仅沙箱文件确认丢失时清理记录；公共 URI 可能只是授权临时失效，保留记录以便重新授权后重试。
+      // 仅沙箱文件确认丢失时清理记录；URI 可能只是授权临时失效，保留记录以便重试。
       if (!record.path.startsWith('file://')) {
         StorageService.getInstance().removeCachedTrack(id);
       }
@@ -497,7 +251,7 @@ export class CacheService {
       });
       task.on('complete', () => {
         this.tasks.delete(track.id);
-        this.persistDownloadedFile(track, filename, sandboxPath, resolve, reject);
+        this.persistDownloadedFile(track, sandboxPath, resolve, reject);
       });
       task.on('fail', (code: number) => {
         this.tasks.delete(track.id);
@@ -506,14 +260,13 @@ export class CacheService {
     });
   }
 
-  // 下载完成：若配置了公共音乐目录，复制到该目录并删除沙箱临时文件；失败则降级保留沙箱文件。
-  private async persistDownloadedFile(
+  // 下载完成：校验非空后写入缓存记录。
+  private persistDownloadedFile(
     track: TrackItem,
-    filename: string,
     sandboxPath: string,
     resolve: (record: CachedTrack) => void,
     reject: (error: Error) => void
-  ): Promise<void> {
+  ): void {
     let size = 0;
     try {
       size = fs.statSync(sandboxPath).size;
@@ -525,49 +278,153 @@ export class CacheService {
       return;
     }
 
-    let finalPath = sandboxPath;
-    if (this.publicDirUri.length > 0) {
-      const targetPath = `${this.publicDirUri}/${filename}`;
-      try {
-        let targetExists = false;
-        try {
-          targetExists = fs.statSync(targetPath).size > 0;
-        } catch {
-          targetExists = false;
-        }
-        if (!targetExists) {
-          await fs.copyFile(sandboxPath, targetPath);
-        }
-        try {
-          fs.unlinkSync(sandboxPath);
-        } catch {
-          // 沙箱临时文件删除失败不影响播放。
-        }
-        finalPath = targetPath;
-        try {
-          size = fs.statSync(targetPath).size;
-        } catch {
-          // 复制后大小读取失败时沿用下载大小。
-        }
-      } catch (e) {
-        // 公共目录写入失败（授权失效/空间不足等）：降级使用沙箱文件。
-        logError('copy to public dir failed, fallback sandbox', e);
-        finalPath = sandboxPath;
-      }
-    }
-
     const record: CachedTrack = {
       id: track.id,
       title: track.title,
       artist: track.artist,
       album: track.album,
       coverUrl: track.coverUrl,
-      path: finalPath,
+      path: sandboxPath,
       size: size,
       cachedAt: Date.now(),
     };
     StorageService.getInstance().upsertCachedTrack(record);
     resolve(record);
+  }
+
+  /**
+   * 把缓存音频通过系统“保存文件”选择器导出到用户指定位置（文件管理可见）。
+   * 系统保存选择器会预置空文件并返回已授权 URI（autoCreateEmptyFile 默认 true），
+   * 因此这里只需用 fd 把源文件内容写入目标 URI；不要对 docs URI 自行 CREATE，
+   * 否则在手机端会报 13900002/13900001。支持一次批量导出（newFileNames 多个）。
+   * 用户取消时 cancelled=true，不视为错误。
+   */
+  async exportTracks(ids: string[]): Promise<CacheExportResult> {
+    const cancelledResult = (missing: number): CacheExportResult => {
+      return { exported: 0, failed: 0, missing, cancelled: true, failedTitles: [] };
+    };
+    if (!this.context || ids.length === 0) {
+      return { exported: 0, failed: 0, missing: 0, cancelled: false, failedTitles: [] };
+    }
+
+    const all = StorageService.getInstance().loadCachedTracks();
+    const jobs: ExportJob[] = [];
+    const usedNames = new Set<string>();
+    let missing = 0;
+
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      let rec: CachedTrack | null = null;
+      for (let j = 0; j < all.length; j++) {
+        if (all[j].id === id) {
+          rec = all[j];
+          break;
+        }
+      }
+      if (!rec) {
+        missing++;
+        continue;
+      }
+      let readable = false;
+      try {
+        const st = fs.statSync(rec.path);
+        readable = st.size > 0;
+      } catch {
+        readable = false;
+      }
+      if (!readable) {
+        missing++;
+        continue;
+      }
+
+      const ext = extFromPath(rec.path, 'mp3');
+      let filename = buildAudioFilename(rec.title, rec.artist, rec.id, ext);
+      // 同一批内文件名去重（ID 后 8 位理论上唯一，这里做兜底）。
+      const dot = filename.lastIndexOf('.');
+      const base = dot > 0 ? filename.slice(0, dot) : filename;
+      const suffix = dot > 0 ? filename.slice(dot) : '';
+      let n = 1;
+      while (usedNames.has(filename.toLowerCase())) {
+        filename = `${base}_${n}${suffix}`;
+        n++;
+      }
+      usedNames.add(filename.toLowerCase());
+      jobs.push({ rec, src: rec.path, filename });
+    }
+
+    if (jobs.length === 0) {
+      return { exported: 0, failed: 0, missing, cancelled: false, failedTitles: [] };
+    }
+
+    let uris: string[] = [];
+    try {
+      const options = new picker.DocumentSaveOptions();
+      options.newFileNames = jobs.map((j) => j.filename);
+      const docPicker = new picker.DocumentViewPicker(this.context);
+      uris = await docPicker.save(options);
+    } catch (e) {
+      const msg = errMsg(e);
+      if (msg.includes('cancel') || msg.includes('Cancel') || msg.includes('13900042')) {
+        return cancelledResult(missing);
+      }
+      logError('export save picker failed', e);
+      throw new Error(`打开保存选择器失败：${msg}`);
+    }
+    if (!uris || uris.length === 0) {
+      return cancelledResult(missing);
+    }
+
+    let exported = 0;
+    let failed = 0;
+    const failedTitles: string[] = [];
+    const pairCount = Math.min(uris.length, jobs.length);
+
+    for (let i = 0; i < pairCount; i++) {
+      const job = jobs[i];
+      let srcFd = -1;
+      let dstFd = -1;
+      try {
+        srcFd = fs.openSync(job.src, fs.OpenMode.READ_ONLY).fd;
+        // 目标文件已由系统选择器创建，仅截断写入；不带 CREATE。
+        dstFd = fs.openSync(uris[i], fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC).fd;
+        const buffer = new ArrayBuffer(256 * 1024);
+        let readLen = 0;
+        while ((readLen = fs.readSync(srcFd, buffer)) > 0) {
+          fs.writeSync(dstFd, buffer, { length: readLen });
+        }
+        exported++;
+      } catch (e) {
+        failed++;
+        failedTitles.push(job.rec.title);
+        logError(`export copy failed: ${job.rec.id}`, e);
+      } finally {
+        if (srcFd >= 0) {
+          try {
+            fs.closeSync(srcFd);
+          } catch {
+            // ignore
+          }
+        }
+        if (dstFd >= 0) {
+          try {
+            fs.closeSync(dstFd);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    }
+
+    // 系统返回 URI 少于请求数量时，剩余文件按失败计（用户可能在批量保存时取消了部分）。
+    if (uris.length < jobs.length) {
+      for (let i = uris.length; i < jobs.length; i++) {
+        failed++;
+        failedTitles.push(jobs[i].rec.title);
+      }
+    }
+
+    logInfo(`export done exported=${exported} failed=${failed} missing=${missing}`);
+    return { exported, failed, missing, cancelled: false, failedTitles };
   }
 
   removeTrack(id: string): void {
@@ -583,24 +440,7 @@ export class CacheService {
   }
 
   clearAll(): void {
-    if (this.publicDirUri.length > 0) {
-      // 公共目录是用户可见的 Music/mymusic，只删除音频文件，避免误删其他内容。
-      try {
-        const names = fs.listFileSync(this.publicDirUri);
-        for (let i = 0; i < names.length; i++) {
-          if (!AUDIO_EXT_RE.test(names[i])) {
-            continue;
-          }
-          try {
-            fs.unlinkSync(`${this.publicDirUri}/${names[i]}`);
-          } catch {
-            // 忽略单个文件删除失败。
-          }
-        }
-      } catch {
-        // 目录不存在或授权失效时忽略。
-      }
-    } else if (this.dir) {
+    if (this.dir) {
       try {
         const names = fs.listFileSync(this.dir);
         for (let i = 0; i < names.length; i++) {

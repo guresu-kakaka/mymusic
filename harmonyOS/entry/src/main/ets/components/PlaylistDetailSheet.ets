@@ -87,12 +87,12 @@ export struct PlaylistDetailSheet {
   @Prop simpleMode: boolean = false;
   @Prop showRemove: boolean = false;
   @Prop showClear: boolean = false;
-  // 离线缓存列表：头部“缓存位置”入口（选择系统 Music 目录）。
-  @Prop showCacheLocation: boolean = false;
-  @Prop cacheLocationLabel: string = '位置';
+  // 离线缓存列表：头部“导出”入口（系统保存选择器，把缓存写到用户指定目录）。
+  @Prop showExportAll: boolean = false;
+  @Prop exportLabel: string = '导出';
   onRemoveTrack: (track: TrackItem) => void = () => {};
   onClearAll: () => void = () => {};
-  onCacheLocation: () => void = () => {};
+  onExportAll: () => void = () => {};
 
   // 行内“我喜欢”：已收藏 id 列表 + 切换回调（导入歌单与我喜欢/最近等聚合列表共用）。
   @Prop favoriteIds: string[] = [];
@@ -522,9 +522,10 @@ export struct PlaylistDetailSheet {
           .onClick(() => this.toggleFavPlaylist())
         }
 
-        if (this.simpleMode && this.showCacheLocation) {
-          Row() {
-            Text(this.cacheLocationLabel)
+        if (this.simpleMode && this.showExportAll && this.playlist.items.length > 0) {
+          Row({ space: 6 }) {
+            AppIcon({ iconResource: $r('app.media.ic_upload'), iconSize: 16, iconColor: this.theme.primary })
+            Text(this.exportLabel)
               .fontSize(13)
               .fontColor(this.theme.primary)
           }
@@ -534,7 +535,7 @@ export struct PlaylistDetailSheet {
           .justifyContent(FlexAlign.Center)
           .backgroundColor(this.theme.surface)
           .border({ width: 1, color: this.theme.border })
-          .onClick(() => this.onCacheLocation())
+          .onClick(() => this.onExportAll())
         }
 
         if (this.simpleMode && this.showClear && this.playlist.items.length > 0) {
@@ -805,7 +806,7 @@ export struct PlaylistDetailSheet {
             }
           }, (row: PlaylistTrackRow) => row.rowId)
 
-          if (this.playlist.items.length === 0 && this.showCacheLocation) {
+          if (this.playlist.items.length === 0 && this.showExportAll) {
             ListItem() {
               Column({ space: 10 }) {
                 AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 34, iconColor: this.theme.textMuted })
@@ -813,7 +814,7 @@ export struct PlaylistDetailSheet {
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.theme.textSecondary)
-                Text('在播放页点击「缓存」即可离线保存；也可先点上方“位置”选择系统 Music 文件夹。')
+                Text('在播放页点击「缓存」即可离线保存；缓存后可点上方「导出」保存到文件。')
                   .fontSize(12)
                   .fontColor(this.theme.textMuted)
                   .textAlign(TextAlign.Center)

@@ -405,8 +405,7 @@ struct Index {
   @State cachingId: string = '';
   @State cacheProgress: number = 0;
   @State cacheSheetVisible: boolean = false;
-  @State cacheDirName: string = '';
-  @State cacheAskDismissed: boolean = false;
+  @State exportingCache: boolean = false;
 
   // Library & Podcasts
   @State playlists: UserPlaylist[] = [];
@@ -463,8 +462,6 @@ struct Index {
     this.tasteSignals = store.loadTasteSignals();
     this.searchHistory = store.loadSearchHistory();
     this.cachedTracks = store.loadCachedTracks();
-    this.cacheDirName = CacheService.getInstance().getPublicDirName();
-    this.cacheAskDismissed = store.isCacheAskDismissed();
     this.podcastFeeds = this.mergeBuiltinPodcastFeeds(
       store.loadPodcastFeeds(DEFAULT_PODCAST_FEEDS)
     );
@@ -1780,67 +1777,52 @@ struct Index {
       CacheService.getInstance().isCached(this.currentTrack.id);
   }
 
-  private async chooseCacheDir(): Promise<boolean> {
-    try {
-      const uri = await CacheService.getInstance().pickAndPersistMusicDir();
-      if (!uri) {
-        return false; // 用户在系统选择器里取消
-      }
-      this.cacheDirName = CacheService.getInstance().getPublicDirName();
-      const migrateResult = await CacheService.getInstance().migrateSandboxToPublic();
-      const moved = migrateResult.moved;
-      const failed = migrateResult.failed;
-      this.cachedTracks = StorageService.getInstance().loadCachedTracks();
-      let message = moved > 0 ? `已迁移 ${moved} 首到音乐文件夹` : '缓存将保存到系统音乐文件夹';
-      if (failed > 0) {
-        message += `，${failed} 首迁移失败仍保留在应用内`;
-      }
-      promptAction.showToast({ message, duration: 2400 });
-      return true;
-    } catch (e) {
-      const message = (e as Error)?.message || '选择文件夹失败';
-      promptAction.showToast({ message, duration: 2800 });
-      return false;
+  // 把缓存音频通过系统“保存文件”选择器导出到用户指定目录（文件管理可见）。
+  private async exportCachedTracks(ids: string[]): Promise<void> {
+    if (this.exportingCache || ids.length === 0) {
+      return;
     }
-  }
-
-  private resetCacheDir(): void {
-    CacheService.getInstance().clearPublicDir();
-    this.cacheDirName = '';
-    promptAction.showToast({ message: '已恢复为应用内缓存', duration: 1600 });
-  }
-
-  private async onCacheLocationClick(): Promise<void> {
-    const has = CacheService.getInstance().hasPublicDir();
+    this.exportingCache = true;
     try {
-      const res = await promptAction.showDialog({
-        title: '缓存保存位置',
-        message: has
-          ? `当前保存到：${this.cacheDirName || '系统音乐文件夹'}\n缓存文件可在系统文件管理中查看；若重启后无法写入，可重新选择文件夹。`
-          : '当前保存在应用内，系统文件管理中不可见。\n选择系统「音乐 / Music」文件夹后，会在其中新建 mymusic 子文件夹；若没有 Music，选 Documents、Download 等任意目录也可以。',
-        buttons: has
-          ? [
-              { text: '取消', color: this.theme.textSecondary },
-              { text: '恢复应用内', color: '#E5484D' },
-              { text: '更换文件夹', color: this.theme.primary },
-            ]
-          : [
-              { text: '取消', color: this.theme.textSecondary },
-              { text: '选择文件夹', color: this.theme.primary },
-            ],
-      });
-      if (has) {
-        if (res.index === 2) {
-          await this.chooseCacheDir();
-        } else if (res.index === 1) {
-          this.resetCacheDir();
+      const result = await CacheService.getInstance().exportTracks(ids);
+      if (result.cancelled) {
+        return;
+      }
+      if (result.exported > 0 && result.failed === 0 && result.missing === 0) {
+        promptAction.showToast({ message: `已导出 ${result.exported} 首到所选位置`, duration: 2000 });
+      } else if (result.exported > 0) {
+        let message = `成功导出 ${result.exported} 首`;
+        if (result.failed > 0) {
+          message += `，${result.failed} 首失败`;
         }
-      } else if (res.index === 1) {
-        await this.chooseCacheDir();
+        if (result.missing > 0) {
+          message += `，${result.missing} 首文件缺失`;
+        }
+        promptAction.showToast({ message, duration: 2400 });
+      } else if (result.missing > 0) {
+        promptAction.showToast({ message: '缓存文件已缺失，无法导出', duration: 2200 });
+      } else {
+        promptAction.showToast({ message: '导出失败，请稍后重试', duration: 2200 });
       }
-    } catch {
-      // 用户取消
+    } catch (e) {
+      const message = (e as Error)?.message || '导出失败';
+      promptAction.showToast({ message, duration: 2400 });
+    } finally {
+      this.exportingCache = false;
     }
+  }
+
+  private exportAllCached(): void {
+    if (this.cachedTracks.length === 0) {
+      promptAction.showToast({ message: '暂无缓存可导出', duration: 1600 });
+      return;
+    }
+    const ids = this.cachedTracks.map((c: CachedTrack) => c.id);
+    void this.exportCachedTracks(ids);
+  }
+
+  private exportOneCached(c: CachedTrack): void {
+    void this.exportCachedTracks([c.id]);
   }
 
   private async cacheCurrentTrack(): Promise<void> {
@@ -1867,29 +1849,6 @@ struct Index {
         // 用户取消
       }
       return;
-    }
-
-    // 首次缓存且未选择公共目录时，引导一次保存到系统 Music（可“不再提示”）。
-    if (!CacheService.getInstance().hasPublicDir() && !this.cacheAskDismissed) {
-      try {
-        const ask = await promptAction.showDialog({
-          title: '缓存到系统音乐文件夹？',
-          message: '可选择系统「音乐/Music」文件夹，缓存会放入其中的 mymusic 子文件夹，方便在文件管理和其他播放器中查看；没有 Music 时选任意目录即可。',
-          buttons: [
-            { text: '暂不', color: this.theme.textSecondary },
-            { text: '不再提示', color: this.theme.textSecondary },
-            { text: '去选择', color: this.theme.primary },
-          ],
-        });
-        if (ask.index === 2) {
-          await this.chooseCacheDir();
-        } else if (ask.index === 1) {
-          StorageService.getInstance().setCacheAskDismissed();
-          this.cacheAskDismissed = true;
-        }
-      } catch {
-        // 用户取消引导，继续使用应用内缓存。
-      }
     }
 
     this.cachingId = track.id;
@@ -2363,12 +2322,15 @@ struct Index {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
           Blank()
-          Text(this.cacheDirName ? 'Music' : '位置')
-            .fontSize(12)
-            .fontColor(this.theme.primary)
-            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-            .onClick(() => this.onCacheLocationClick())
           if (this.cachedTracks.length > 0) {
+            Row({ space: 3 }) {
+              AppIcon({ iconResource: $r('app.media.ic_upload'), iconSize: 13, iconColor: this.theme.primary })
+              Text(this.exportingCache ? '导出中' : '导出')
+                .fontSize(12)
+                .fontColor(this.theme.primary)
+            }
+            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+            .onClick(() => this.exportAllCached())
             Text('清空')
               .fontSize(12.5)
               .fontColor('#E5484D')
@@ -2394,9 +2356,7 @@ struct Index {
             Text('在播放页点击「缓存」即可离线收听')
               .fontSize(11.5)
               .fontColor(this.theme.textMuted)
-            Text(this.cacheDirName
-              ? `保存位置：${this.cacheDirName}`
-              : '当前为应用内缓存，可点右上角「位置」改到系统 Music')
+            Text('缓存保存在应用内，可点右上角「导出」保存到文件')
               .fontSize(11)
               .fontColor(this.theme.textMuted)
               .textAlign(TextAlign.Center)
@@ -2435,6 +2395,9 @@ struct Index {
                   .layoutWeight(1)
                   .alignItems(HorizontalAlign.Start)
 
+                  AppIcon({ iconResource: $r('app.media.ic_upload'), iconSize: 15, iconColor: this.theme.textSecondary })
+                    .padding(8)
+                    .onClick(() => this.exportOneCached(c))
                   AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 15, iconColor: this.theme.primary })
                     .padding(8)
                     .onClick(() => this.playCachedTrack(c))
@@ -3256,12 +3219,12 @@ struct Index {
           simpleMode: this.activePlaylistId.startsWith('virtual_'),
           showRemove: this.activePlaylistId === 'virtual_cache',
           showClear: this.activePlaylistId === 'virtual_cache',
-          showCacheLocation: this.activePlaylistId === 'virtual_cache',
-          cacheLocationLabel: this.cacheDirName ? 'Music' : '位置',
+          showExportAll: this.activePlaylistId === 'virtual_cache',
+          exportLabel: '导出',
           onRemoveTrack: (t: TrackItem) => this.removeCachedFromList(t),
           onClearAll: () => this.clearCachedFromList(),
-          onCacheLocation: () => {
-            void this.onCacheLocationClick();
+          onExportAll: () => {
+            this.exportAllCached();
           },
           favoriteIds: this.favorites.map((f: TrackItem) => f.id),
           onToggleFavoriteTrack: (t: TrackItem) => this.toggleFavoriteTrack(t),

@@ -24,9 +24,6 @@ const KEY_PODCAST_FEEDS = 'podcast_feeds_json';
 const KEY_HISTORY = 'play_history_json';
 const KEY_SEARCH_HISTORY = 'search_history_json';
 const KEY_CACHED_TRACKS = 'cached_tracks_json';
-const KEY_CACHE_DIR_URI = 'cache_dir_uri';
-const KEY_CACHE_DIR_NAME = 'cache_dir_name';
-const KEY_CACHE_ASK_DISMISSED = 'cache_ask_dismissed';
 const KEY_TRANSCRIPT_PREFIX = 'transcript_';
 const KEY_TASTE_SIGNALS = 'taste_signals_json';
 const KEY_RECOMMEND_PREFIX = 'recommend_daily_';
@@ -518,33 +515,6 @@ export class StorageService {
 
   clearCachedTracks(): void {
     this.saveCachedTracks([]);
-  }
-
-  // 公共音乐目录（系统 Music 下的独立子文件夹）持久化授权信息。
-  getCacheDirUri(): string {
-    return this.getString(KEY_CACHE_DIR_URI);
-  }
-
-  getCacheDirName(): string {
-    return this.getString(KEY_CACHE_DIR_NAME);
-  }
-
-  setCacheDir(uri: string, name: string): void {
-    this.putString(KEY_CACHE_DIR_URI, uri);
-    this.putString(KEY_CACHE_DIR_NAME, name);
-  }
-
-  clearCacheDir(): void {
-    this.putString(KEY_CACHE_DIR_URI, '');
-    this.putString(KEY_CACHE_DIR_NAME, '');
-  }
-
-  isCacheAskDismissed(): boolean {
-    return this.getString(KEY_CACHE_ASK_DISMISSED) === '1';
-  }
-
-  setCacheAskDismissed(): void {
-    this.putString(KEY_CACHE_ASK_DISMISSED, '1');
   }
 
   loadPodcastFeeds(defaults: PodcastFeed[]): PodcastFeed[] {
