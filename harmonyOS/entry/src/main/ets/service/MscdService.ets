@@ -201,16 +201,39 @@ function isTrialAudio(data: NeteaseUrlDataItem | undefined, track: TrackItem): b
   return false;
 }
 
+/** 单个取流端点的诊断信息，用于失败时在错误条/日志中定位是接口故障还是试听。 */
+export interface MscdEndpointDiag {
+  name: string;
+  ok: boolean;
+  status: number;
+  ms: number;
+  detail: string;
+}
+
+export interface MscdResolveResult {
+  urls: string[];
+  diag: MscdEndpointDiag[];
+}
+
+interface EndpointResult {
+  status: number;
+  detail: string;
+  url?: string;
+}
+
 /**
- * 按优先级返回可播放的候选直链。播放层会在 prepared 后用真实时长二次校验，
- * 试听/截断候选会被自动跳过并尝试下一个。
+ * 按优先级返回可播放的候选直链与逐端点诊断。播放层会在 prepared 后用真实时长
+ * 二次校验，试听/截断候选会被自动跳过并尝试下一个。
  */
-export async function resolveMscdAudioCandidates(
+export async function resolveMscdAudioCandidatesDetailed(
   track: TrackItem,
   settings: AppSettings
-): Promise<string[]> {
+): Promise<MscdResolveResult> {
   if (track.pluginId === 'builtin_podcast' && track.audioUrl) {
-    return [track.audioUrl];
+    return {
+      urls: [track.audioUrl],
+      diag: [{ name: 'podcast', ok: true, status: 200, ms: 0, detail: 'direct audioUrl' }],
+    };
   }
 
   const metingBase = normalizeBase(settings.mscdMetingBaseUrl, 'https://api.qijieya.cn/meting/');
@@ -219,6 +242,7 @@ export async function resolveMscdAudioCandidates(
   const brLevel = br >= 2000 ? 999000 : br >= 320 ? 320000 : br >= 192 ? 192000 : 128000;
 
   const candidates: string[] = [];
+  const diag: MscdEndpointDiag[] = [];
   const seen = new Set<string>();
   const push = (raw: string): void => {
     if (!raw || !raw.startsWith('http')) {
@@ -231,42 +255,96 @@ export async function resolveMscdAudioCandidates(
     }
   };
 
+  const runEndpoint = async (
+    name: string,
+    fn: () => Promise<EndpointResult | null>
+  ): Promise<void> => {
+    const started = Date.now();
+    try {
+      const r = await fn();
+      const ms = Date.now() - started;
+      if (r) {
+        diag.push({
+          name,
+          ok: r.status >= 200 && r.status < 300,
+          status: r.status,
+          ms,
+          detail: r.detail,
+        });
+        if (r.url) {
+          push(r.url);
+        }
+      } else {
+        diag.push({ name, ok: false, status: 0, ms, detail: 'empty response' });
+      }
+    } catch (e) {
+      const msg = (e as Error)?.message ?? String(e);
+      diag.push({ name, ok: false, status: 0, ms: Date.now() - started, detail: msg });
+    }
+  };
+
+  const describeItem = (item: NeteaseUrlDataItem | undefined, trial: boolean): string => {
+    if (!item) {
+      return 'data empty';
+    }
+    return `fee=${item.fee ?? '-'} time=${item.time ?? 0} size=${item.size ?? 0} ` +
+      `trialEnd=${item.freeTrialInfo?.end ?? 0} trial=${trial ? 1 : 0} url=${item.url ? 'yes' : 'no'}`;
+  };
+
   // 1. NetEase /song/url（拒绝试听片段）
-  try {
+  await runEndpoint('wwoyun/song/url', async (): Promise<EndpointResult | null> => {
     const url = `${neteaseBase}song/url?id=${encodeURIComponent(track.id)}&br=${brLevel}`;
     const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 7000);
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      const payload = JSON.parse(res.body) as NeteaseUrlPayload;
-      const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
-      if (item && !isTrialAudio(item, track)) {
-        push(item.url ?? '');
-      }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return { status: res.statusCode, detail: `HTTP ${res.statusCode} ${res.body.slice(0, 120)}` };
     }
-  } catch {
-    // Continue to v1 / meting
-  }
+    const payload = JSON.parse(res.body) as NeteaseUrlPayload;
+    const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
+    const trial = isTrialAudio(item, track);
+    if (!trial && item?.url) {
+      return { status: res.statusCode, detail: describeItem(item, false), url: item.url };
+    }
+    return { status: res.statusCode, detail: describeItem(item, trial) };
+  });
 
   // 2. NetEase /song/url/v1（部分后端支持，同样拒绝试听）
-  try {
+  await runEndpoint('wwoyun/song/url/v1', async (): Promise<EndpointResult | null> => {
     const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
     const url = `${neteaseBase}song/url/v1?id=${encodeURIComponent(track.id)}&level=${level}`;
     const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 7000);
-    if (res.statusCode >= 200 && res.statusCode < 300) {
-      const payload = JSON.parse(res.body) as NeteaseUrlPayload;
-      const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
-      if (item && !isTrialAudio(item, track)) {
-        push(item.url ?? '');
-      }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      return { status: res.statusCode, detail: `HTTP ${res.statusCode} ${res.body.slice(0, 120)}` };
     }
-  } catch {
-    // Continue to Meting redirect URL
-  }
+    const payload = JSON.parse(res.body) as NeteaseUrlPayload;
+    const item = payload.data && payload.data.length > 0 ? payload.data[0] : undefined;
+    const trial = isTrialAudio(item, track);
+    if (!trial && item?.url) {
+      return { status: res.statusCode, detail: describeItem(item, false), url: item.url };
+    }
+    return { status: res.statusCode, detail: describeItem(item, trial) };
+  });
 
   // 3. Meting 302 直链（AVPlayer 跟随重定向；播放层用真实时长二次校验）
   const sep = metingBase.includes('?') ? '&' : '?';
   push(`${metingBase}${sep}server=netease&type=url&id=${encodeURIComponent(track.id)}&br=${br}`);
+  diag.push({
+    name: 'meting/302',
+    ok: true,
+    status: 0,
+    ms: 0,
+    detail: 'queued (AVPlayer follows redirect)',
+  });
 
-  return candidates;
+  return { urls: candidates, diag };
+}
+
+/** 兼容旧调用：仅返回候选直链。 */
+export async function resolveMscdAudioCandidates(
+  track: TrackItem,
+  settings: AppSettings
+): Promise<string[]> {
+  const result = await resolveMscdAudioCandidatesDetailed(track, settings);
+  return result.urls;
 }
 
 // 兼容旧调用：返回第一个候选

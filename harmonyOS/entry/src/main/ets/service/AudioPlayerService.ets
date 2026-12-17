@@ -3,16 +3,30 @@ import { avSession } from '@kit.AVSessionKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { common, wantAgent } from '@kit.AbilityKit';
 import { BusinessError } from '@ohos.base';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   AppSettings,
   LyricLine,
   RepeatMode,
   TrackItem,
 } from '../model/Types';
-import { fetchTrackLyrics, resolveMscdAudioCandidates } from './MscdService';
+import { fetchTrackLyrics, resolveMscdAudioCandidatesDetailed } from './MscdService';
 import { PluginManager } from './plugins/PluginManager';
 import { CacheService } from './CacheService';
 import { StorageService } from '../store/StorageService';
+
+const AV_LOG_DOMAIN = 0x0000;
+
+function avLog(msg: string): void {
+  hilog.info(AV_LOG_DOMAIN, 'MymusicAV', '%{public}s', msg);
+}
+
+function avErr(msg: string, e?: Object): void {
+  const err = e as BusinessError;
+  const code = err && err.code !== undefined ? String(err.code) : '?';
+  const detail = err && err.message ? err.message : (e ? String(e) : '');
+  hilog.error(AV_LOG_DOMAIN, 'MymusicAV', '%{public}s: code=%{public}s msg=%{public}s', msg, code, detail);
+}
 
 export interface PlayerSnapshot {
   currentTrack: TrackItem | null;
@@ -24,6 +38,8 @@ export interface PlayerSnapshot {
   durationMs: number;
   lyrics: LyricLine[];
   errorText: string;
+  // 终态失败的完整诊断（取流端点 + AVPlayer 错误），供错误条复制；临时重试/切歌提示为空
+  errorDetail: string;
 }
 
 // 单个播放候选：在线音源用 url；本地缓存用 fd（AVPlayer 不接受 file://）。
@@ -54,6 +70,7 @@ export class AudioPlayerService {
   private lastPositionEmitMs: number = 0;
   private lyrics: LyricLine[] = [];
   private errorText: string = '';
+  private errorDetail: string = '';
   private repeatMode: RepeatMode = 'queue';
   private playbackRate: number = 1.0;
   // 随机播放的上一首回退栈（对齐安卓 shuffleHistory）
@@ -73,8 +90,26 @@ export class AudioPlayerService {
   private lxFallbackTried: boolean = false;
   private playErrorCount: number = 0;
   private lastPlayError: string = '';
+  // 最近一次取流端点诊断（HTTP 状态/耗时/试听判定），供错误条复制
+  private resolveDiag: string = '';
+  // 网络/接口类失败的自动重试次数与延迟句柄
+  private autoRetryCount: number = 0;
+  private retryTimer: number = -1;
+  // 连续自动切歌保护：成功播放后归零，避免音源整体故障时疯狂跳歌
+  private autoSkipCount: number = 0;
   // 当前曲目是否已收藏：切歌时从存储读取一次，供 AVSession 收藏按钮状态使用，避免高频读盘。
   private currentFavorite: boolean = false;
+  // 系统播控收藏命令交给 UI 层（Index）统一处理，保证 @State 列表、持久化、“我喜欢”虚拟歌单同步。
+  private favoriteToggleHandler: ((track: TrackItem) => boolean) | null = null;
+
+  setFavoriteToggleHandler(handler: ((track: TrackItem) => boolean) | null): void {
+    this.favoriteToggleHandler = handler;
+  }
+
+  // App 内收藏/取消后，同步当前播放曲的系统播控心形状态。
+  setCurrentFavorite(fav: boolean): void {
+    this.currentFavorite = fav;
+  }
 
   static getInstance(): AudioPlayerService {
     if (!AudioPlayerService.instance) {
@@ -106,6 +141,7 @@ export class AudioPlayerService {
       durationMs: this.durationMs,
       lyrics: this.lyrics,
       errorText: this.errorText,
+      errorDetail: this.errorDetail,
     };
   }
 
@@ -175,6 +211,9 @@ export class AudioPlayerService {
       } else if (state === 'playing') {
         this.isPlaying = true;
         this.isLoading = false;
+        // 真正开始出声后，重试与连续跳歌计数归零
+        this.autoRetryCount = 0;
+        this.autoSkipCount = 0;
         void this.startContinuousAudioTask();
         void this.syncAVSessionState(true);
         this.emit();
@@ -215,38 +254,50 @@ export class AudioPlayerService {
     }
     try {
       const s = await avSession.createAVSession(this.context, 'OnkyoUnit01Audio', 'audio');
+      avLog('session created');
       s.on('play', () => {
+        avLog('cmd play');
         void this.togglePlayPause(true);
       });
       s.on('pause', () => {
+        avLog('cmd pause');
         void this.togglePlayPause(false);
       });
       s.on('playNext', () => {
+        avLog('cmd playNext');
         void this.playNext();
       });
       s.on('playPrevious', () => {
+        avLog('cmd playPrevious');
         void this.playPrevious();
       });
       // 车机/蓝牙播控：进度拖动、循环模式、收藏、按 assetId 点歌。
       s.on('seek', (time: number) => {
+        avLog(`cmd seek ${time}`);
         this.seekToMs(time);
       });
       s.on('setLoopMode', (mode: avSession.LoopMode) => {
+        avLog(`cmd setLoopMode ${mode}`);
         this.applyLoopMode(mode);
       });
       s.on('toggleFavorite', (assetId: string) => {
+        avLog(`cmd toggleFavorite ${assetId}`);
         void this.toggleFavoriteFromSession(assetId);
       });
       s.on('playFromAssetId', (assetId: number) => {
+        avLog(`cmd playFromAssetId ${assetId}`);
         void this.playAssetId(String(assetId));
       });
       s.on('playWithAssetId', (assetId: string) => {
+        avLog(`cmd playWithAssetId ${assetId}`);
         void this.playAssetId(assetId);
       });
       await s.activate();
       this.session = s;
-    } catch {
-      // Continue without AVSession on emulator
+      avLog('session activated');
+    } catch (e) {
+      // 模拟器/不支持时无 AVSession，播放仍可用；真机若失败需看 code。
+      avErr('ensureAVSession failed', e);
     }
   }
 
@@ -271,8 +322,8 @@ export class AudioPlayerService {
         metadata.nextAssetId = this.queue[this.queueIndex + 1].id;
       }
       await this.session.setAVMetadata(metadata);
-    } catch {
-      // Ignore metadata error
+    } catch (e) {
+      avErr('setAVMetadata failed', e);
     }
   }
 
@@ -285,6 +336,8 @@ export class AudioPlayerService {
         state: playing
           ? avSession.PlaybackState.PLAYBACK_STATE_PLAY
           : avSession.PlaybackState.PLAYBACK_STATE_PAUSE,
+        speed: this.playbackRate,
+        duration: this.durationMs > 0 ? this.durationMs : undefined,
         position: {
           elapsedTime: this.positionMs,
           updateTime: Date.now(),
@@ -293,8 +346,9 @@ export class AudioPlayerService {
         isFavorite: this.currentFavorite,
       };
       await this.session.setAVPlaybackState(state);
-    } catch {
-      // Ignore
+      avLog(`state synced playing=${playing} pos=${this.positionMs} dur=${this.durationMs}`);
+    } catch (e) {
+      avErr('setAVPlaybackState failed', e);
     }
   }
 
@@ -335,21 +389,126 @@ export class AudioPlayerService {
     }
   }
 
+  private clearRetryTimer(): void {
+    if (this.retryTimer !== -1) {
+      clearTimeout(this.retryTimer);
+      this.retryTimer = -1;
+    }
+  }
+
+  private buildErrorDetail(onlyTrial: boolean): string {
+    const t = this.currentTrack;
+    const lines: string[] = [];
+    lines.push(`时间: ${new Date().toLocaleString()}`);
+    lines.push(`歌曲: ${t ? `${t.title} - ${t.artist} (id=${t.id})` : '(无)'}`);
+    lines.push(`类型: ${onlyTrial ? '版权试听片段' : '网络/播放错误'}`);
+    lines.push(`候选: ${this.candidates.length} 个; 播放错误=${this.playErrorCount}; 试听跳过=${this.trialSkippedCount}`);
+    lines.push(`AVPlayer: ${this.lastPlayError || '(无)'}`);
+    lines.push(`取流诊断: ${this.resolveDiag || '(无)'}`);
+    return lines.join('\n');
+  }
+
   private failAllCandidates(): void {
     // 只有“全部候选都因试听/时长截断被跳过、且没有任何播放错误”时，才判定为真版权试听；
     // 若存在网络/解码/链接失效等错误，应提示音源或网络异常，避免把临时故障误报成无版权。
     const onlyTrial = this.playErrorCount === 0 && this.trialSkippedCount > 0;
-    console.info(`[Audio] all candidates exhausted trial=${this.trialSkippedCount} playError=${this.playErrorCount} lastErr=${this.lastPlayError}`);
+    this.errorDetail = this.buildErrorDetail(onlyTrial);
+    console.info(`[Audio] all candidates exhausted trial=${this.trialSkippedCount} playError=${this.playErrorCount} lastErr=${this.lastPlayError} diag=${this.resolveDiag}`);
     this.isPlaying = false;
+
+    // 1) 网络/接口类临时失败：先自动重新解析重试（试听类重试也仍是片段，不浪费请求）
+    if (!onlyTrial && this.autoRetryCount < 2 && this.currentTrack && this.lastSettings) {
+      this.autoRetryCount += 1;
+      const delayMs = this.autoRetryCount === 1 ? 1500 : 3000;
+      this.isLoading = true;
+      this.errorText = `网络波动，正在重试（${this.autoRetryCount}/2）…`;
+      this.emit();
+      const token = this.playToken;
+      this.clearRetryTimer();
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = -1;
+        if (token !== this.playToken) {
+          return;
+        }
+        void this.retryCurrentCandidates(token);
+      }, delayMs);
+      return;
+    }
+
+    // 2) 重试耗尽或纯试听：队列有多首且未连续跳过超限，自动切下一首，避免一直卡住
+    if (this.queue.length > 1 && this.autoSkipCount < 3 && this.currentTrack) {
+      this.autoSkipCount += 1;
+      this.isLoading = true;
+      const reason = onlyTrial ? '该曲仅提供试听片段' : '当前音源暂时无法播放';
+      this.errorText = `${reason}，即将切换下一首（${this.autoSkipCount}/3）`;
+      this.emit();
+      const token = this.playToken;
+      this.clearRetryTimer();
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = -1;
+        if (token !== this.playToken) {
+          return;
+        }
+        void this.playNext(true);
+      }, 1200);
+      return;
+    }
+
+    // 3) 无法自动恢复（单曲队列 / 连续失败超限）：停在明确错误，供手动重试或复制诊断
     this.isLoading = false;
     if (onlyTrial) {
       this.errorText =
         '该歌曲为版权曲目，当前音源仅提供试听片段，已尝试全部可用音源；可在设置中更换音源后端';
     } else {
       this.errorText =
-        '音源暂时无法播放（网络异常、播放链接失效或音源接口故障），请稍后重试，或在设置中更换音源后端';
+        '音源暂时无法播放（网络异常、播放链接失效或音源接口故障），可点重试或更换音源后端';
     }
     this.emit();
+  }
+
+  // 重新解析当前曲目并加载（自动重试 / 错误条“重试”共用），保留队列与下标。
+  private async retryCurrentCandidates(token: number): Promise<void> {
+    const track = this.currentTrack;
+    const settings = this.lastSettings;
+    if (!track || !settings || token !== this.playToken) {
+      return;
+    }
+    try {
+      const player = await this.ensurePlayer();
+      if (token !== this.playToken) {
+        return;
+      }
+      this.closeActiveFd();
+      this.candidates = [];
+      this.candidateIndex = 0;
+      this.errorHandledKey = -1;
+      this.localFallbackPending = false;
+      this.trialSkippedCount = 0;
+      this.playErrorCount = 0;
+      this.lxFallbackTried = false;
+      this.lastPlayError = '';
+      this.resolveDiag = '';
+      const candidates = await this.resolveCandidatesForCurrent(track, settings);
+      if (token !== this.playToken) {
+        return;
+      }
+      this.candidates = candidates;
+      if (candidates.length === 0) {
+        this.isLoading = false;
+        this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorDetail = this.buildErrorDetail(false);
+        this.emit();
+        return;
+      }
+      await this.loadCandidate(player, token);
+    } catch {
+      if (token === this.playToken) {
+        this.isLoading = false;
+        this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorDetail = this.buildErrorDetail(false);
+        this.emit();
+      }
+    }
   }
 
   private advanceCandidate(player: media.AVPlayer): void {
@@ -432,10 +591,32 @@ export class AudioPlayerService {
       }
       return [];
     }
-    const urls = await resolveMscdAudioCandidates(track, settings);
-    return urls.map((u: string): AudioCandidate => {
+    const detailed = await resolveMscdAudioCandidatesDetailed(track, settings);
+    this.resolveDiag = detailed.diag
+      .map((d) => `${d.name} ${d.ok ? 'OK' : 'FAIL'}${d.status > 0 ? ` ${d.status}` : ''} ${d.ms}ms ${d.detail}`)
+      .join(' | ');
+    return detailed.urls.map((u: string): AudioCandidate => {
       return { url: u, fd: -1, size: 0 };
     });
+  }
+
+  /** 当前候选中正在播放的在线 URL（fd 本地播放时为空），供缓存下载复用真实音源。 */
+  getCurrentOnlineUrl(): string {
+    const cand = this.candidates[this.candidateIndex];
+    return cand && cand.url ? cand.url : '';
+  }
+
+  // 优先本地缓存 fd；无缓存时走在线解析。playTrack 与自动重试共用。
+  private async resolveCandidatesForCurrent(
+    track: TrackItem,
+    settings: AppSettings
+  ): Promise<AudioCandidate[]> {
+    const localFd = CacheService.getInstance().openCachedFd(track.id);
+    if (localFd) {
+      this.localFallbackPending = true;
+      return [{ url: '', fd: localFd.fd, size: localFd.size }];
+    }
+    return this.buildOnlineCandidates(track, settings);
   }
 
   private async fallbackToOnline(player: media.AVPlayer, token: number): Promise<void> {
@@ -532,6 +713,7 @@ export class AudioPlayerService {
       }
       // 用户主动选择新队列时清空随机回退栈；自动切歌不传 queueList，保留历史。
       this.shuffleHistory = [];
+      this.autoSkipCount = 0;
     } else if (this.queue.length === 0) {
       this.queue = [track];
       this.queueIndex = 0;
@@ -544,6 +726,7 @@ export class AudioPlayerService {
     this.durationMs = track.durationMs;
     this.lyrics = [];
     this.errorText = '';
+    this.errorDetail = '';
     this.candidates = [];
     this.candidateIndex = 0;
     this.errorHandledKey = -1;
@@ -552,6 +735,9 @@ export class AudioPlayerService {
     this.playErrorCount = 0;
     this.lxFallbackTried = false;
     this.lastPlayError = '';
+    this.resolveDiag = '';
+    this.autoRetryCount = 0;
+    this.clearRetryTimer();
     const token = ++this.playToken;
     this.emit();
 
@@ -561,14 +747,7 @@ export class AudioPlayerService {
         return;
       }
       // 已离线缓存则用 fdSrc 直接播放本地文件，跳过在线解析；否则解析候选音源。
-      const localFd = CacheService.getInstance().openCachedFd(track.id);
-      let candidates: AudioCandidate[] = [];
-      if (localFd) {
-        candidates = [{ url: '', fd: localFd.fd, size: localFd.size }];
-        this.localFallbackPending = true;
-      } else {
-        candidates = await this.buildOnlineCandidates(track, settings);
-      }
+      const candidates = await this.resolveCandidatesForCurrent(track, settings);
       if (token !== this.playToken) {
         return;
       }
@@ -577,6 +756,7 @@ export class AudioPlayerService {
         this.closeActiveFd();
         this.isLoading = false;
         this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorDetail = this.buildErrorDetail(false);
         this.emit();
         return;
       }
@@ -598,15 +778,21 @@ export class AudioPlayerService {
       }
       this.isLoading = false;
       this.errorText = `无法解析《${track.title}》的音频流`;
+      this.errorDetail = this.buildErrorDetail(false);
       this.emit();
     }
   }
 
   async togglePlayPause(forcePlay?: boolean): Promise<void> {
+    const targetPlay = forcePlay !== undefined ? forcePlay : !this.isPlaying;
+    // 失败/错误态下点播放：AVPlayer 处于 error，直接 play() 无效，改为重新解析当前曲目。
+    if (targetPlay && this.errorText && !this.isLoading && this.currentTrack && this.lastSettings) {
+      await this.retryPlayback();
+      return;
+    }
     if (!this.avPlayer) {
       return;
     }
-    const targetPlay = forcePlay !== undefined ? forcePlay : !this.isPlaying;
     try {
       if (targetPlay) {
         await this.avPlayer.play();
@@ -618,6 +804,19 @@ export class AudioPlayerService {
     }
   }
 
+  // 错误条“重试”按钮：清掉旧错误并重新解析当前曲目（保留队列与下标）。
+  async retryPlayback(): Promise<void> {
+    if (!this.currentTrack || !this.lastSettings) {
+      return;
+    }
+    this.clearRetryTimer();
+    this.errorText = '';
+    this.errorDetail = '';
+    this.autoRetryCount = 0;
+    this.autoSkipCount = 0;
+    await this.playTrack(this.currentTrack, this.lastSettings);
+  }
+
   seekToMs(ms: number): void {
     if (!this.avPlayer) {
       return;
@@ -627,8 +826,10 @@ export class AudioPlayerService {
       this.avPlayer.seek(clamped);
       this.positionMs = clamped;
       this.emit();
-    } catch {
-      // Ignore
+      // 拖动后立即把新进度同步给系统播控，避免控制中心进度条回弹。
+      void this.syncAVSessionState(this.isPlaying);
+    } catch (e) {
+      avErr('seek failed', e);
     }
   }
 
@@ -692,17 +893,25 @@ export class AudioPlayerService {
       return;
     }
     const current: TrackItem = target;
-    const favorites = StorageService.getInstance().loadFavorites();
-    const exists = favorites.some((f: TrackItem) => f.id === current.id);
-    const next = exists
-      ? favorites.filter((f: TrackItem) => f.id !== current.id)
-      : [current].concat(favorites);
-    try {
-      StorageService.getInstance().saveFavorites(next);
-    } catch {
-      // ignore
+    let nextFav: boolean;
+    const handler = this.favoriteToggleHandler;
+    if (handler) {
+      // 交给 Index：统一更新 @State favorites、持久化、刷新“我喜欢”虚拟列表，避免两条链路互相覆盖。
+      nextFav = handler(current);
+    } else {
+      const favorites = StorageService.getInstance().loadFavorites();
+      const exists = favorites.some((f: TrackItem) => f.id === current.id);
+      const next = exists
+        ? favorites.filter((f: TrackItem) => f.id !== current.id)
+        : [current].concat(favorites);
+      try {
+        StorageService.getInstance().saveFavorites(next);
+      } catch {
+        // ignore
+      }
+      nextFav = !exists;
     }
-    this.currentFavorite = !exists;
+    this.currentFavorite = nextFav;
     await this.syncAVSessionState(this.isPlaying);
     this.emit();
   }
@@ -731,9 +940,13 @@ export class AudioPlayerService {
     await this.playNext();
   }
 
-  async playNext(): Promise<void> {
+  // autoSkip=true 表示失败后的自动连跳，不重置连续跳过计数；用户手动切歌则重新计数。
+  async playNext(autoSkip: boolean = false): Promise<void> {
     if (this.queue.length === 0 || !this.lastSettings) {
       return;
+    }
+    if (!autoSkip) {
+      this.autoSkipCount = 0;
     }
     let nextIdx = (this.queueIndex + 1) % this.queue.length;
     if (this.repeatMode === 'shuffle' && this.queue.length > 1) {
@@ -755,6 +968,7 @@ export class AudioPlayerService {
     if (this.queue.length === 0 || !this.lastSettings) {
       return;
     }
+    this.autoSkipCount = 0;
     if (this.repeatMode === 'shuffle' && this.shuffleHistory.length > 0) {
       const popped = this.shuffleHistory.pop();
       if (popped !== undefined && popped >= 0 && popped < this.queue.length) {
@@ -802,6 +1016,7 @@ export class AudioPlayerService {
 
   async release(): Promise<void> {
     try {
+      this.clearRetryTimer();
       if (this.bgRunning && this.context) {
         await backgroundTaskManager.stopBackgroundRunning(this.context);
         this.bgRunning = false;

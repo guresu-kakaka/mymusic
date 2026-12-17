@@ -14,8 +14,10 @@ import {
   searchPodcastDirectory,
   PodcastDirectoryEntry,
 } from '../service/PodcastService';
+import uiMaterial from '@ohos.arkui.uiMaterial';
 import { AppIcon } from './AppIcon';
 import { backDispatcher } from '../service/BackDispatcher';
+import { promptAction } from '@kit.ArkUI';
 
 type PodcastSubTab = 'all' | 'zh' | 'en' | 'ja' | 'library';
 
@@ -78,14 +80,30 @@ function withAlpha(hex: string, alpha: number): string {
   return `#${ah}${clean.toUpperCase()}`;
 }
 
+interface CuratedFilter {
+  id: string;
+  label: string;
+}
+
+const CURATED_FILTERS: CuratedFilter[] = [
+  { id: 'all', label: '全部' },
+  { id: 'zh', label: '中文' },
+  { id: 'en', label: '英语' },
+  { id: 'ja', label: '日语' },
+];
+
 @Component
 export struct PodcastView {
   @Prop theme: ThemePalette;
   @Prop feeds: PodcastFeed[];
   @Prop podcastIndexApiKey: string = '';
   @Prop podcastIndexApiSecret: string = '';
+  // 底部悬浮 Dock（迷你条+Tab）占位高度，由 Index 按播放状态与安全区计算。
+  @Prop bottomInset: number = 150;
   onSaveFeeds: (next: PodcastFeed[]) => void = () => {};
   onPlayEpisode: (track: TrackItem, queue: TrackItem[]) => void = () => {};
+  // 播客库点击节目：把单集列表交给外层歌单详情弹层（单曲/全部播放）。
+  onOpenEpisodeList: (title: string, subtitle: string, cover: string, tracks: TrackItem[]) => void = () => {};
   onOpenSettings: () => void = () => {};
 
   @State subTab: PodcastSubTab = 'all';
@@ -102,9 +120,23 @@ export struct PodcastView {
   @State dirAppleError: string = '';
   @State dirIndexError: string = '';
   @State dirIndexConfigured: boolean = false;
+  @State curatedLang: PodcastLanguage | 'all' = 'all';
+  // 正在拉取单集的节目 id（行内 loading，防止重复点击）。
+  @State openingFeedId: string = '';
   private unregisterBack: (() => void) | null = null;
   // 各频道已拉取的单集（按发布时间倒序）；排序变化时本地轮转重排，避免重复网络请求。
   private feedEpisodeCache: Map<string, PodcastEpisode[]> = new Map<string, PodcastEpisode[]>();
+
+  private podcastGlass(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.48),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
+  }
 
   aboutToAppear(): void {
     // 系统返回：排序弹层 / 单频道详情优先逐级退出，否则不消费（交给 Index）。
@@ -188,6 +220,13 @@ export struct PodcastView {
     return false;
   }
 
+  private filteredCurated(): PodcastFeed[] {
+    if (this.curatedLang === 'all') {
+      return ALL_CURATED_PODCASTS;
+    }
+    return ALL_CURATED_PODCASTS.filter((f: PodcastFeed): boolean => f.language === this.curatedLang);
+  }
+
   private toggleSubscribe(feed: PodcastFeed): void {
     if (this.isSubscribed(feed.id)) {
       const next = this.feeds.filter((f) => f.id !== feed.id);
@@ -240,6 +279,56 @@ export struct PodcastView {
       sortOrder: this.feeds.length + 1,
     };
     this.onSaveFeeds(this.feeds.concat([feed]));
+  }
+
+  private stripFeedPrefix(title: string): string {
+    return title.replace(/^\s*\[(中文|英语|日语|EN|ZH|JA)\]\s*/i, '').trim();
+  }
+
+  private directoryToFeed(e: PodcastDirectoryEntry): PodcastFeed {
+    return {
+      id: this.directoryFeedId(e),
+      title: e.title,
+      author: e.author,
+      description: e.description,
+      feedUrl: e.feedUrl,
+      artworkUrl: e.artworkUrl,
+      language: e.language,
+      category: e.category || (e.source === 'apple' ? 'Apple Podcasts' : 'Podcast Index'),
+      sortOrder: this.feeds.length + 1,
+    };
+  }
+
+  // 播客库点节目：未订阅先订阅，拉取最新单集后交给歌单详情弹层。
+  private async openFeedEpisodes(feed: PodcastFeed): Promise<void> {
+    if (this.openingFeedId.length > 0) {
+      return;
+    }
+    if (!this.isSubscribed(feed.id)) {
+      this.onSaveFeeds(this.feeds.concat([feed]));
+    }
+    this.openingFeedId = feed.id;
+    try {
+      const list = await fetchFeedEpisodes(feed, 30);
+      const sorted = list.slice().sort((a: PodcastEpisode, b: PodcastEpisode) => b.pubDateMs - a.pubDateMs);
+      if (sorted.length === 0) {
+        promptAction.showToast({ message: '该节目暂无可播放的单集', duration: 1800 });
+        return;
+      }
+      const tracks: TrackItem[] = sorted.map((ep: PodcastEpisode) => episodeToTrack(ep));
+      const author = feed.author ? feed.author : '播客';
+      this.onOpenEpisodeList(
+        this.stripFeedPrefix(feed.title),
+        `${author} · ${tracks.length} 集`,
+        feed.artworkUrl,
+        tracks
+      );
+    } catch (err) {
+      console.error('[Podcast] openFeedEpisodes failed', err);
+      promptAction.showToast({ message: '单集加载失败，请检查网络后重试', duration: 1800 });
+    } finally {
+      this.openingFeedId = '';
+    }
   }
 
   private async runDirectorySearch(): Promise<void> {
@@ -400,7 +489,7 @@ export struct PodcastView {
         // 播客库：目录搜索（Apple / Podcast Index）+ 自定义 RSS + 精选
         Column({ space: 10 }) {
           Row({ space: 8 }) {
-            TextInput({ placeholder: '搜索播客（Apple / Index）', text: this.dirQuery })
+            TextInput({ placeholder: '搜索中文 / English / 日本語 播客', text: this.dirQuery })
               .layoutWeight(1)
               .height(38)
               .fontSize(13)
@@ -497,12 +586,28 @@ export struct PodcastView {
                 ForEach(this.dirEntries, (entry: PodcastDirectoryEntry) => {
                   ListItem() {
                     Row({ space: 12 }) {
-                      Image(entry.artworkUrl)
-                        .width(52)
-                        .height(52)
-                        .borderRadius(12)
-                        .backgroundColor(this.theme.surfaceSoft)
-                        .objectFit(ImageFit.Cover)
+                      Stack({ alignContent: Alignment.Center }) {
+                        Image(entry.artworkUrl)
+                          .width(52)
+                          .height(52)
+                          .borderRadius(12)
+                          .backgroundColor(this.theme.surfaceSoft)
+                          .objectFit(ImageFit.Cover)
+                        if (this.openingFeedId === this.directoryFeedId(entry)) {
+                          LoadingProgress().width(22).height(22).color('#FFFFFF')
+                        } else {
+                          Row() {
+                            AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 14, iconColor: '#FFFFFF' })
+                          }
+                          .width(26)
+                          .height(26)
+                          .borderRadius(13)
+                          .justifyContent(FlexAlign.Center)
+                          .backgroundColor('#59000000')
+                        }
+                      }
+                      .width(52)
+                      .height(52)
                       Column({ space: 3 }) {
                         Text(entry.title)
                           .fontSize(14)
@@ -534,31 +639,47 @@ export struct PodcastView {
                       .layoutWeight(1)
                       .alignItems(HorizontalAlign.Start)
 
-                      Button(this.findSubscribedDirectoryFeed(entry) ? '已订阅' : '+ 订阅')
-                        .height(32)
-                        .fontSize(12)
-                        .backgroundColor(
-                          this.findSubscribedDirectoryFeed(entry)
-                            ? this.theme.surfaceSoft
-                            : this.theme.primary
-                        )
-                        .fontColor(
-                          this.findSubscribedDirectoryFeed(entry)
-                            ? this.theme.textSecondary
-                            : this.theme.textOnPrimary
-                        )
-                        .onClick(() => this.toggleDirectorySubscribe(entry))
+                      if (this.openingFeedId === this.directoryFeedId(entry)) {
+                        LoadingProgress().width(24).height(24).color(this.theme.primary).margin({ right: 6 })
+                      } else {
+                        Button(this.findSubscribedDirectoryFeed(entry) ? '已订阅' : '+ 订阅')
+                          .height(32)
+                          .fontSize(12)
+                          .backgroundColor(
+                            this.findSubscribedDirectoryFeed(entry)
+                              ? this.theme.surfaceSoft
+                              : this.theme.primary
+                          )
+                          .fontColor(
+                            this.findSubscribedDirectoryFeed(entry)
+                              ? this.theme.textSecondary
+                              : this.theme.textOnPrimary
+                          )
+                          .onClick(() => this.toggleDirectorySubscribe(entry))
+                      }
                     }
                     .width('100%')
                     .padding(12)
                     .backgroundColor(this.theme.surface)
                     .borderRadius(this.theme.radiusCard)
                     .border({ width: 1, color: this.theme.border })
+                    .onClick(() => {
+                      const existing = this.findSubscribedDirectoryFeed(entry);
+                      const feed = existing ? existing : this.directoryToFeed(entry);
+                      void this.openFeedEpisodes(feed);
+                    })
                   }
                 }, (entry: PodcastDirectoryEntry) => `${entry.source}_${entry.sourceId}`)
+
+                // 末尾透明占位：最后一项可滚到悬浮 Dock 上方，滚动时内容从玻璃后方穿过。
+                ListItem() {
+                  Column()
+                    .width('100%')
+                    .height(this.bottomInset)
+                }
               }
               .layoutWeight(1)
-              .padding({ left: 16, right: 16, bottom: 150 })
+              .padding({ left: 16, right: 16 })
             }
           } else {
             Row({ space: 8 }) {
@@ -594,21 +715,81 @@ export struct PodcastView {
                     category: '自定义',
                     sortOrder: this.feeds.length + 1,
                   };
-                  this.onSaveFeeds(this.feeds.concat([custom]));
                   this.customRssUrl = '';
+                  void this.openFeedEpisodes(custom);
                 })
             }
             .padding({ left: 16, right: 16 })
 
+            Text('小宇宙、喜马拉雅等节目页可复制 RSS 地址；也可直接在上方搜索中文节目。')
+              .fontSize(11)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+              .padding({ left: 16, right: 16 })
+
+            Row({ space: 8 }) {
+              Text('精选订阅')
+                .fontSize(14.5)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.theme.textPrimary)
+                .layoutWeight(1)
+              ForEach(CURATED_FILTERS, (f: CuratedFilter) => {
+                Text(f.label)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.curatedLang === f.id ? this.theme.textOnPrimary : this.theme.textSecondary)
+                  .backgroundColor(this.curatedLang === f.id ? this.theme.primary : this.theme.surfaceSoft)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .borderRadius(this.theme.radiusPill)
+                  .onClick(() => {
+                    this.curatedLang = f.id as PodcastLanguage | 'all';
+                  })
+              }, (f: CuratedFilter) => f.id)
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16 })
+
             List({ space: 10 }) {
-              ForEach(ALL_CURATED_PODCASTS, (feed: PodcastFeed) => {
+              if (this.filteredCurated().length === 0) {
+                ListItem() {
+                  Column({ space: 8 }) {
+                    Text('该语言下暂无精选节目')
+                      .fontSize(13.5)
+                      .fontColor(this.theme.textSecondary)
+                    Text('可在上方搜索，或添加自定义 RSS')
+                      .fontSize(12)
+                      .fontColor(this.theme.textMuted)
+                  }
+                  .width('100%')
+                  .padding({ top: 56, bottom: 56 })
+                  .justifyContent(FlexAlign.Center)
+                }
+              }
+              ForEach(this.filteredCurated(), (feed: PodcastFeed) => {
                 ListItem() {
                   Row({ space: 12 }) {
-                    Image(feed.artworkUrl)
-                      .width(52)
-                      .height(52)
-                      .borderRadius(12)
-                      .backgroundColor(this.theme.surfaceSoft)
+                    Stack({ alignContent: Alignment.Center }) {
+                      Image(feed.artworkUrl)
+                        .width(52)
+                        .height(52)
+                        .borderRadius(12)
+                        .backgroundColor(this.theme.surfaceSoft)
+                        .objectFit(ImageFit.Cover)
+                      if (this.openingFeedId === feed.id) {
+                        LoadingProgress().width(22).height(22).color('#FFFFFF')
+                      } else {
+                        Row() {
+                          AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 14, iconColor: '#FFFFFF' })
+                        }
+                        .width(26)
+                        .height(26)
+                        .borderRadius(13)
+                        .justifyContent(FlexAlign.Center)
+                        .backgroundColor('#59000000')
+                      }
+                    }
+                    .width(52)
+                    .height(52)
                     Column({ space: 3 }) {
                       Text(`[${this.langBadge(feed.language)}] ${feed.title}`)
                         .fontSize(14)
@@ -623,23 +804,38 @@ export struct PodcastView {
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
 
-                    Button(this.isSubscribed(feed.id) ? '已订阅' : '+ 订阅')
-                      .height(32)
-                      .fontSize(12)
-                      .backgroundColor(this.isSubscribed(feed.id) ? this.theme.surfaceSoft : this.theme.primary)
-                      .fontColor(this.isSubscribed(feed.id) ? this.theme.textSecondary : this.theme.textOnPrimary)
-                      .onClick(() => this.toggleSubscribe(feed))
+                    if (this.openingFeedId === feed.id) {
+                      LoadingProgress().width(24).height(24).color(this.theme.primary).margin({ right: 6 })
+                    } else {
+                      Button(this.isSubscribed(feed.id) ? '已订阅' : '+ 订阅')
+                        .height(32)
+                        .fontSize(12)
+                        .backgroundColor(this.isSubscribed(feed.id) ? this.theme.surfaceSoft : this.theme.primary)
+                        .fontColor(this.isSubscribed(feed.id) ? this.theme.textSecondary : this.theme.textOnPrimary)
+                        .onClick(() => this.toggleSubscribe(feed))
+                    }
                   }
                   .width('100%')
                   .padding(12)
                   .backgroundColor(this.theme.surface)
                   .borderRadius(this.theme.radiusCard)
                   .border({ width: 1, color: this.theme.border })
+                  .opacity(this.openingFeedId === feed.id ? 0.7 : 1)
+                  .onClick(() => {
+                    void this.openFeedEpisodes(feed);
+                  })
                 }
               })
+
+              // 末尾透明占位：最后一项可滚到悬浮 Dock 上方。
+              ListItem() {
+                Column()
+                  .width('100%')
+                  .height(this.bottomInset)
+              }
             }
             .layoutWeight(1)
-            .padding({ left: 16, right: 16, bottom: 150 })
+            .padding({ left: 16, right: 16 })
           }
         }
         .layoutWeight(1)
@@ -858,7 +1054,7 @@ export struct PodcastView {
                 .padding(12)
                 .borderRadius(this.theme.radiusCard)
                 .clip(true)
-                .backgroundBlurStyle(BlurStyle.Thin)
+                .systemMaterial(this.podcastGlass())
                 .backdropBlur(20)
                 .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.50))
                 .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.60) })
@@ -868,9 +1064,16 @@ export struct PodcastView {
                 })
               }
             })
+
+            // 末尾透明占位：最后一集可滚到悬浮 Dock 上方。
+            ListItem() {
+              Column()
+                .width('100%')
+                .height(this.bottomInset)
+            }
           }
           .layoutWeight(1)
-          .padding({ left: 16, right: 16, bottom: 150 })
+          .padding({ left: 16, right: 16 })
         }
       }
     }

@@ -1,4 +1,5 @@
 import { webview } from '@kit.ArkWeb';
+import { common } from '@kit.AbilityKit';
 import { AppSettings, PluginRecord, ThemeId, ThemePalette } from '../model/Types';
 import { isDarkTheme, THEME_LIST } from '../theme/Themes';
 import { PluginManager } from '../service/plugins/PluginManager';
@@ -21,6 +22,79 @@ function withAlpha(hex: string, alpha: number): string {
   return `#${ah}${clean.toUpperCase()}`;
 }
 
+interface ApiPreset {
+  id: string;
+  label: string;
+  base: string;
+  model: string;
+  url: string;
+  hint: string;
+}
+
+// 语音转写服务商：均走 OpenAI 兼容 /audio/transcriptions（硅基无逐句时间戳）。
+const ASR_PRESETS: ApiPreset[] = [
+  {
+    id: 'groq',
+    label: 'Groq（海外·时间轴精确）',
+    base: 'https://api.groq.com/openai/v1',
+    model: 'whisper-large-v3-turbo',
+    url: 'https://console.groq.com/keys',
+    hint: '免费层无需信用卡，约每天 8 小时音频、单文件 25MB；识别结果带逐句时间轴，可逐句高亮。',
+  },
+  {
+    id: 'siliconflow',
+    label: '硅基流动（国内·免费）',
+    base: 'https://api.siliconflow.cn/v1',
+    model: 'FunAudioLLM/SenseVoiceSmall',
+    url: 'https://cloud.siliconflow.cn/account/ak',
+    hint: '国内直连、SenseVoiceSmall 免费；接口只返回整段文字，字幕时间按句均分估算。',
+  },
+  {
+    id: 'custom',
+    label: '自定义 OpenAI 兼容',
+    base: '',
+    model: '',
+    url: '',
+    hint: '任何兼容 /audio/transcriptions 的服务（如自建 Whisper、其他网关），自行填写 Base URL、模型与 Key。',
+  },
+];
+
+// 字幕翻译引擎：MyMemory 免费免 Key；其余走 OpenAI 兼容 /chat/completions。
+const TRANSLATE_PRESETS: ApiPreset[] = [
+  {
+    id: 'mymemory',
+    label: '免费 MyMemory（无需 Key）',
+    base: '',
+    model: '',
+    url: '',
+    hint: '免费但较慢、单次有长度限制；若自定义翻译失败会自动回退到它。',
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek（国内·推荐）',
+    base: 'https://api.deepseek.com',
+    model: 'deepseek-chat',
+    url: 'https://platform.deepseek.com/api_keys',
+    hint: '文本翻译质量较好、国内直连；按 token 计费，需在 DeepSeek 平台充值后创建 Key。',
+  },
+  {
+    id: 'doubao',
+    label: '豆包 / 火山方舟',
+    base: 'https://ark.cn-beijing.volces.com/api/v3',
+    model: 'doubao-seed-2-0-lite-260428',
+    url: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
+    hint: '使用火山方舟 API Key；模型可填模型 ID 或 ep- 开头的接入点 ID，需先在方舟控制台开通对应模型。',
+  },
+  {
+    id: 'custom',
+    label: '自定义 OpenAI 兼容',
+    base: '',
+    model: '',
+    url: '',
+    hint: '兼容 /chat/completions 的任意网关，自行填写 Base URL、模型与 Key。',
+  },
+];
+
 @Component
 export struct SettingsSheet {
   @Prop theme: ThemePalette;
@@ -35,6 +109,13 @@ export struct SettingsSheet {
   @State metingUrl: string = '';
   @State neteaseUrl: string = '';
   @State asrKey: string = '';
+  @State asrProvider: string = 'groq';
+  @State asrBaseUrl: string = '';
+  @State asrModel: string = '';
+  @State translateProvider: string = 'mymemory';
+  @State translateKey: string = '';
+  @State translateBaseUrl: string = '';
+  @State translateModel: string = '';
   @State piKey: string = '';
   @State piSecret: string = '';
   @State quality: number = 320;
@@ -53,6 +134,13 @@ export struct SettingsSheet {
     this.metingUrl = this.settings.mscdMetingBaseUrl;
     this.neteaseUrl = this.settings.mscdNeteaseBaseUrl;
     this.asrKey = this.settings.asrApiKey;
+    this.asrProvider = this.settings.asrProvider || 'groq';
+    this.asrBaseUrl = this.settings.asrBaseUrl || '';
+    this.asrModel = this.settings.asrModel || '';
+    this.translateProvider = this.settings.translateProvider || 'mymemory';
+    this.translateKey = this.settings.translateApiKey || '';
+    this.translateBaseUrl = this.settings.translateBaseUrl || '';
+    this.translateModel = this.settings.translateModel || '';
     this.piKey = this.settings.podcastIndexApiKey;
     this.piSecret = this.settings.podcastIndexApiSecret;
     this.quality = this.settings.mscdQuality;
@@ -248,6 +336,11 @@ export struct SettingsSheet {
       asrApiKey: this.settings.asrApiKey,
       asrBaseUrl: this.settings.asrBaseUrl,
       asrModel: this.settings.asrModel,
+      asrProvider: this.settings.asrProvider,
+      translateProvider: this.settings.translateProvider,
+      translateApiKey: this.settings.translateApiKey,
+      translateBaseUrl: this.settings.translateBaseUrl,
+      translateModel: this.settings.translateModel,
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: this.settings.playbackRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
@@ -302,10 +395,57 @@ export struct SettingsSheet {
     next.mscdNeteaseBaseUrl = this.neteaseUrl.trim() || 'https://zm.wwoyun.cn/';
     next.mscdQuality = this.quality;
     next.asrApiKey = this.asrKey.trim();
+    next.asrProvider = this.asrProvider;
+    next.asrBaseUrl = this.asrBaseUrl.trim();
+    next.asrModel = this.asrModel.trim();
+    next.translateProvider = this.translateProvider;
+    next.translateApiKey = this.translateKey.trim();
+    next.translateBaseUrl = this.translateBaseUrl.trim();
+    next.translateModel = this.translateModel.trim();
     next.podcastIndexApiKey = this.piKey.trim();
     next.podcastIndexApiSecret = this.piSecret.trim();
     this.onSaveSettings(next);
     this.savedTip = '设置已保存';
+  }
+
+  private pickAsr(id: string): void {
+    this.asrProvider = id;
+    const preset = ASR_PRESETS.find((p: ApiPreset): boolean => p.id === id);
+    if (preset && id !== 'custom') {
+      this.asrBaseUrl = preset.base;
+      this.asrModel = preset.model;
+    }
+  }
+
+  private pickTranslate(id: string): void {
+    this.translateProvider = id;
+    const preset = TRANSLATE_PRESETS.find((p: ApiPreset): boolean => p.id === id);
+    if (preset && id !== 'mymemory' && id !== 'custom') {
+      this.translateBaseUrl = preset.base;
+      this.translateModel = preset.model;
+    }
+  }
+
+  private currentAsrPreset(): ApiPreset {
+    const found = ASR_PRESETS.find((p: ApiPreset): boolean => p.id === this.asrProvider);
+    return found ?? ASR_PRESETS[ASR_PRESETS.length - 1];
+  }
+
+  private currentTranslatePreset(): ApiPreset {
+    const found = TRANSLATE_PRESETS.find((p: ApiPreset): boolean => p.id === this.translateProvider);
+    return found ?? TRANSLATE_PRESETS[0];
+  }
+
+  private openOfficial(url: string): void {
+    if (!url) {
+      return;
+    }
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      ctx.startAbility({ action: 'ohos.want.action.viewData', uri: url });
+    } catch {
+      // 无法拉起浏览器时静默忽略，用户可手动复制网址。
+    }
   }
 
   // 直接读取对应分组的选中 id，避免嵌套 @Builder 按值传布尔导致 ForEach 行不刷新。
@@ -418,7 +558,7 @@ export struct SettingsSheet {
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
         Blank()
-        Text('v1.3.0')
+        Text('v1.4.0')
           .fontSize(11.5)
           .fontColor(this.theme.textMuted)
       }
@@ -669,11 +809,37 @@ export struct SettingsSheet {
             }
             .width('100%')
 
-            Text('Groq Whisper Key（用于播客音频精听转写）')
+            Text('语音转写（播客逐句字幕）')
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
-            TextInput({ placeholder: 'gsk_...', text: this.asrKey })
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(ASR_PRESETS, (p: ApiPreset) => {
+                Text(p.label)
+                  .fontSize(12)
+                  .fontColor(this.asrProvider === p.id ? this.theme.textOnPrimary : this.theme.textSecondary)
+                  .backgroundColor(this.asrProvider === p.id ? this.theme.primary : this.theme.surfaceSoft)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .borderRadius(this.theme.radiusPill)
+                  .margin({ right: 8, bottom: 8 })
+                  .onClick(() => this.pickAsr(p.id))
+              }, (p: ApiPreset) => p.id)
+            }
+            .width('100%')
+
+            Row() {
+              Text('API Key')
+                .fontSize(12)
+                .fontColor(this.theme.textSecondary)
+                .layoutWeight(1)
+              Text(this.asrKey.trim().length > 0 ? '已配置' : '未配置')
+                .fontSize(11)
+                .fontColor(this.asrKey.trim().length > 0 ? '#2FA866' : this.theme.textMuted)
+            }
+            .width('100%')
+
+            TextInput({ placeholder: '粘贴 API Key（仅保存在本机）', text: this.asrKey })
               .height(40)
               .fontSize(13)
               .fontColor(this.theme.textPrimary)
@@ -681,6 +847,126 @@ export struct SettingsSheet {
               .onChange((v: string) => {
                 this.asrKey = v;
               })
+
+            Text('Base URL')
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+            TextInput({ placeholder: 'https://.../v1', text: this.asrBaseUrl })
+              .height(40)
+              .fontSize(13)
+              .fontColor(this.theme.textPrimary)
+              .backgroundColor(this.theme.surfaceSoft)
+              .onChange((v: string) => {
+                this.asrBaseUrl = v;
+              })
+
+            Text('模型')
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+            TextInput({ placeholder: '模型名称', text: this.asrModel })
+              .height(40)
+              .fontSize(13)
+              .fontColor(this.theme.textPrimary)
+              .backgroundColor(this.theme.surfaceSoft)
+              .onChange((v: string) => {
+                this.asrModel = v;
+              })
+
+            if (this.currentAsrPreset().url.length > 0) {
+              Text('前往官网登录并创建 Key →')
+                .fontSize(12)
+                .fontColor(this.theme.primary)
+                .onClick(() => this.openOfficial(this.currentAsrPreset().url))
+            }
+
+            Text(this.currentAsrPreset().hint)
+              .fontSize(11)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+              .lineHeight(16)
+
+            Text('字幕翻译引擎')
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+              .margin({ top: 4 })
+
+            Flex({ wrap: FlexWrap.Wrap }) {
+              ForEach(TRANSLATE_PRESETS, (p: ApiPreset) => {
+                Text(p.label)
+                  .fontSize(12)
+                  .fontColor(this.translateProvider === p.id ? this.theme.textOnPrimary : this.theme.textSecondary)
+                  .backgroundColor(this.translateProvider === p.id ? this.theme.primary : this.theme.surfaceSoft)
+                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                  .borderRadius(this.theme.radiusPill)
+                  .margin({ right: 8, bottom: 8 })
+                  .onClick(() => this.pickTranslate(p.id))
+              }, (p: ApiPreset) => p.id)
+            }
+            .width('100%')
+
+            if (this.translateProvider !== 'mymemory') {
+              Row() {
+                Text('翻译 API Key')
+                  .fontSize(12)
+                  .fontColor(this.theme.textSecondary)
+                  .layoutWeight(1)
+                Text(this.translateKey.trim().length > 0 ? '已配置' : '未配置')
+                  .fontSize(11)
+                  .fontColor(this.translateKey.trim().length > 0 ? '#2FA866' : this.theme.textMuted)
+              }
+              .width('100%')
+
+              TextInput({ placeholder: '粘贴翻译服务 API Key', text: this.translateKey })
+                .height(40)
+                .fontSize(13)
+                .fontColor(this.theme.textPrimary)
+                .backgroundColor(this.theme.surfaceSoft)
+                .onChange((v: string) => {
+                  this.translateKey = v;
+                })
+
+              Text('Base URL')
+                .fontSize(12)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+              TextInput({ placeholder: 'https://.../v1', text: this.translateBaseUrl })
+                .height(40)
+                .fontSize(13)
+                .fontColor(this.theme.textPrimary)
+                .backgroundColor(this.theme.surfaceSoft)
+                .onChange((v: string) => {
+                  this.translateBaseUrl = v;
+                })
+
+              Text('模型')
+                .fontSize(12)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+              TextInput({ placeholder: '模型 ID 或 ep- 接入点', text: this.translateModel })
+                .height(40)
+                .fontSize(13)
+                .fontColor(this.theme.textPrimary)
+                .backgroundColor(this.theme.surfaceSoft)
+                .onChange((v: string) => {
+                  this.translateModel = v;
+                })
+
+              if (this.currentTranslatePreset().url.length > 0) {
+                Text('前往官网登录并创建 Key →')
+                  .fontSize(12)
+                  .fontColor(this.theme.primary)
+                  .onClick(() => this.openOfficial(this.currentTranslatePreset().url))
+              }
+            }
+
+            Text(this.currentTranslatePreset().hint)
+              .fontSize(11)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+              .lineHeight(16)
 
           }
           .padding(14)

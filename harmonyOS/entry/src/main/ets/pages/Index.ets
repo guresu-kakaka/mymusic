@@ -8,6 +8,7 @@ import {
   SubtitleDisplayMode,
   TasteSignal,
   ThemePalette,
+  PlaylistTrackRow,
   TrackItem,
   UserPlaylist,
 } from '../model/Types';
@@ -29,8 +30,10 @@ import {
 } from '../service/RecommendationService';
 import {
   DEFAULT_PODCAST_FEEDS,
+  ALL_CURATED_PODCASTS,
   generatePodcastBilingualSubtitles,
 } from '../service/PodcastService';
+import { transcribePodcastAudio } from '../service/AsrService';
 import { EvaBootSplash } from '../components/EvaBootSplash';
 import { FullPlayerSheet } from '../components/FullPlayerSheet';
 import { PodcastView } from '../components/PodcastView';
@@ -44,6 +47,7 @@ import {
 } from '../service/PlaylistImporter';
 import { SettingsSheet } from '../components/SettingsSheet';
 import { AppIcon } from '../components/AppIcon';
+import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
 
 interface CatRect {
@@ -401,6 +405,8 @@ struct Index {
   @State cachingId: string = '';
   @State cacheProgress: number = 0;
   @State cacheSheetVisible: boolean = false;
+  @State cacheDirName: string = '';
+  @State cacheAskDismissed: boolean = false;
 
   // Library & Podcasts
   @State playlists: UserPlaylist[] = [];
@@ -419,15 +425,26 @@ struct Index {
   @State positionMs: number = 0;
   @State durationMs: number = 0;
   @State lyrics: LyricLine[] = [];
+  @State playerLoading: boolean = false;
+  @State playerErrorText: string = '';
+  @State playerErrorDetail: string = '';
   @State bilingualSubtitles: BilingualSubtitleLine[] = [];
   @State translatingPodcast: boolean = false;
   @State translateStatus: string = '';
+  @State translateError: string = '';
+  @State asrBusy: boolean = false;
+  @State asrStatus: string = '';
+  @State asrError: string = '';
+  // 自动生成只在“进入字幕页/切歌”时尝试一次；失败后等用户手动重试，避免反复打翻译接口。
+  private autoTriedPodcastId: string = '';
 
   // Modals / Sub-screens
   @State fullPlayerVisible: boolean = false;
   @State settingsVisible: boolean = false;
   @State importVisible: boolean = false;
   @State activePlaylistId: string = '';
+  // 我喜欢 / 最近播放 / 离线缓存等系统聚合列表，以虚拟歌单形式复用歌单详情页。
+  @State virtualPlaylist: UserPlaylist | null = null;
   @State createPlaylistVisible: boolean = false;
   @State newPlaylistName: string = '';
 
@@ -446,7 +463,11 @@ struct Index {
     this.tasteSignals = store.loadTasteSignals();
     this.searchHistory = store.loadSearchHistory();
     this.cachedTracks = store.loadCachedTracks();
-    this.podcastFeeds = store.loadPodcastFeeds(DEFAULT_PODCAST_FEEDS);
+    this.cacheDirName = CacheService.getInstance().getPublicDirName();
+    this.cacheAskDismissed = store.isCacheAskDismissed();
+    this.podcastFeeds = this.mergeBuiltinPodcastFeeds(
+      store.loadPodcastFeeds(DEFAULT_PODCAST_FEEDS)
+    );
 
     this.unsubscribePlayer = AudioPlayerService.getInstance().subscribe((snap: PlayerSnapshot) => {
       const changedTrack = snap.currentTrack?.id !== this.currentTrack?.id;
@@ -457,23 +478,37 @@ struct Index {
       this.currentTrack = snap.currentTrack;
       this.queue = snap.queue;
       this.isPlaying = snap.isPlaying;
+      this.playerLoading = snap.isLoading;
       this.positionMs = snap.positionMs;
       this.durationMs = snap.durationMs;
       this.lyrics = snap.lyrics;
       if (changedTrack && snap.currentTrack?.pluginId === 'builtin_podcast') {
+        this.translateError = '';
+        this.asrError = '';
+        this.asrStatus = '';
+        this.autoTriedPodcastId = '';
         this.bilingualSubtitles = StorageService.getInstance().loadTranscript(snap.currentTrack.id);
       }
       if (changedTrack && snap.currentTrack) {
         this.pushHistory(snap.currentTrack);
       }
       if (snap.errorText) {
+        this.playerErrorText = snap.errorText;
+        this.playerErrorDetail = snap.errorDetail;
         if (this.lastErrorShown !== snap.errorText) {
           this.lastErrorShown = snap.errorText;
           promptAction.showToast({ message: snap.errorText, duration: 3500 });
         }
       } else {
+        this.playerErrorText = '';
+        this.playerErrorDetail = '';
         this.lastErrorShown = '';
       }
+    });
+
+    // 系统播控（控制中心/锁屏/车机）点收藏时，复用 Index 的收藏逻辑，保证 UI 与持久化一致。
+    AudioPlayerService.getInstance().setFavoriteToggleHandler((t: TrackItem): boolean => {
+      return this.toggleFavoriteTrack(t);
     });
 
     const abilityCtx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -488,6 +523,7 @@ struct Index {
     if (this.unsubscribePlayer) {
       this.unsubscribePlayer();
     }
+    AudioPlayerService.getInstance().setFavoriteToggleHandler(null);
   }
 
   // 系统返回（侧滑手势 / 返回键）统一分发：
@@ -971,6 +1007,11 @@ struct Index {
         asrApiKey: this.settings.asrApiKey,
         asrBaseUrl: this.settings.asrBaseUrl,
         asrModel: this.settings.asrModel,
+        asrProvider: this.settings.asrProvider,
+        translateProvider: this.settings.translateProvider,
+        translateApiKey: this.settings.translateApiKey,
+        translateBaseUrl: this.settings.translateBaseUrl,
+        translateModel: this.settings.translateModel,
         subtitleDisplayMode: this.settings.subtitleDisplayMode,
         playbackRate: this.settings.playbackRate,
         autoCheckUpdate: this.settings.autoCheckUpdate,
@@ -1003,16 +1044,48 @@ struct Index {
     return false;
   }
 
+  // 返回翻转后是否为“已收藏”，供系统播控回调回传 AVSession 心形状态。
+  private toggleFavoriteTrack(track: TrackItem): boolean {
+    const exists = this.isFavoriteTrack(track);
+    const next = exists
+      ? this.favorites.filter((f) => f.id !== track.id)
+      : [track].concat(this.favorites);
+    this.favorites = next;
+    StorageService.getInstance().saveFavorites(next);
+    // 正在查看“我喜欢”虚拟列表时就地刷新，取消收藏后该行立即移除。
+    if (this.activePlaylistId === 'virtual_fav') {
+      this.refreshVirtualFavorites();
+    }
+    // 若操作的是当前播放曲，同步系统播控心形（App 内按钮与控制中心保持一致）。
+    if (this.currentTrack && this.currentTrack.id === track.id) {
+      AudioPlayerService.getInstance().setCurrentFavorite(!exists);
+    }
+    return !exists;
+  }
+
   private toggleFavoriteCurrent(): void {
     if (!this.currentTrack) {
       return;
     }
-    const exists = this.isFavoriteTrack(this.currentTrack);
-    const next = exists
-      ? this.favorites.filter((f) => f.id !== this.currentTrack!.id)
-      : [this.currentTrack].concat(this.favorites);
-    this.favorites = next;
-    StorageService.getInstance().saveFavorites(next);
+    this.toggleFavoriteTrack(this.currentTrack);
+  }
+
+  private refreshVirtualFavorites(): void {
+    const tracks = this.favorites;
+    if (tracks.length === 0) {
+      this.setActivePlaylist('');
+      promptAction.showToast({ message: '已取消收藏', duration: 1500 });
+      return;
+    }
+    const createdAt = this.virtualPlaylist ? this.virtualPlaylist.createdAt : Date.now();
+    this.virtualPlaylist = this.buildVirtualPlaylist(
+      'fav',
+      '我喜欢的音乐',
+      `${tracks.length} 首`,
+      tracks[0].coverUrl,
+      tracks,
+      createdAt
+    );
   }
 
   private cycleRepeatMode(): void {
@@ -1032,6 +1105,11 @@ struct Index {
       asrApiKey: this.settings.asrApiKey,
       asrBaseUrl: this.settings.asrBaseUrl,
       asrModel: this.settings.asrModel,
+      asrProvider: this.settings.asrProvider,
+      translateProvider: this.settings.translateProvider,
+      translateApiKey: this.settings.translateApiKey,
+      translateBaseUrl: this.settings.translateBaseUrl,
+      translateModel: this.settings.translateModel,
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: this.settings.playbackRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
@@ -1057,6 +1135,11 @@ struct Index {
       asrApiKey: this.settings.asrApiKey,
       asrBaseUrl: this.settings.asrBaseUrl,
       asrModel: this.settings.asrModel,
+      asrProvider: this.settings.asrProvider,
+      translateProvider: this.settings.translateProvider,
+      translateApiKey: this.settings.translateApiKey,
+      translateBaseUrl: this.settings.translateBaseUrl,
+      translateModel: this.settings.translateModel,
       subtitleDisplayMode: this.settings.subtitleDisplayMode,
       playbackRate: nextRate,
       autoCheckUpdate: this.settings.autoCheckUpdate,
@@ -1065,31 +1148,87 @@ struct Index {
     });
   }
 
-  private async translateCurrentPodcast(): Promise<void> {
-    if (!this.currentTrack || this.currentTrack.pluginId !== 'builtin_podcast' || this.translatingPodcast) {
+  private async translateCurrentPodcast(manual: boolean = false): Promise<void> {
+    const track = this.currentTrack;
+    if (!track || track.pluginId !== 'builtin_podcast' || this.translatingPodcast) {
       return;
     }
+    // 自动触发：已有字幕不重复生成；同一首失败后不自动重试，等用户手动点重试。
+    if (!manual) {
+      if (this.bilingualSubtitles.length > 0) {
+        return;
+      }
+      if (this.autoTriedPodcastId === track.id && this.translateError.length > 0) {
+        return;
+      }
+    }
+    this.autoTriedPodcastId = track.id;
     this.translatingPodcast = true;
+    this.translateError = '';
     this.translateStatus = '正在准备双语字幕...';
     try {
       const lines = await generatePodcastBilingualSubtitles(
-        this.currentTrack,
+        track,
         this.settings,
         (msg: string) => {
           this.translateStatus = msg;
         }
       );
-      this.bilingualSubtitles = lines;
-      StorageService.getInstance().saveTranscript(this.currentTrack.id, lines);
+      if (!lines || lines.length === 0) {
+        this.translateError = '未能生成字幕：节目简介为空且无可用字幕源，可稍后重试。';
+      } else {
+        this.bilingualSubtitles = lines;
+        StorageService.getInstance().saveTranscript(track.id, lines);
+      }
+    } catch {
+      this.translateError = '字幕生成失败：网络或翻译服务暂时不可用，可点击重试。';
     } finally {
       this.translatingPodcast = false;
       this.translateStatus = '';
     }
   }
 
+  // Groq Whisper 整集转写：下载音频→识别时间轴→翻译→按集缓存。
+  private async transcribeCurrentPodcast(): Promise<void> {
+    const track = this.currentTrack;
+    if (!track || track.pluginId !== 'builtin_podcast' || this.asrBusy) {
+      return;
+    }
+    const apiKey = (this.settings.asrApiKey || '').trim();
+    if (!apiKey) {
+      this.asrError = '请先在「设置 → 语音转写」选择服务商并填写 API Key';
+      return;
+    }
+
+    this.asrBusy = true;
+    this.asrError = '';
+    this.asrStatus = '正在准备音频...';
+    const targetId = track.id;
+    try {
+      const lines = await transcribePodcastAudio(track, this.settings, (msg: string) => {
+        this.asrStatus = msg;
+      });
+      // 转写期间用户可能切歌：仅当仍是当前曲目时覆盖界面并写缓存。
+      if (this.currentTrack?.id === targetId) {
+        this.bilingualSubtitles = lines;
+        StorageService.getInstance().saveTranscript(targetId, lines);
+      }
+    } catch (e) {
+      if (this.currentTrack?.id === targetId) {
+        this.asrError = e instanceof Error ? e.message : 'AI 转写失败，请稍后重试';
+      }
+    } finally {
+      this.asrBusy = false;
+      this.asrStatus = '';
+    }
+  }
+
   private getActivePlaylist(): UserPlaylist | null {
     if (!this.activePlaylistId) {
       return null;
+    }
+    if (this.activePlaylistId.startsWith('virtual_')) {
+      return this.virtualPlaylist;
     }
     for (let i = 0; i < this.playlists.length; i++) {
       if (this.playlists[i].id === this.activePlaylistId) {
@@ -1103,6 +1242,30 @@ struct Index {
     animateTo({ duration, curve: Curve.EaseOut }, action);
   }
 
+  // 官方沉浸液态玻璃：THIN 材质 + 低透明度染色，保留触控光感与按压缩放形变。
+  private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
+  }
+
+  // 推荐瀑布流卡片：比 Dock 略高的染色，保证文字在滚动穿透时仍清晰。
+  private feedCardMaterial(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.26 : 0.34),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
+  }
+
   // 滚动中：模糊归零、底色加深为近实色（保证内容不花）；静止时恢复液态玻璃参数。
   private cardBlurRadius(): number {
     return this.feedScrolling ? 0 : 20;
@@ -1113,6 +1276,106 @@ struct Index {
       return this.theme.isDark ? 0.88 : 0.95;
     }
     return this.theme.isDark ? 0.24 : 0.38;
+  }
+
+  // 全局背景线条纹路：静态绘制一次，不随滚动/动画重绘，避免增加合成开销（#36）。
+  private bgPatternSettings: RenderingContextSettings = new RenderingContextSettings(true);
+  private bgPatternCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.bgPatternSettings);
+  private bgW: number = 0;
+  private bgH: number = 0;
+
+  private drawWaveBars(ctx: CanvasRenderingContext2D, x: number, yCenter: number,
+    heights: number[], gap: number, lineWidth: number, alpha: number): void {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = this.theme.primary;
+    ctx.lineWidth = lineWidth;
+    const step: number = gap + lineWidth;
+    for (let i = 0; i < heights.length; i++) {
+      const x0: number = x + i * step;
+      ctx.beginPath();
+      ctx.moveTo(x0, yCenter - heights[i] / 2);
+      ctx.lineTo(x0, yCenter + heights[i] / 2);
+      ctx.stroke();
+    }
+  }
+
+  private drawBackgroundPattern(): void {
+    const ctx: CanvasRenderingContext2D = this.bgPatternCtx;
+    const w: number = this.bgW;
+    const h: number = this.bgH;
+    if (w <= 0 || h <= 0) {
+      return;
+    }
+    ctx.clearRect(0, 0, w, h);
+    const dark: boolean = this.theme.isDark;
+    const baseA: number = dark ? 0.22 : 0.16;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 右上角：黑胶/声波扩散同心弧，圆心在屏外，只露左下一段。
+    const cx1: number = w * 1.12;
+    const cy1: number = -h * 0.03;
+    const r1: number[] = [118, 158, 198, 238, 278];
+    for (let i = 0; i < r1.length; i++) {
+      ctx.globalAlpha = baseA * (1 - i * 0.14);
+      ctx.strokeStyle = this.theme.primary;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx1, cy1, r1[i], 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 左下角：更大、更淡的同心弧。
+    const cx2: number = -w * 0.24;
+    const cy2: number = h * 1.05;
+    const r2: number[] = [150, 205, 260];
+    for (let i = 0; i < r2.length; i++) {
+      ctx.globalAlpha = baseA * 0.72 * (1 - i * 0.18);
+      ctx.strokeStyle = this.theme.primary;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx2, cy2, r2[i], 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 左侧中部声波柱（与页面左右边距 28 对齐）。
+    this.drawWaveBars(ctx, 28, h * 0.42, [12, 22, 34, 20, 10], 7, 3, baseA * 1.05);
+    // 右侧偏下声波柱，右缘对齐 28。
+    const rightHeights: number[] = [10, 20, 32, 18, 9];
+    const totalW: number = rightHeights.length * 3 + (rightHeights.length - 1) * 7;
+    this.drawWaveBars(ctx, w - 28 - totalW, h * 0.70, rightHeights, 7, 3, baseA * 0.85);
+
+    ctx.globalAlpha = 1;
+
+    // 顶部搜索框+分类悬浮区：把纹路平滑擦除，避免弧线透过半透明搜索框形成斜穿线。
+    const headerH: number = this.safeTopVp + 128;
+    const fadeH: number = 48;
+    const fadeEnd: number = headerH + fadeH;
+    const stop: number = headerH / fadeEnd;
+    const mask: CanvasGradient = ctx.createLinearGradient(0, 0, 0, fadeEnd);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(stop, 'rgba(0,0,0,1)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, w, fadeEnd);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  @Builder
+  backgroundPatternLayer() {
+    Canvas(this.bgPatternCtx)
+      .width('100%')
+      .height('100%')
+      .hitTestBehavior(HitTestMode.None)
+      // 换主题色/深浅色/安全区就绪时重建并重新绘制。
+      .key(`${this.theme.primary}_${this.theme.isDark ? 1 : 0}_${this.safeTopVp}`)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.bgW = newArea.width as number;
+        this.bgH = newArea.height as number;
+        this.drawBackgroundPattern();
+      })
+      .onReady(() => this.drawBackgroundPattern())
   }
 
   @Builder
@@ -1175,7 +1438,7 @@ struct Index {
       .padding(12)
       .borderRadius(this.theme.radiusCard)
       .clip(true)
-      .backgroundBlurStyle(BlurStyle.Thin)
+      .systemMaterial(this.feedCardMaterial())
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -1272,7 +1535,7 @@ struct Index {
       .width('100%')
       .borderRadius(this.theme.radiusCard)
       .clip(true)
-      .backgroundBlurStyle(BlurStyle.Thin)
+      .systemMaterial(this.feedCardMaterial())
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -1365,7 +1628,7 @@ struct Index {
       .padding(10)
       .borderRadius(18)
       .clip(true)
-      .backgroundBlurStyle(BlurStyle.Thin)
+      .systemMaterial(this.feedCardMaterial())
       .backdropBlur(this.cardBlurRadius())
       .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
       .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
@@ -1439,6 +1702,9 @@ struct Index {
   private setActivePlaylist(id: string): void {
     this.runAnim(300, () => {
       this.activePlaylistId = id;
+      if (!id) {
+        this.virtualPlaylist = null;
+      }
     });
   }
 
@@ -1475,32 +1741,6 @@ struct Index {
       .slice(0, 30);
     this.recentTracks = next;
     StorageService.getInstance().saveHistory(next);
-  }
-
-  private playFavorites(): void {
-    if (this.favorites.length === 0) {
-      promptAction.showToast({
-        message: '还没有收藏歌曲',
-        duration: 2000,
-        bottom: this.currentTrack ? 218 : 120,
-      });
-      return;
-    }
-    this.playTrack(this.favorites[0], this.favorites);
-    this.setFullPlayerVisible(true);
-  }
-
-  private playRecent(): void {
-    if (this.recentTracks.length === 0) {
-      promptAction.showToast({
-        message: '还没有播放记录',
-        duration: 2000,
-        bottom: this.currentTrack ? 218 : 120,
-      });
-      return;
-    }
-    this.playTrack(this.recentTracks[0], this.recentTracks);
-    this.setFullPlayerVisible(true);
   }
 
   private formatCacheSize(bytes: number): string {
@@ -1540,6 +1780,69 @@ struct Index {
       CacheService.getInstance().isCached(this.currentTrack.id);
   }
 
+  private async chooseCacheDir(): Promise<boolean> {
+    try {
+      const uri = await CacheService.getInstance().pickAndPersistMusicDir();
+      if (!uri) {
+        return false; // 用户在系统选择器里取消
+      }
+      this.cacheDirName = CacheService.getInstance().getPublicDirName();
+      const migrateResult = await CacheService.getInstance().migrateSandboxToPublic();
+      const moved = migrateResult.moved;
+      const failed = migrateResult.failed;
+      this.cachedTracks = StorageService.getInstance().loadCachedTracks();
+      let message = moved > 0 ? `已迁移 ${moved} 首到音乐文件夹` : '缓存将保存到系统音乐文件夹';
+      if (failed > 0) {
+        message += `，${failed} 首迁移失败仍保留在应用内`;
+      }
+      promptAction.showToast({ message, duration: 2400 });
+      return true;
+    } catch (e) {
+      const message = (e as Error)?.message || '选择文件夹失败';
+      promptAction.showToast({ message, duration: 2800 });
+      return false;
+    }
+  }
+
+  private resetCacheDir(): void {
+    CacheService.getInstance().clearPublicDir();
+    this.cacheDirName = '';
+    promptAction.showToast({ message: '已恢复为应用内缓存', duration: 1600 });
+  }
+
+  private async onCacheLocationClick(): Promise<void> {
+    const has = CacheService.getInstance().hasPublicDir();
+    try {
+      const res = await promptAction.showDialog({
+        title: '缓存保存位置',
+        message: has
+          ? `当前保存到：${this.cacheDirName || '系统音乐文件夹'}\n缓存文件可在系统文件管理中查看；若重启后无法写入，可重新选择文件夹。`
+          : '当前保存在应用内，系统文件管理中不可见。\n选择系统「音乐 / Music」文件夹后，会在其中新建 mymusic 子文件夹；若没有 Music，选 Documents、Download 等任意目录也可以。',
+        buttons: has
+          ? [
+              { text: '取消', color: this.theme.textSecondary },
+              { text: '恢复应用内', color: '#E5484D' },
+              { text: '更换文件夹', color: this.theme.primary },
+            ]
+          : [
+              { text: '取消', color: this.theme.textSecondary },
+              { text: '选择文件夹', color: this.theme.primary },
+            ],
+      });
+      if (has) {
+        if (res.index === 2) {
+          await this.chooseCacheDir();
+        } else if (res.index === 1) {
+          this.resetCacheDir();
+        }
+      } else if (res.index === 1) {
+        await this.chooseCacheDir();
+      }
+    } catch {
+      // 用户取消
+    }
+  }
+
   private async cacheCurrentTrack(): Promise<void> {
     const track = this.currentTrack;
     if (!track || this.cachingId.length > 0) {
@@ -1566,14 +1869,46 @@ struct Index {
       return;
     }
 
+    // 首次缓存且未选择公共目录时，引导一次保存到系统 Music（可“不再提示”）。
+    if (!CacheService.getInstance().hasPublicDir() && !this.cacheAskDismissed) {
+      try {
+        const ask = await promptAction.showDialog({
+          title: '缓存到系统音乐文件夹？',
+          message: '可选择系统「音乐/Music」文件夹，缓存会放入其中的 mymusic 子文件夹，方便在文件管理和其他播放器中查看；没有 Music 时选任意目录即可。',
+          buttons: [
+            { text: '暂不', color: this.theme.textSecondary },
+            { text: '不再提示', color: this.theme.textSecondary },
+            { text: '去选择', color: this.theme.primary },
+          ],
+        });
+        if (ask.index === 2) {
+          await this.chooseCacheDir();
+        } else if (ask.index === 1) {
+          StorageService.getInstance().setCacheAskDismissed();
+          this.cacheAskDismissed = true;
+        }
+      } catch {
+        // 用户取消引导，继续使用应用内缓存。
+      }
+    }
+
     this.cachingId = track.id;
     this.cacheProgress = 0;
     try {
-      const candidates = await resolveMscdAudioCandidates(track, this.settings);
-      if (candidates.length === 0) {
-        throw new Error('no audio');
+      // LX/JS/QQ 等非 MSCD 音源没有 MSCD 匹配，直接复用当前正在播放的真实地址；
+      // MSCD 源仍重新解析，优先拿到完整可下载链接。
+      let audioUrl = '';
+      if (track.pluginId && track.pluginId !== 'builtin_mscd') {
+        audioUrl = AudioPlayerService.getInstance().getCurrentOnlineUrl();
       }
-      await CacheService.getInstance().downloadTrack(track, candidates[0], (ratio: number) => {
+      if (!audioUrl) {
+        const candidates = await resolveMscdAudioCandidates(track, this.settings);
+        if (candidates.length === 0) {
+          throw new Error('no audio');
+        }
+        audioUrl = candidates[0];
+      }
+      await CacheService.getInstance().downloadTrack(track, audioUrl, (ratio: number) => {
         this.cacheProgress = ratio;
       });
       this.cachedTracks = StorageService.getInstance().loadCachedTracks();
@@ -1615,6 +1950,168 @@ struct Index {
     const queue = this.cachedTracks.map((x: CachedTrack) => this.cachedToTrack(x));
     this.playTrack(this.cachedToTrack(c), queue);
     this.setFullPlayerVisible(true);
+  }
+
+  // 把收藏 / 最近 / 缓存聚合列表包装成歌单详情所需的 UserPlaylist。
+  private buildVirtualPlaylist(
+    key: 'fav' | 'recent' | 'cache' | 'podcast',
+    title: string,
+    subtitle: string,
+    cover: string,
+    tracks: TrackItem[],
+    createdAt: number
+  ): UserPlaylist {
+    const rows: PlaylistTrackRow[] = tracks.map((t: TrackItem, i: number): PlaylistTrackRow => {
+      return {
+        rowId: `${key}_${t.id}_${i}`,
+        rawTitle: t.title,
+        rawArtist: t.artist,
+        rawDurationMs: t.durationMs,
+        matchStatus: 'matched',
+        track: t,
+      };
+    });
+    return {
+      id: `virtual_${key}`,
+      name: title,
+      description: subtitle,
+      coverUrl: cover,
+      originPlatform: 'local',
+      originId: '',
+      originUrl: '',
+      createdAt,
+      items: rows,
+      favorite: false,
+    };
+  }
+
+  // 打开“我喜欢 / 最近播放 / 离线缓存”的歌单式列表详情。
+  private openVirtualList(key: 'fav' | 'recent' | 'cache'): void {
+    let title = '';
+    let subtitle = '';
+    let cover = '';
+    let tracks: TrackItem[] = [];
+    if (key === 'fav') {
+      title = '我喜欢的音乐';
+      tracks = this.favorites;
+      subtitle = `${tracks.length} 首`;
+      cover = tracks.length > 0 ? tracks[0].coverUrl : '';
+    } else if (key === 'recent') {
+      title = '最近播放';
+      tracks = this.recentTracks;
+      subtitle = `${tracks.length} 首`;
+      cover = tracks.length > 0 ? tracks[0].coverUrl : '';
+    } else {
+      title = '离线缓存';
+      tracks = this.cachedTracks.map((c: CachedTrack) => this.cachedToTrack(c));
+      subtitle = `${tracks.length} 首 · ${this.formatCacheSize(this.cachedBytes())}`;
+      cover = tracks.length > 0 ? tracks[0].coverUrl : '';
+    }
+
+    if (tracks.length === 0 && key !== 'cache') {
+      const emptyMsg = key === 'fav' ? '还没有收藏歌曲' : '还没有播放记录';
+      promptAction.showToast({
+        message: emptyMsg,
+        duration: 2000,
+        bottom: this.currentTrack ? 218 : 120,
+      });
+      return;
+    }
+    // 离线缓存为空时也打开详情：头部提供“位置”入口，便于先选择系统 Music 目录。
+
+    this.virtualPlaylist = this.buildVirtualPlaylist(
+      key, title, subtitle, cover, tracks, Date.now());
+    this.setActivePlaylist(this.virtualPlaylist.id);
+  }
+
+  // 播客库点节目：用歌单详情弹层展示该节目的单集列表（单曲 / 全部播放）。
+  private openPodcastEpisodeList(title: string, subtitle: string, cover: string, tracks: TrackItem[]): void {
+    if (tracks.length === 0) {
+      promptAction.showToast({
+        message: '暂无可播放的单集',
+        duration: 1800,
+        bottom: this.currentTrack ? 218 : 120,
+      });
+      return;
+    }
+    this.virtualPlaylist = this.buildVirtualPlaylist(
+      'podcast', title, subtitle, cover, tracks, Date.now());
+    this.setActivePlaylist(this.virtualPlaylist.id);
+  }
+
+  // 老用户本地已订阅的内置源可能保留失效封面/已迁移的 feed；按 id 用最新内置元数据刷新，
+  // 但保留用户的排序（sortOrder）与“是否订阅”（数组中存在即订阅），自定义/搜索源原样保留。
+  private mergeBuiltinPodcastFeeds(saved: PodcastFeed[]): PodcastFeed[] {
+    const latest = new Map<string, PodcastFeed>();
+    ALL_CURATED_PODCASTS.forEach((f: PodcastFeed) => latest.set(f.id, f));
+    return saved.map((f: PodcastFeed): PodcastFeed => {
+      const base = latest.get(f.id);
+      if (!base) {
+        return f;
+      }
+      return {
+        id: base.id,
+        title: base.title,
+        author: base.author,
+        description: base.description,
+        feedUrl: base.feedUrl,
+        artworkUrl: base.artworkUrl,
+        language: base.language,
+        category: base.category,
+        sortOrder: f.sortOrder,
+      };
+    });
+  }
+
+  // 缓存单曲删除后，就地刷新虚拟列表（保持在详情页）。
+  private refreshVirtualCache(): void {
+    if (this.activePlaylistId !== 'virtual_cache') {
+      return;
+    }
+    const tracks = this.cachedTracks.map((c: CachedTrack) => this.cachedToTrack(c));
+    const createdAt = this.virtualPlaylist ? this.virtualPlaylist.createdAt : Date.now();
+    this.virtualPlaylist = this.buildVirtualPlaylist(
+      'cache',
+      '离线缓存',
+      `${tracks.length} 首 · ${this.formatCacheSize(this.cachedBytes())}`,
+      tracks.length > 0 ? tracks[0].coverUrl : '',
+      tracks,
+      createdAt
+    );
+  }
+
+  private removeCachedFromList(t: TrackItem): void {
+    CacheService.getInstance().removeTrack(t.id);
+    this.cachedTracks = StorageService.getInstance().loadCachedTracks();
+    if (this.cachedTracks.length === 0) {
+      this.virtualPlaylist = null;
+      this.setActivePlaylist('');
+      promptAction.showToast({ message: '已删除缓存', duration: 1600 });
+    } else {
+      this.refreshVirtualCache();
+    }
+  }
+
+  private clearCachedFromList(): void {
+    if (this.cachedTracks.length === 0) {
+      return;
+    }
+    promptAction.showDialog({
+      title: '清空全部缓存？',
+      message: `将删除 ${this.cachedTracks.length} 首离线音频。`,
+      buttons: [
+        { text: '取消', color: this.theme.textSecondary },
+        { text: '清空', color: '#E5484D' },
+      ],
+    }).then((res) => {
+      if (res.index === 1) {
+        CacheService.getInstance().clearAll();
+        this.cachedTracks = [];
+        this.virtualPlaylist = null;
+        this.setActivePlaylist('');
+        promptAction.showToast({ message: '已清空缓存', duration: 1600 });
+      }
+    });
   }
 
   private createPlaylist(): void {
@@ -1714,58 +2211,6 @@ struct Index {
     .layoutWeight(1)
     .padding({ top: 12, bottom: 12 })
     .onClick(action)
-  }
-
-  @Builder
-  recentCoverCard(title: string, meta: string, track: TrackItem | null, fallback: Resource,
-    tint: string, onTap: () => void) {
-    Column({ space: 6 }) {
-      Stack({ alignContent: Alignment.BottomEnd }) {
-        if (track && track.coverUrl) {
-          Image(track.coverUrl)
-            .width(104)
-            .height(104)
-            .borderRadius(15)
-            .objectFit(ImageFit.Cover)
-            .backgroundColor(this.theme.surfaceSoft)
-        } else {
-          Column() {
-            AppIcon({ iconResource: fallback, iconSize: 30, iconColor: tint })
-          }
-          .width(104)
-          .height(104)
-          .borderRadius(15)
-          .backgroundColor(withAlpha(tint, this.theme.isDark ? 0.22 : 0.14))
-          .justifyContent(FlexAlign.Center)
-        }
-        Stack() {
-          AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 13, iconColor: Color.White })
-        }
-        .width(28)
-        .height(28)
-        .borderRadius(14)
-        .backgroundColor(tint)
-        .margin({ right: 8, bottom: 8 })
-      }
-      .width(104)
-      .height(104)
-
-      Text(title)
-        .width(104)
-        .fontSize(12.5)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.theme.textPrimary)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(meta)
-        .width(104)
-        .fontSize(10.5)
-        .fontColor(this.theme.textMuted)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-    }
-    .alignItems(HorizontalAlign.Start)
-    .onClick(onTap)
   }
 
   // 边缘渐进模糊：当前兼容 SDK 的 mask 不支持 LinearGradient，改用多层递减 backdropBlur 模拟连续衰减。
@@ -1918,6 +2363,11 @@ struct Index {
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
           Blank()
+          Text(this.cacheDirName ? 'Music' : '位置')
+            .fontSize(12)
+            .fontColor(this.theme.primary)
+            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+            .onClick(() => this.onCacheLocationClick())
           if (this.cachedTracks.length > 0) {
             Text('清空')
               .fontSize(12.5)
@@ -1944,6 +2394,13 @@ struct Index {
             Text('在播放页点击「缓存」即可离线收听')
               .fontSize(11.5)
               .fontColor(this.theme.textMuted)
+            Text(this.cacheDirName
+              ? `保存位置：${this.cacheDirName}`
+              : '当前为应用内缓存，可点右上角「位置」改到系统 Music')
+              .fontSize(11)
+              .fontColor(this.theme.textMuted)
+              .textAlign(TextAlign.Center)
+              .padding({ left: 28, right: 28 })
           }
           .width('100%')
           .padding({ top: 52, bottom: 52 })
@@ -2029,6 +2486,18 @@ struct Index {
     })
   }
 
+  /**
+   * 底部悬浮 Dock（迷你播放条 + Tab）占用的滚动占位高度（vp）。
+   * 迷你播放条常驻（无播放时显示默认引导），故始终计入；
+   * 列表铺满整页、末尾用透明占位，滚动时内容可从玻璃 Dock 后方穿过，
+   * 最后一项停在 Dock 上方，不被永久遮挡。
+   */
+  private dockBottomInset(): number {
+    const miniH = 62;
+    const gap = 12;
+    return 58 + miniH + gap + 10 + this.safeBottomVp + 14;
+  }
+
   build() {
     Stack() {
       // LX 音源常驻隐藏 WebView：仅用于脚本执行与原生网络桥，不拦截触摸。
@@ -2050,6 +2519,8 @@ struct Index {
       Column() {
         // 内容 + 顶部毛玻璃 Header + 底部液态玻璃 Dock 叠加层
         Stack({ alignContent: Alignment.Bottom }) {
+        // 全局简约音乐线条纹路（最底层，不拦截触摸，不随列表滚动）。
+        this.backgroundPatternLayer()
         // Main Content Area（Stack 叠加，转场时新旧页面重叠，避免 Column 权重挤压）
         Stack() {
         if (this.searchMode) {
@@ -2118,10 +2589,17 @@ struct Index {
                   .padding({ top: 8, bottom: 8 })
                 }
               }
+
+              // 末尾透明占位：最后一条可滚到悬浮 Dock 上方，滚动时内容从玻璃后方穿过。
+              ListItem() {
+                Column()
+                  .width('100%')
+                  .height(this.dockBottomInset())
+              }
             }
             .width('100%')
             .height('100%')
-            .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 150 })
+            .padding({ left: 16, right: 16, top: this.safeTopVp + 64 })
             .onScroll((_x: number, y: number) => this.onContentScroll(y))
             .onReachStart(() => this.onContentReachStart())
             .onReachEnd(() => {
@@ -2137,6 +2615,7 @@ struct Index {
                 feeds: this.podcastFeeds,
                 podcastIndexApiKey: this.settings.podcastIndexApiKey,
                 podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
+                bottomInset: this.dockBottomInset(),
                 onOpenSettings: () => {
                   this.setSettingsVisible(true);
                 },
@@ -2147,6 +2626,9 @@ struct Index {
                 onPlayEpisode: (track: TrackItem, q: TrackItem[]) => {
                   this.playTrack(track, q);
                   this.setFullPlayerVisible(true);
+                },
+                onOpenEpisodeList: (title: string, subtitle: string, cover: string, tracks: TrackItem[]) => {
+                  this.openPodcastEpisodeList(title, subtitle, cover, tracks);
                 },
               })
                 .layoutWeight(1)
@@ -2204,6 +2686,11 @@ struct Index {
                       .textAlign(TextAlign.Center)
                       .padding({ top: 6, bottom: 10 })
                   }
+
+                  // 末尾透明占位：内容可滚到悬浮 Dock 后方，最后一项不被遮挡。
+                  Column()
+                    .width('100%')
+                    .height(this.dockBottomInset())
                 }
                 .width('100%')
               }
@@ -2211,7 +2698,7 @@ struct Index {
               .width('100%')
               .scrollBar(BarState.Off)
               .align(Alignment.Top)
-              .padding({ left: 16, right: 16, top: this.safeTopVp + 104, bottom: 150 })
+              .padding({ left: 16, right: 16, top: this.safeTopVp + 104 })
               .onScroll((_x: number, y: number) => this.onContentScroll(y))
               .onScrollStart(() => {
                 this.feedScrolling = true;
@@ -2276,20 +2763,11 @@ struct Index {
               // 四宫格：收藏 / 本地 / 最近 / 导入（整体一张卡片）
               Row() {
                 this.mineQuickEntry($r('app.media.ic_heart'), this.theme.accent, '收藏',
-                  'fav', () => this.playFavorites())
+                  'fav', () => this.openVirtualList('fav'))
                 this.mineQuickEntry($r('app.media.ic_download'), this.theme.success, '本地',
-                  'cache', () => {
-                    if (this.cachedTracks.length === 0) {
-                      promptAction.showToast({
-                        message: '暂无离线缓存曲目，可在播放页点击「缓存」。',
-                        duration: 2200,
-                      });
-                    } else {
-                      this.cacheSheetVisible = true;
-                    }
-                  })
+                  'cache', () => this.openVirtualList('cache'))
                 this.mineQuickEntry($r('app.media.ic_history'), this.theme.primary, '最近',
-                  'recent', () => this.playRecent())
+                  'recent', () => this.openVirtualList('recent'))
                 this.mineQuickEntry($r('app.media.ic_upload'),
                   this.theme.isDark ? '#5B9DFF' : '#2F7FE0', '导入', 'import',
                   () => this.setImportVisible(true))
@@ -2299,38 +2777,6 @@ struct Index {
               .backgroundColor(this.theme.surface)
               .borderRadius(this.theme.radiusCard)
               .border({ width: 1, color: this.theme.border })
-
-              // 最近播放横滑：已播歌曲 / 我喜欢的音乐 / 最近单曲
-              Row() {
-                Text('最近播放')
-                  .fontSize(15)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.theme.textPrimary)
-                Blank()
-              }
-              .width('100%')
-
-              Scroll() {
-                Row({ space: 12 }) {
-                  this.recentCoverCard('已播歌曲', `${this.recentTracks.length} 首`,
-                    this.recentTracks.length > 0 ? this.recentTracks[0] : null,
-                    $r('app.media.ic_play'), this.theme.primary, () => this.playRecent())
-                  this.recentCoverCard('我喜欢的音乐', `${this.favorites.length} 首`,
-                    this.favorites.length > 0 ? this.favorites[0] : null,
-                    $r('app.media.ic_heart'), this.theme.accent, () => this.playFavorites())
-                  ForEach(this.recentTracks.slice(0, 6), (track: TrackItem) => {
-                    this.recentCoverCard(track.title, track.artist, track,
-                      $r('app.media.ic_music_note'), this.theme.primary, () => {
-                        this.playTrack(track, this.recentTracks);
-                        this.setFullPlayerVisible(true);
-                      })
-                  }, (track: TrackItem) => track.id)
-                }
-                .padding({ left: 2, right: 2 })
-              }
-              .scrollable(ScrollDirection.Horizontal)
-              .scrollBar(BarState.Off)
-              .width('100%')
 
               // 我的歌单：标题 + 新建 / 导入
               Row() {
@@ -2464,9 +2910,14 @@ struct Index {
                   }, (pl: UserPlaylist) => `${pl.id}_${pl.favorite === false ? 0 : 1}`)
                 }
                 .width('100%')
+
+                // 末尾透明占位：内容可滚到悬浮 Dock 后方，最后一项不被遮挡。
+                Column()
+                  .width('100%')
+                  .height(this.dockBottomInset())
               }
             }
-            .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 196 })
+            .padding({ left: 16, right: 16, top: this.safeTopVp + 64 })
           }
           .width('100%')
           .height('100%')
@@ -2495,9 +2946,8 @@ struct Index {
                   adaptiveColor: AdaptiveColor.AVERAGE,
                   scale: 1.0,
                 })
-                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.10 : 0.14))
+                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.22))
                 .borderRadius(19)
-                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.65) })
                 .clip(true)
                 .onChange((v: string) => {
                   this.searchQuery = v;
@@ -2535,9 +2985,8 @@ struct Index {
                 adaptiveColor: AdaptiveColor.AVERAGE,
                 scale: 1.0,
               })
-              .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.10 : 0.14))
+              .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.22))
               .borderRadius(19)
-              .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.65) })
               .clip(true)
               .onClick(() => {
                 this.setSearchMode(true);
@@ -2722,7 +3171,7 @@ struct Index {
             .padding({ left: 14, right: 14, top: 10, bottom: 10 })
             .borderRadius(22)
             .clip(true)
-            .backgroundBlurStyle(BlurStyle.Thin)
+            .systemMaterial(this.dockGlassMaterial())
           }
           .width('100%')
           .constraintSize({ maxWidth: 520 })
@@ -2730,12 +3179,12 @@ struct Index {
           .borderRadius(22)
           .backdropBlur(14)
           .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
-          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
+          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.08 : 0.40) })
           .shadow({
-            radius: 18,
-            color: withAlpha('#2A1B5E', this.theme.isDark ? 0.45 : 0.12),
+            radius: 14,
+            color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
             offsetX: 0,
-            offsetY: 8,
+            offsetY: 5,
           })
 
           // 自定义透明底部 Tab：独立胶囊，不使用系统悬浮材质与 mask 渐变（浅色下会形成白色矩形）。
@@ -2748,7 +3197,7 @@ struct Index {
             .height(58)
             .borderRadius(29)
             .clip(true)
-            .backgroundBlurStyle(BlurStyle.Thin)
+            .systemMaterial(this.dockGlassMaterial())
           }
           .width('100%')
           .constraintSize({ maxWidth: 520 })
@@ -2756,17 +3205,17 @@ struct Index {
           .borderRadius(29)
           .backdropBlur(14)
           .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
-          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
+          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.08 : 0.40) })
           .shadow({
-            radius: 18,
-            color: withAlpha('#2A1B5E', this.theme.isDark ? 0.45 : 0.12),
+            radius: 14,
+            color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
             offsetX: 0,
-            offsetY: 8,
+            offsetY: 5,
           })
         }
         .width('100%')
-        // 左右统一内收（避免 width100% + 水平 margin 溢出贴边），底部留出与手势条的间距。
-        .padding({ left: 28, right: 28, bottom: 16 })
+        // 左右统一内收（避免 width100% + 水平 margin 溢出贴边），底部避让手势条安全区。
+        .padding({ left: 28, right: 28, bottom: 10 + this.safeBottomVp })
         }
         .layoutWeight(1)
         .width('100%')
@@ -2804,6 +3253,18 @@ struct Index {
           onOpenPlayer: () => {
             this.setFullPlayerVisible(true);
           },
+          simpleMode: this.activePlaylistId.startsWith('virtual_'),
+          showRemove: this.activePlaylistId === 'virtual_cache',
+          showClear: this.activePlaylistId === 'virtual_cache',
+          showCacheLocation: this.activePlaylistId === 'virtual_cache',
+          cacheLocationLabel: this.cacheDirName ? 'Music' : '位置',
+          onRemoveTrack: (t: TrackItem) => this.removeCachedFromList(t),
+          onClearAll: () => this.clearCachedFromList(),
+          onCacheLocation: () => {
+            void this.onCacheLocationClick();
+          },
+          favoriteIds: this.favorites.map((f: TrackItem) => f.id),
+          onToggleFavoriteTrack: (t: TrackItem) => this.toggleFavoriteTrack(t),
         })
         .transition(sheetTransition())
       }
@@ -2918,9 +3379,24 @@ struct Index {
           bilingualSubtitles: this.bilingualSubtitles,
           translatingPodcast: this.translatingPodcast,
           translateStatus: this.translateStatus,
+          translateError: this.translateError,
+          asrAvailable: (this.settings.asrApiKey || '').trim().length > 0,
+          asrBusy: this.asrBusy,
+          asrStatus: this.asrStatus,
+          asrError: this.asrError,
+          onAsrTranscribe: () => {
+            void this.transcribeCurrentPodcast();
+          },
+          onOpenSettings: () => {
+            this.setFullPlayerVisible(false);
+            this.setSettingsVisible(true);
+          },
           settings: this.settings,
           isFavorite: this.isFavoriteTrack(this.currentTrack),
           queue: this.queue,
+          errorText: this.playerErrorText,
+          errorDetail: this.playerErrorDetail,
+          isLoading: this.playerLoading,
           onClose: () => {
             this.setFullPlayerVisible(false);
           },
@@ -2932,6 +3408,9 @@ struct Index {
           },
           onPrev: () => {
             void AudioPlayerService.getInstance().playPrevious();
+          },
+          onRetry: () => {
+            void AudioPlayerService.getInstance().retryPlayback();
           },
           onSeek: (ms: number) => {
             AudioPlayerService.getInstance().seekToMs(ms);
@@ -2953,6 +3432,11 @@ struct Index {
               asrApiKey: this.settings.asrApiKey,
               asrBaseUrl: this.settings.asrBaseUrl,
               asrModel: this.settings.asrModel,
+              asrProvider: this.settings.asrProvider,
+              translateProvider: this.settings.translateProvider,
+              translateApiKey: this.settings.translateApiKey,
+              translateBaseUrl: this.settings.translateBaseUrl,
+              translateModel: this.settings.translateModel,
               subtitleDisplayMode: mode,
               playbackRate: this.settings.playbackRate,
               autoCheckUpdate: this.settings.autoCheckUpdate,
@@ -2960,8 +3444,8 @@ struct Index {
               podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
             });
           },
-          onTranslatePodcast: () => {
-            void this.translateCurrentPodcast();
+          onTranslatePodcast: (manual: boolean) => {
+            void this.translateCurrentPodcast(manual);
           },
           onSelectQueueTrack: (t: TrackItem) => this.playTrack(t, this.queue),
           onRemoveQueueTrack: (idx: number) => {

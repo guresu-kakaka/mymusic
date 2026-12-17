@@ -24,6 +24,9 @@ const KEY_PODCAST_FEEDS = 'podcast_feeds_json';
 const KEY_HISTORY = 'play_history_json';
 const KEY_SEARCH_HISTORY = 'search_history_json';
 const KEY_CACHED_TRACKS = 'cached_tracks_json';
+const KEY_CACHE_DIR_URI = 'cache_dir_uri';
+const KEY_CACHE_DIR_NAME = 'cache_dir_name';
+const KEY_CACHE_ASK_DISMISSED = 'cache_ask_dismissed';
 const KEY_TRANSCRIPT_PREFIX = 'transcript_';
 const KEY_TASTE_SIGNALS = 'taste_signals_json';
 const KEY_RECOMMEND_PREFIX = 'recommend_daily_';
@@ -89,6 +92,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   asrApiKey: '',
   asrBaseUrl: 'https://api.groq.com/openai/v1',
   asrModel: 'whisper-large-v3-turbo',
+  asrProvider: 'groq',
+  translateProvider: 'mymemory',
+  translateApiKey: '',
+  translateBaseUrl: '',
+  translateModel: '',
   subtitleDisplayMode: 'bilingual',
   playbackRate: 1.0,
   autoCheckUpdate: true,
@@ -156,6 +164,11 @@ export class StorageService {
         asrApiKey: DEFAULT_SETTINGS.asrApiKey,
         asrBaseUrl: DEFAULT_SETTINGS.asrBaseUrl,
         asrModel: DEFAULT_SETTINGS.asrModel,
+        asrProvider: DEFAULT_SETTINGS.asrProvider,
+        translateProvider: DEFAULT_SETTINGS.translateProvider,
+        translateApiKey: DEFAULT_SETTINGS.translateApiKey,
+        translateBaseUrl: DEFAULT_SETTINGS.translateBaseUrl,
+        translateModel: DEFAULT_SETTINGS.translateModel,
         subtitleDisplayMode: DEFAULT_SETTINGS.subtitleDisplayMode,
         playbackRate: DEFAULT_SETTINGS.playbackRate,
         autoCheckUpdate: DEFAULT_SETTINGS.autoCheckUpdate,
@@ -183,6 +196,11 @@ export class StorageService {
         asrApiKey: parsed.asrApiKey ?? DEFAULT_SETTINGS.asrApiKey,
         asrBaseUrl: parsed.asrBaseUrl ?? DEFAULT_SETTINGS.asrBaseUrl,
         asrModel: parsed.asrModel ?? DEFAULT_SETTINGS.asrModel,
+        asrProvider: parsed.asrProvider ?? DEFAULT_SETTINGS.asrProvider,
+        translateProvider: parsed.translateProvider ?? DEFAULT_SETTINGS.translateProvider,
+        translateApiKey: parsed.translateApiKey ?? DEFAULT_SETTINGS.translateApiKey,
+        translateBaseUrl: parsed.translateBaseUrl ?? DEFAULT_SETTINGS.translateBaseUrl,
+        translateModel: parsed.translateModel ?? DEFAULT_SETTINGS.translateModel,
         subtitleDisplayMode: parsed.subtitleDisplayMode ?? DEFAULT_SETTINGS.subtitleDisplayMode,
         playbackRate: parsed.playbackRate ?? DEFAULT_SETTINGS.playbackRate,
         autoCheckUpdate:
@@ -500,6 +518,33 @@ export class StorageService {
 
   clearCachedTracks(): void {
     this.saveCachedTracks([]);
+  }
+
+  // 公共音乐目录（系统 Music 下的独立子文件夹）持久化授权信息。
+  getCacheDirUri(): string {
+    return this.getString(KEY_CACHE_DIR_URI);
+  }
+
+  getCacheDirName(): string {
+    return this.getString(KEY_CACHE_DIR_NAME);
+  }
+
+  setCacheDir(uri: string, name: string): void {
+    this.putString(KEY_CACHE_DIR_URI, uri);
+    this.putString(KEY_CACHE_DIR_NAME, name);
+  }
+
+  clearCacheDir(): void {
+    this.putString(KEY_CACHE_DIR_URI, '');
+    this.putString(KEY_CACHE_DIR_NAME, '');
+  }
+
+  isCacheAskDismissed(): boolean {
+    return this.getString(KEY_CACHE_ASK_DISMISSED) === '1';
+  }
+
+  setCacheAskDismissed(): void {
+    this.putString(KEY_CACHE_ASK_DISMISSED, '1');
   }
 
   loadPodcastFeeds(defaults: PodcastFeed[]): PodcastFeed[] {

@@ -10,6 +10,7 @@ import {
 import { AppIcon } from './AppIcon';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
+import uiMaterial from '@ohos.arkui.uiMaterial';
 
 function withAlpha(hex: string, alpha: number): string {
   if (!hex || hex.length < 7) {
@@ -31,6 +32,42 @@ function hexToRgb(hex: string): number[] {
   ];
 }
 
+// 歌曲行内“我喜欢”心形：点击时只翻转本组件的本地状态，不触发整行 ForEach 重建，
+// 避免封面重新解码/布局重排造成的“闪一下”；外部收藏态变化（换歌单、我喜欢列表重建等）经 @Watch 同步。
+@Component
+struct FavoriteHeartButton {
+  @Prop theme: ThemePalette;
+  @Prop @Watch('syncFromProp') isFavorite: boolean = false;
+  @State private localFav: boolean = false;
+  onToggle: () => void = () => {};
+
+  aboutToAppear(): void {
+    this.localFav = this.isFavorite;
+  }
+
+  syncFromProp(): void {
+    this.localFav = this.isFavorite;
+  }
+
+  build() {
+    Row() {
+      AppIcon({
+        iconResource: this.localFav ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
+        iconSize: 18,
+        iconColor: this.localFav ? this.theme.primary : this.theme.textMuted,
+      })
+    }
+    .width(36)
+    .height(36)
+    .borderRadius(18)
+    .justifyContent(FlexAlign.Center)
+    .onClick(() => {
+      this.localFav = !this.localFav;
+      this.onToggle();
+    })
+  }
+}
+
 @Component
 export struct PlaylistDetailSheet {
   @Prop theme: ThemePalette;
@@ -45,6 +82,21 @@ export struct PlaylistDetailSheet {
   onTogglePlay: () => void = () => {};
   onNext: () => void = () => {};
   onOpenPlayer: () => void = () => {};
+
+  // 只读聚合列表模式（我喜欢 / 最近播放 / 离线缓存）：隐藏补匹配、换源、歌单收藏等导入专属操作。
+  @Prop simpleMode: boolean = false;
+  @Prop showRemove: boolean = false;
+  @Prop showClear: boolean = false;
+  // 离线缓存列表：头部“缓存位置”入口（选择系统 Music 目录）。
+  @Prop showCacheLocation: boolean = false;
+  @Prop cacheLocationLabel: string = '位置';
+  onRemoveTrack: (track: TrackItem) => void = () => {};
+  onClearAll: () => void = () => {};
+  onCacheLocation: () => void = () => {};
+
+  // 行内“我喜欢”：已收藏 id 列表 + 切换回调（导入歌单与我喜欢/最近等聚合列表共用）。
+  @Prop favoriteIds: string[] = [];
+  onToggleFavoriteTrack: (track: TrackItem) => void = () => {};
 
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
@@ -87,6 +139,13 @@ export struct PlaylistDetailSheet {
       }
     }
     return out;
+  }
+
+  private isRowFavorite(row: PlaylistTrackRow): boolean {
+    if (!row.track) {
+      return false;
+    }
+    return this.favoriteIds.indexOf(row.track.id) >= 0;
   }
 
   private platformLabel(p: PlaylistPlatform): string {
@@ -175,21 +234,28 @@ export struct PlaylistDetailSheet {
     .hitTestBehavior(HitTestMode.None)
   }
 
+  // 顶部胶囊按钮：封面阶段为“图标+文字”，上滑后文字收缩、只剩圆形图标。
+  // 左侧返回与右侧“全部播放”共用同一套动画、玻璃/黑底与定位逻辑。
   @Builder
-  animatedBackButton() {
+  headerCapsuleButton(
+    iconResource: Resource,
+    label: string,
+    labelWidth: number,
+    onTap: () => void
+  ) {
     Stack() {
       // 封面阶段的半透明黑底，随滚动淡出。
       Column()
         .width('100%')
         .height('100%')
-        .borderRadius(20)
+        .borderRadius(21)
         .backgroundColor(`rgba(0,0,0,${0.28 * (1 - this.headerProgress)})`)
 
       // 滚动后的液态玻璃圆底。
       Column()
         .width('100%')
         .height('100%')
-        .borderRadius(20)
+        .borderRadius(21)
         .backdropBlur(18 * this.headerProgress)
         .backgroundColor(withAlpha(
           this.theme.surface,
@@ -203,7 +269,7 @@ export struct PlaylistDetailSheet {
       Row() {
         Row() {
           AppIcon({
-            iconResource: $r('app.media.ic_back'),
+            iconResource: iconResource,
             iconSize: 22,
             iconColor: this.mixColor('#FFFFFF', this.theme.primary, this.headerProgress),
           })
@@ -212,11 +278,11 @@ export struct PlaylistDetailSheet {
         .height(42)
         .justifyContent(FlexAlign.Center)
 
-        Text('返回')
+        Text(label)
           .fontSize(14)
           .fontColor(this.mixColor('#FFFFFF', this.theme.primary, this.headerProgress))
           .opacity(1 - this.headerProgress)
-          .width(52 * (1 - this.headerProgress))
+          .width(labelWidth * (1 - this.headerProgress))
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Clip })
       }
@@ -226,11 +292,10 @@ export struct PlaylistDetailSheet {
       .alignItems(VerticalAlign.Center)
       .clip(true)
     }
-    .width(42 + 52 * (1 - this.headerProgress))
+    .width(42 + labelWidth * (1 - this.headerProgress))
     .height(42)
     .borderRadius(21)
-    .position({ x: 16, y: 12 + this.safeTopVp })
-    .onClick(() => this.onClose())
+    .onClick(() => onTap())
   }
 
   private toggleFavPlaylist(): void {
@@ -403,12 +468,14 @@ export struct PlaylistDetailSheet {
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
 
-      Text(`${this.platformLabel(this.playlist.originPlatform)} · ${this.playlist.items.length} 首`)
+      Text(this.simpleMode
+        ? (this.playlist.description || `${this.playlist.items.length} 首`)
+        : `${this.platformLabel(this.playlist.originPlatform)} · ${this.playlist.items.length} 首`)
         .fontSize(12)
         .fontColor(this.theme.textSecondary)
         .width('100%')
 
-      if (this.playlist.description) {
+      if (!this.simpleMode && this.playlist.description) {
         Text(this.playlist.description)
           .fontSize(12.5)
           .fontColor(this.theme.textSecondary)
@@ -438,45 +505,80 @@ export struct PlaylistDetailSheet {
           }
         })
 
-        Row() {
-          AppIcon({
-            iconResource: this.isFavPlaylist() ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
-            iconSize: 21,
-            iconColor: this.isFavPlaylist() ? this.theme.primary : this.theme.textSecondary,
-          })
+        if (!this.simpleMode) {
+          Row() {
+            AppIcon({
+              iconResource: this.isFavPlaylist() ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
+              iconSize: 21,
+              iconColor: this.isFavPlaylist() ? this.theme.primary : this.theme.textSecondary,
+            })
+          }
+          .width(44)
+          .height(44)
+          .borderRadius(22)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.theme.surface)
+          .border({ width: 1, color: this.theme.border })
+          .onClick(() => this.toggleFavPlaylist())
         }
-        .width(44)
-        .height(44)
-        .borderRadius(22)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(this.theme.surface)
-        .border({ width: 1, color: this.theme.border })
-        .onClick(() => this.toggleFavPlaylist())
+
+        if (this.simpleMode && this.showCacheLocation) {
+          Row() {
+            Text(this.cacheLocationLabel)
+              .fontSize(13)
+              .fontColor(this.theme.primary)
+          }
+          .height(44)
+          .padding({ left: 16, right: 16 })
+          .borderRadius(22)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.theme.surface)
+          .border({ width: 1, color: this.theme.border })
+          .onClick(() => this.onCacheLocation())
+        }
+
+        if (this.simpleMode && this.showClear && this.playlist.items.length > 0) {
+          Row({ space: 6 }) {
+            AppIcon({ iconResource: $r('app.media.ic_trash'), iconSize: 17, iconColor: '#E5484D' })
+            Text('清空')
+              .fontSize(13)
+              .fontColor('#E5484D')
+          }
+          .height(44)
+          .padding({ left: 16, right: 16 })
+          .borderRadius(22)
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.theme.surface)
+          .border({ width: 1, color: this.theme.border })
+          .onClick(() => this.onClearAll())
+        }
       }
       .width('100%')
 
-      Row({ space: 8 }) {
-        Text(this.batchRematching ? '补匹配中...' : 'MSCD 补匹配')
-          .fontSize(12.5)
-          .fontColor(this.theme.primary)
-          .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-          .borderRadius(16)
-          .backgroundColor(this.theme.primarySoft)
-          .onClick(() => {
-            void this.rematchUnmatched();
-          })
+      if (!this.simpleMode) {
+        Row({ space: 8 }) {
+          Text(this.batchRematching ? '补匹配中...' : 'MSCD 补匹配')
+            .fontSize(12.5)
+            .fontColor(this.theme.primary)
+            .padding({ left: 14, right: 14, top: 7, bottom: 7 })
+            .borderRadius(16)
+            .backgroundColor(this.theme.primarySoft)
+            .onClick(() => {
+              void this.rematchUnmatched();
+            })
 
-        if (this.statusTip) {
-          Text(this.statusTip)
-            .fontSize(11.5)
-            .fontColor(this.theme.textSecondary)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.statusTip) {
+            Text(this.statusTip)
+              .fontSize(11.5)
+              .fontColor(this.theme.textSecondary)
+              .layoutWeight(1)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
         }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
       }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 2, bottom: 12 })
@@ -522,22 +624,64 @@ export struct PlaylistDetailSheet {
         .layoutWeight(1)
         .alignItems(HorizontalAlign.Start)
 
-        Text(row.matchStatus === 'manual' ? '已换源' : (row.track ? 'MSCD' : '未匹配'))
-          .fontSize(10)
-          .fontColor(row.track ? this.theme.success : this.theme.danger)
-          .padding({ left: 7, right: 7, top: 3, bottom: 3 })
-          .backgroundColor(this.theme.surfaceSoft)
-          .borderRadius(6)
-
-        Text('换源')
-          .fontSize(11.5)
-          .fontColor(this.theme.primary)
-          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-          .border({ width: 1, color: this.theme.border })
-          .borderRadius(8)
-          .onClick(() => {
-            void this.openRematch(row);
+        if (this.simpleMode) {
+          FavoriteHeartButton({
+            theme: this.theme,
+            isFavorite: this.isRowFavorite(row),
+            onToggle: () => {
+              if (row.track) {
+                this.onToggleFavoriteTrack(row.track);
+              }
+            }
           })
+          if (this.showRemove && row.track) {
+            Row() {
+              AppIcon({
+                iconResource: $r('app.media.ic_trash'),
+                iconSize: 17,
+                iconColor: this.theme.textMuted,
+              })
+            }
+            .width(36)
+            .height(36)
+            .borderRadius(18)
+            .justifyContent(FlexAlign.Center)
+            .onClick(() => {
+              this.onRemoveTrack(row.track as TrackItem);
+            })
+          } else if (row.track && row.track.durationMs > 0) {
+            Text(formatDurationMs(row.track.durationMs))
+              .fontSize(11)
+              .fontColor(this.theme.textMuted)
+          }
+        } else {
+          Text(row.matchStatus === 'manual' ? '已换源' : (row.track ? 'MSCD' : '未匹配'))
+            .fontSize(10)
+            .fontColor(row.track ? this.theme.success : this.theme.danger)
+            .padding({ left: 7, right: 7, top: 3, bottom: 3 })
+            .backgroundColor(this.theme.surfaceSoft)
+            .borderRadius(6)
+
+          FavoriteHeartButton({
+            theme: this.theme,
+            isFavorite: this.isRowFavorite(row),
+            onToggle: () => {
+              if (row.track) {
+                this.onToggleFavoriteTrack(row.track);
+              }
+            }
+          })
+
+          Text('换源')
+            .fontSize(11.5)
+            .fontColor(this.theme.primary)
+            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+            .border({ width: 1, color: this.theme.border })
+            .borderRadius(8)
+            .onClick(() => {
+              void this.openRematch(row);
+            })
+        }
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 9, bottom: 9 })
@@ -557,6 +701,18 @@ export struct PlaylistDetailSheet {
       }
     }
     .width('100%')
+  }
+
+  // 与首页 Dock 一致的官方沉浸液态玻璃：THIN 材质 + 低透明度染色。
+  private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
   }
 
   @Builder
@@ -623,7 +779,7 @@ export struct PlaylistDetailSheet {
     .padding({ left: 14, right: 14, top: 10, bottom: 10 })
     .borderRadius(22)
     .clip(true)
-    .backgroundBlurStyle(BlurStyle.Thin)
+    .systemMaterial(this.dockGlassMaterial())
     .onClick(() => {
       if (this.currentTrack) {
         this.onOpenPlayer();
@@ -648,6 +804,26 @@ export struct PlaylistDetailSheet {
               this.trackRow(row, idx)
             }
           }, (row: PlaylistTrackRow) => row.rowId)
+
+          if (this.playlist.items.length === 0 && this.showCacheLocation) {
+            ListItem() {
+              Column({ space: 10 }) {
+                AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 34, iconColor: this.theme.textMuted })
+                Text('还没有缓存歌曲')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.theme.textSecondary)
+                Text('在播放页点击「缓存」即可离线保存；也可先点上方“位置”选择系统 Music 文件夹。')
+                  .fontSize(12)
+                  .fontColor(this.theme.textMuted)
+                  .textAlign(TextAlign.Center)
+                  .lineHeight(18)
+              }
+              .width('100%')
+              .padding({ left: 36, right: 36, top: 54 })
+              .alignItems(HorizontalAlign.Center)
+            }
+          }
 
           // 末尾占位：高度=悬浮播放条+顶部间距+底部安全区，
           // 让最后一行能滚到播放条上方；滚动过程中歌曲可从玻璃条后方穿过。
@@ -694,7 +870,26 @@ export struct PlaylistDetailSheet {
 
       // 顶部渐进毛玻璃 + 随滚动收缩为液态玻璃圆钮的返回键。
       this.topBlurLayer()
-      this.animatedBackButton()
+
+      // 顶部按钮行：左右各 16vp 严格对称；返回与“全部播放”共用同一套
+      // 上滑收缩动画。Row 空白区域透传触摸，不影响列表滚动。
+      Row() {
+        this.headerCapsuleButton($r('app.media.ic_back'), '返回', 52, () => this.onClose())
+        Blank()
+        if (this.simpleMode) {
+          this.headerCapsuleButton($r('app.media.ic_play'), '全部播放', 76, () => {
+            const list = this.playableTracks();
+            if (list.length > 0) {
+              this.onPlayTrack(list[0], list);
+            }
+          })
+        }
+      }
+      .width('100%')
+      .height(42)
+      .padding({ left: 16, right: 16 })
+      .position({ x: 0, y: 12 + this.safeTopVp })
+      .hitTestBehavior(HitTestMode.None)
 
       // Manual Source Switch Modal
       if (this.rematchRow) {

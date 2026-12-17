@@ -111,6 +111,10 @@ export interface BilingualSubtitleLine {
   timeMs: number;
   original: string;
   translated: string;
+  // true=由节目简介按句均分时间生成，并非真实语音时间轴，高亮可能错位。
+  estimated?: boolean;
+  // 字幕来源：rss=节目自带字幕；summary=简介估算；asr=语音识别逐句转写。
+  source?: 'rss' | 'summary' | 'asr';
 }
 
 export interface PodcastFeed {
@@ -154,6 +158,13 @@ export interface AppSettings {
   asrApiKey: string;
   asrBaseUrl: string;
   asrModel: string;
+  // 语音转写服务商：groq | siliconflow | custom（可选，旧数据缺省按 groq）
+  asrProvider?: string;
+  // 翻译引擎：mymemory | deepseek | doubao | custom（可选，旧数据缺省 mymemory）
+  translateProvider?: string;
+  translateApiKey?: string;
+  translateBaseUrl?: string;
+  translateModel?: string;
   subtitleDisplayMode: SubtitleDisplayMode;
   playbackRate: number;
   autoCheckUpdate: boolean;

@@ -9,7 +9,10 @@ import {
   TrackItem,
 } from '../model/Types';
 import { AppIcon } from './AppIcon';
+import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
+import { pasteboard } from '@kit.BasicServicesKit';
+import { promptAction } from '@kit.ArkUI';
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明玻璃光感。 */
 function withAlpha(hex: string, alpha: number): string {
@@ -25,7 +28,7 @@ function withAlpha(hex: string, alpha: number): string {
 @Component
 export struct FullPlayerSheet {
   @Prop theme: ThemePalette;
-  @Prop track: TrackItem;
+  @Prop @Watch('onTrackChanged') track: TrackItem;
   @Prop isPlaying: boolean;
   @Prop @Watch('onPositionChange') positionMs: number;
   @Prop durationMs: number;
@@ -33,20 +36,31 @@ export struct FullPlayerSheet {
   @Prop @Watch('onBilingualChanged') bilingualSubtitles: BilingualSubtitleLine[];
   @Prop translatingPodcast: boolean;
   @Prop translateStatus: string;
+  @Prop translateError: string = '';
+  @Prop asrAvailable: boolean = false;
+  @Prop asrBusy: boolean = false;
+  @Prop asrStatus: string = '';
+  @Prop asrError: string = '';
   @Prop settings: AppSettings;
   @Prop isFavorite: boolean;
   @Prop queue: TrackItem[];
+  @Prop errorText: string = '';
+  @Prop errorDetail: string = '';
+  @Prop isLoading: boolean = false;
 
   onClose: () => void = () => {};
   onTogglePlay: () => void = () => {};
   onNext: () => void = () => {};
   onPrev: () => void = () => {};
+  onRetry: () => void = () => {};
   onSeek: (ms: number) => void = () => {};
   onCycleRepeat: () => void = () => {};
   onCycleRate: () => void = () => {};
   onToggleFavorite: () => void = () => {};
   onChangeSubMode: (mode: SubtitleDisplayMode) => void = () => {};
-  onTranslatePodcast: () => void = () => {};
+  onTranslatePodcast: (manual: boolean) => void = () => {};
+  onAsrTranscribe: () => void = () => {};
+  onOpenSettings: () => void = () => {};
   onSelectQueueTrack: (t: TrackItem) => void = () => {};
   onRemoveQueueTrack: (index: number) => void = () => {};
   onMoveQueueItem: (from: number, to: number) => void = () => {};
@@ -54,6 +68,21 @@ export struct FullPlayerSheet {
   @Prop caching: boolean = false;
   @Prop cacheProgress: number = 0;
   onCache: () => void = () => {};
+
+  // 复制完整失败诊断（取流端点 + AVPlayer 错误），便于反馈给开发者定位凌晨故障。
+  private copyErrorDetail(): void {
+    const text = this.errorDetail || this.errorText;
+    if (!text) {
+      return;
+    }
+    try {
+      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+      void pasteboard.getSystemPasteboard().setData(data);
+      promptAction.showToast({ message: '已复制错误详情', duration: 1800 });
+    } catch {
+      promptAction.showToast({ message: '复制失败', duration: 1800 });
+    }
+  }
 
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
@@ -69,6 +98,18 @@ export struct FullPlayerSheet {
   private lyricUserPaused: boolean = false;
   private lyricResumeTimer: number = -1;
   private unregisterBack: (() => void) | null = null;
+
+  // 官方沉浸液态玻璃：THIN 材质 + 低透明染色 + 按压交互光感。
+  private immersiveGlass(): uiMaterial.ImmersiveMaterial {
+    return new uiMaterial.ImmersiveMaterial({
+      style: uiMaterial.ImmersiveStyle.THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      colorInvert: false,
+      applyShadow: false,
+      interactive: true,
+      lightEffect: { color: '#FFFFFF' },
+    });
+  }
 
   aboutToAppear(): void {
     // 系统返回：播放队列抽屉打开时先关抽屉，否则交给 Index 关闭整个播放页。
@@ -174,6 +215,78 @@ export struct FullPlayerSheet {
     this.snapSubtitleImmediate();
   }
 
+  // 切到播客歌词页（或切歌后停留在该页）且没有字幕时，自动后台生成一次。
+  // 父级对“同一首失败后不自动重试”做了去重，这里只负责在合适时机发起。
+  private tryAutoTranslate(): void {
+    if (!this.isPodcast() || this.pageIndex !== 1) {
+      return;
+    }
+    if (this.translatingPodcast || this.bilingualSubtitles.length > 0) {
+      return;
+    }
+    setTimeout(() => {
+      if (!this.isPodcast() || this.pageIndex !== 1) {
+        return;
+      }
+      if (this.translatingPodcast || this.bilingualSubtitles.length > 0) {
+        return;
+      }
+      this.onTranslatePodcast(false);
+    }, 350);
+  }
+
+  private onTrackChanged(): void {
+    this.activeBilingualIdx = -1;
+    this.tryAutoTranslate();
+  }
+
+  private hasEstimatedSubtitle(): boolean {
+    for (let i = 0; i < this.bilingualSubtitles.length; i++) {
+      if (this.bilingualSubtitles[i].estimated === true) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isAsrSubtitle(): boolean {
+    return this.bilingualSubtitles.length > 0 && this.bilingualSubtitles[0].source === 'asr';
+  }
+
+  private hasRssSubtitle(): boolean {
+    for (let i = 0; i < this.bilingualSubtitles.length; i++) {
+      if (this.bilingualSubtitles[i].source === 'rss') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private currentSubtitleError(): string {
+    if (this.asrError.length > 0) {
+      return this.asrError;
+    }
+    return this.translateError;
+  }
+
+  private subtitleSourceHint(): string {
+    if (this.asrError.length > 0) {
+      return this.asrError;
+    }
+    if (this.isAsrSubtitle()) {
+      return this.hasEstimatedSubtitle()
+        ? 'AI 整段识别 · 时间为估算'
+        : 'AI 逐句转写 · 时间轴精确';
+    }
+    if (this.hasRssSubtitle()) {
+      return 'RSS 原生字幕 · 时间轴精确';
+    }
+    if (this.hasEstimatedSubtitle()) {
+      return '简介分句为估算时间，可能与语音不同步';
+    }
+    return '';
+  }
+
   private getRepeatLabel(mode: RepeatMode): string {
     if (mode === 'shuffle') {
       return '随机';
@@ -261,7 +374,7 @@ export struct FullPlayerSheet {
         .width('100%')
         .height('100%')
         .borderRadius(21)
-        .backgroundBlurStyle(BlurStyle.Thin)
+        .systemMaterial(this.immersiveGlass())
         .backdropBlur(18)
         .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.28 : 0.34))
         .linearGradient({
@@ -519,40 +632,98 @@ export struct FullPlayerSheet {
 
                 Blank()
 
-                Text(this.translatingPodcast ? '翻译中...' : '翻译音频')
-                  .fontSize(12)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(this.theme.textOnPrimary)
-                  .backgroundColor(this.theme.primary)
-                  .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                  .borderRadius(this.theme.radiusPill)
-                  .onClick(() => this.onTranslatePodcast())
+                if (this.asrBusy) {
+                  Row({ space: 6 }) {
+                    LoadingProgress().width(16).height(16).color(this.theme.primary)
+                    Text('转写中')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.theme.primary)
+                  }
+                } else if (this.asrAvailable) {
+                  Text(this.isAsrSubtitle() ? '重新AI转写' : 'AI逐句转写')
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.theme.textOnPrimary)
+                    .backgroundColor(this.theme.primary)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .borderRadius(this.theme.radiusPill)
+                    .onClick(() => this.onAsrTranscribe())
+                } else {
+                  Text(this.translatingPodcast ? '翻译中...' : (this.translateError ? '重试翻译' : '翻译音频'))
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor(this.theme.textOnPrimary)
+                    .backgroundColor(this.theme.primary)
+                    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+                    .borderRadius(this.theme.radiusPill)
+                    .onClick(() => this.onTranslatePodcast(true))
+                }
               }
               .width('100%')
               .padding({ left: 20, right: 20 })
 
-              if (this.translatingPodcast) {
+              if (this.translatingPodcast || this.asrBusy) {
                 Column({ space: 10 }) {
                   LoadingProgress().width(32).height(32).color(this.theme.primary)
-                  Text(this.translateStatus || '正在生成双语字幕...')
+                  Text(this.asrBusy
+                    ? (this.asrStatus || '正在转写音频...')
+                    : (this.translateStatus || '正在生成双语字幕...'))
                     .fontSize(13)
                     .fontColor(this.theme.textSecondary)
+                    .textAlign(TextAlign.Center)
+                    .padding({ left: 28, right: 28 })
                 }
                 .layoutWeight(1)
                 .justifyContent(FlexAlign.Center)
               } else if (this.bilingualSubtitles.length === 0) {
                 Column({ space: 12 }) {
-                  Text('支持中英 / 中日双语对照精听')
-                    .fontSize(14)
-                    .fontColor(this.theme.textPrimary)
-                  Button('立即翻译本期播客')
-                    .backgroundColor(this.theme.primary)
-                    .fontColor(this.theme.textOnPrimary)
-                    .onClick(() => this.onTranslatePodcast())
+                  Text(this.currentSubtitleError() || '支持中英 / 中日双语对照精听')
+                    .fontSize(13.5)
+                    .fontColor(this.currentSubtitleError() ? '#E5484D' : this.theme.textPrimary)
+                    .textAlign(TextAlign.Center)
+                    .padding({ left: 28, right: 28 })
+                  if (this.asrAvailable) {
+                    Button(this.asrError ? '重试 AI 转写' : 'AI 逐句转写（更准）')
+                      .backgroundColor(this.theme.primary)
+                      .fontColor(this.theme.textOnPrimary)
+                      .onClick(() => this.onAsrTranscribe())
+                    Text('或用节目简介免费生成')
+                      .fontSize(12)
+                      .fontColor(this.theme.primary)
+                      .onClick(() => this.onTranslatePodcast(true))
+                  } else {
+                    Button(this.translateError ? '重试生成字幕' : '立即生成双语字幕')
+                      .backgroundColor(this.theme.primary)
+                      .fontColor(this.theme.textOnPrimary)
+                      .onClick(() => this.onTranslatePodcast(true))
+                    Text('配置转写 API Key 后可按音频逐句转写')
+                      .fontSize(12)
+                      .fontColor(this.theme.primary)
+                      .onClick(() => this.onOpenSettings())
+                  }
                 }
                 .layoutWeight(1)
                 .justifyContent(FlexAlign.Center)
               } else {
+                Row({ space: 8 }) {
+                  Text(this.subtitleSourceHint())
+                    .fontSize(11)
+                    .fontColor(this.asrError.length > 0 ? '#E5484D' : this.theme.textMuted)
+                    .layoutWeight(1)
+                  if (this.asrAvailable && !this.isAsrSubtitle()) {
+                    Text('AI精确转写')
+                      .fontSize(11)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(this.theme.primary)
+                      .padding({ left: 10, right: 10, top: 4, bottom: 4 })
+                      .borderRadius(12)
+                      .backgroundColor(this.theme.primarySoft)
+                      .onClick(() => this.onAsrTranscribe())
+                  }
+                }
+                .width('100%')
+                .padding({ left: 20, right: 20, top: 2 })
                 List({ scroller: this.subScroller, space: 10 }) {
                   ForEach(this.bilingualSubtitles, (line: BilingualSubtitleLine, idx: number) => {
                     ListItem() {
@@ -663,100 +834,143 @@ export struct FullPlayerSheet {
           this.pageIndex = idx;
           if (idx === 1) {
             setTimeout(() => this.snapSubtitleImmediate(), 340);
+            this.tryAutoTranslate();
           }
         })
         .layoutWeight(1)
 
         // Bottom Dock: Seekbar + Transport（左：播放模式/倍速，中：上一首/播放/下一首，右：队列）
         Column({ space: 10 }) {
-          // 操作行：收藏 / 缓存居中放大；播客右侧为倍速与快退快进
-          Row() {
-            Row({ space: 30 }) {
-              Row({ space: 6 }) {
-                AppIcon({
-                  iconResource: this.isFavorite ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
-                  iconSize: 22,
-                  iconColor: this.isFavorite ? this.theme.primary : this.theme.textSecondary,
-                })
-                Text(this.isFavorite ? '已收藏' : '收藏')
-                  .fontSize(13.5)
-                  .fontColor(this.isFavorite ? this.theme.primary : this.theme.textSecondary)
-              }
-              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
-              .onClick(() => this.onToggleFavorite())
+          // 操作行：播客为 收藏/缓存/倍速/快退/快进 五元素均匀排布；音乐模式收藏/缓存居中。
+          Row({ space: this.isPodcast() ? 0 : 30 }) {
+            Row({ space: 6 }) {
+              AppIcon({
+                iconResource: this.isFavorite ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
+                iconSize: 22,
+                iconColor: this.isFavorite ? this.theme.primary : this.theme.textSecondary,
+              })
+              Text(this.isFavorite ? '已收藏' : '收藏')
+                .fontSize(13.5)
+                .fontColor(this.isFavorite ? this.theme.primary : this.theme.textSecondary)
+            }
+            .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+            .onClick(() => this.onToggleFavorite())
 
-              Row({ space: 6 }) {
-                if (this.caching) {
-                  LoadingProgress().width(20).height(20).color(this.theme.primary)
-                  Text(`${Math.round(this.cacheProgress * 100)}%`)
-                    .fontSize(13.5)
-                    .fontColor(this.theme.primary)
-                } else if (this.cached) {
-                  // 已缓存：实心下载 + 右下角圆形对勾角标（描边取播放器底色，与主图标分离）。
-                  Stack({ alignContent: Alignment.BottomEnd }) {
-                    AppIcon({
-                      iconResource: $r('app.media.ic_download'),
-                      iconSize: 22,
-                      iconColor: this.theme.primary,
-                    })
-                    Row() {
-                      AppIcon({
-                        iconResource: $r('app.media.ic_check'),
-                        iconSize: 7,
-                        iconColor: this.theme.textOnPrimary,
-                      })
-                    }
-                    .width(11)
-                    .height(11)
-                    .borderRadius(5.5)
-                    .backgroundColor(this.theme.primary)
-                    .border({ width: 1.5, color: this.theme.bgBase })
-                    .justifyContent(FlexAlign.Center)
-                    .alignItems(VerticalAlign.Center)
-                    .offset({ x: 3, y: 3 })
-                  }
-                  .width(22)
-                  .height(22)
-                  Text('已缓存')
-                    .fontSize(13.5)
-                    .fontColor(this.theme.primary)
-                } else {
+            Row({ space: 6 }) {
+              if (this.caching) {
+                LoadingProgress().width(20).height(20).color(this.theme.primary)
+                Text(`${Math.round(this.cacheProgress * 100)}%`)
+                  .fontSize(13.5)
+                  .fontColor(this.theme.primary)
+              } else if (this.cached) {
+                // 已缓存：实心下载 + 右下角圆形对勾角标（描边取播放器底色，与主图标分离）。
+                Stack({ alignContent: Alignment.BottomEnd }) {
                   AppIcon({
                     iconResource: $r('app.media.ic_download'),
                     iconSize: 22,
-                    iconColor: this.theme.textSecondary,
+                    iconColor: this.theme.primary,
                   })
-                  Text('缓存')
-                    .fontSize(13.5)
-                    .fontColor(this.theme.textSecondary)
+                  Row() {
+                    AppIcon({
+                      iconResource: $r('app.media.ic_check'),
+                      iconSize: 7,
+                      iconColor: this.theme.textOnPrimary,
+                    })
+                  }
+                  .width(11)
+                  .height(11)
+                  .borderRadius(5.5)
+                  .backgroundColor(this.theme.primary)
+                  .border({ width: 1.5, color: this.theme.bgBase })
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .offset({ x: 3, y: 3 })
                 }
+                .width(22)
+                .height(22)
+                Text('已缓存')
+                  .fontSize(13.5)
+                  .fontColor(this.theme.primary)
+              } else {
+                AppIcon({
+                  iconResource: $r('app.media.ic_download'),
+                  iconSize: 22,
+                  iconColor: this.theme.textSecondary,
+                })
+                Text('缓存')
+                  .fontSize(13.5)
+                  .fontColor(this.theme.textSecondary)
               }
-              .padding({ left: 10, right: 10, top: 7, bottom: 7 })
-              .onClick(() => this.onCache())
             }
-            .layoutWeight(1)
-            .justifyContent(FlexAlign.Center)
+            .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+            .onClick(() => this.onCache())
 
             if (this.isPodcast()) {
-              Row({ space: 18 }) {
-                Text(`${this.settings.playbackRate}x 倍速`)
-                  .fontSize(13)
-                  .fontColor(this.theme.primary)
-                  .onClick(() => this.onCycleRate())
-                Text('-15s')
-                  .fontSize(13)
-                  .fontColor(this.theme.textSecondary)
-                  .onClick(() => this.onSeek(Math.max(0, this.positionMs - 15000)))
-                Text('+30s')
-                  .fontSize(13)
-                  .fontColor(this.theme.textSecondary)
-                  .onClick(() => this.onSeek(this.positionMs + 30000))
-              }
-              .alignItems(VerticalAlign.Center)
+              Text(`${this.settings.playbackRate}x 倍速`)
+                .fontSize(13)
+                .fontColor(this.theme.primary)
+                .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                .onClick(() => this.onCycleRate())
+              Text('-15s')
+                .fontSize(13)
+                .fontColor(this.theme.textSecondary)
+                .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                .onClick(() => this.onSeek(Math.max(0, this.positionMs - 15000)))
+              Text('+30s')
+                .fontSize(13)
+                .fontColor(this.theme.textSecondary)
+                .padding({ left: 10, right: 10, top: 8, bottom: 8 })
+                .onClick(() => this.onSeek(this.positionMs + 30000))
             }
           }
           .width('100%')
           .alignItems(VerticalAlign.Center)
+          .justifyContent(this.isPodcast() ? FlexAlign.SpaceEvenly : FlexAlign.Center)
+
+          if (this.errorText) {
+            Column({ space: 8 }) {
+              Text(this.errorText)
+                .width('100%')
+                .fontSize(12.5)
+                .lineHeight(18)
+                .fontColor(this.theme.textPrimary)
+              if (!this.isLoading) {
+                Row({ space: 18 }) {
+                  if (this.errorDetail) {
+                    Text('复制诊断')
+                      .fontSize(12)
+                      .fontColor(this.theme.primary)
+                      .onClick(() => this.copyErrorDetail())
+                  }
+                  Text('重试')
+                    .fontSize(12)
+                    .fontColor(this.theme.primary)
+                    .onClick(() => this.onRetry())
+                  if (this.queue.length > 1) {
+                    Text('下一首')
+                      .fontSize(12)
+                      .fontColor(this.theme.primary)
+                      .onClick(() => this.onNext())
+                  }
+                }
+                .width('100%')
+              } else if (this.queue.length > 1) {
+                Row({ space: 18 }) {
+                  Text('下一首')
+                    .fontSize(12)
+                    .fontColor(this.theme.primary)
+                    .onClick(() => this.onNext())
+                }
+                .width('100%')
+              }
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+            .margin({ top: 10, bottom: 4 })
+            .borderRadius(14)
+            .backgroundColor(this.theme.surface)
+            .border({ width: 1, color: this.theme.border })
+          }
 
           Slider({
             value: this.positionMs,

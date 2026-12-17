@@ -131,7 +131,7 @@ export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
     author: '故事FM',
     description: '用声音记录普通人的真实人生故事',
     feedUrl: 'https://storyfm.cn/feed/episodes',
-    artworkUrl: 'https://storyfm.cn/wp-content/uploads/2021/03/storyfm-logo.png',
+    artworkUrl: 'https://media-one.wavpub.com/covers/1ebcbf5d-9dd2-4b69-b681-b54c22541cf2/977035cf6ab63b6e.png',
     language: 'zh',
     category: '中文故事',
     sortOrder: 10,
@@ -141,8 +141,8 @@ export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
     title: '声动早咖啡',
     author: '声动活泼',
     description: '工作日清晨 15 分钟全球商业与科技轻解读',
-    feedUrl: 'https://feeds.fireside.fm/shengdongzaokafei/rss',
-    artworkUrl: 'https://assets.fireside.fm/file/fireside-images/podcasts/images/3/3c2a1b4e-8f2a-4c6e-9e3b-5f7d1c8e2a10/cover.jpg',
+    feedUrl: 'https://www.ximalaya.com/album/51076156.xml',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts112/v4/a9/7f/7a/a97f7a8f-4451-05bc-bacc-637773b1b06a/mza_16067595309054880476.png/600x600bb.jpg',
     language: 'zh',
     category: '中文商业',
     sortOrder: 11,
@@ -153,7 +153,7 @@ export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
     author: '机核网',
     description: '游戏、电影、文化与硬核专题讨论播客',
     feedUrl: 'https://www.gcores.com/rss',
-    artworkUrl: 'https://image.gcores.com/gcores-logo.png',
+    artworkUrl: 'https://alioss.gcores.com/page_resources/misc/logo-red.png',
     language: 'zh',
     category: '游戏影视',
     sortOrder: 12,
@@ -163,8 +163,8 @@ export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
     title: '忽左忽右',
     author: 'JustPod',
     description: '历史、文化与社会议题深度对谈',
-    feedUrl: 'https://justpodmedia.com/rss/left-right.xml',
-    artworkUrl: 'https://justpodmedia.com/images/left-right.jpg',
+    feedUrl: 'https://www.ximalaya.com/album/12817863.xml',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts114/v4/af/dc/11/afdc113a-000b-9b01-0864-092fc781ebc2/mza_13382010269595592052.png/600x600bb.jpg',
     language: 'zh',
     category: '中文文化',
     sortOrder: 13,
@@ -190,6 +190,117 @@ export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
     language: 'ja',
     category: '日语人文',
     sortOrder: 15,
+  },
+  // ===== 国内中文精选（RSS 均已实测可解析；喜马拉雅/荔枝为官方公开 RSS）=====
+  {
+    id: 'zh_shengdongjixi',
+    title: '声东击西',
+    author: 'ETW Studio',
+    description: '声动活泼出品，科技、社会与文化的深度对谈',
+    feedUrl: 'https://feeds.fireside.fm/shengdongjixi/rss',
+    artworkUrl: 'https://cdn.fireside.fm/file/fireside-images-2024/podcasts/images/8/8dd8a56f-9636-415a-8c00-f9ca6778e511/cover.jpg?v=4',
+    language: 'zh',
+    category: '中文科技社会',
+    sortOrder: 16,
+  },
+  {
+    id: 'zh_stovol',
+    title: '随机波动',
+    author: '随机波动StochasticVolatility',
+    description: '三位女性媒体人的文化、社会与性别议题长谈',
+    feedUrl: 'https://feeds.fireside.fm/stovol/rss',
+    artworkUrl: 'https://cdn.fireside.fm/file/fireside-images-2024/podcasts/images/a/a05075d5-4f3a-45ac-afff-580f795c5d77/cover.jpg?v=1',
+    language: 'zh',
+    category: '中文文化',
+    sortOrder: 17,
+  },
+  {
+    id: 'zh_aotu',
+    title: '凹凸电波',
+    author: '凹凸电波',
+    description: '轻松搞笑的情感、两性与日常生活杂谈',
+    feedUrl: 'https://www.ximalaya.com/album/19206382.xml',
+    artworkUrl: 'https://fdfs.xmcdn.com/group83/M08/14/01/wKg5HV71rrvTnZWxAAJT7OHrgyU819.jpg',
+    language: 'zh',
+    category: '中文生活',
+    sortOrder: 18,
+  },
+  {
+    id: 'zh_shangye',
+    title: '商业就是这样',
+    author: '商业就是这样',
+    description: '第一财经出品，用故事讲透商业现象与公司案例',
+    feedUrl: 'https://www.ximalaya.com/album/46587439.xml',
+    artworkUrl: 'https://fdfs.xmcdn.com/storages/2b5c-audiofreehighqps/22/03/GKwRIaIJ7ZTwAAPiRgLE4sXp.jpeg',
+    language: 'zh',
+    category: '中文商业',
+    sortOrder: 19,
+  },
+  {
+    id: 'zh_guigu',
+    title: '硅谷早知道',
+    author: '36氪音频频道',
+    description: '硅谷科技、创投与前沿趋势解读',
+    feedUrl: 'https://www.ximalaya.com/album/14233547.xml',
+    artworkUrl: 'https://fdfs.xmcdn.com/group73/M04/26/0E/wKgO0V5aHUSh0s4TAAPZGUDflSw539.jpg',
+    language: 'zh',
+    category: '中文科技商业',
+    sortOrder: 20,
+  },
+  {
+    id: 'zh_ritang',
+    title: '日谈公园',
+    author: '日谈公园',
+    description: '人文、旅行、音乐与生活的深度聊天',
+    feedUrl: 'https://www.ximalaya.com/album/5574153.xml',
+    artworkUrl: 'https://fdfs.xmcdn.com/group53/M08/04/7F/wKgLfFxFi1DyK_sOAAIVVH_yP2g776.jpg',
+    language: 'zh',
+    category: '中文人文旅行',
+    sortOrder: 21,
+  },
+  {
+    id: 'zh_zongheng',
+    title: '纵横四海',
+    author: '携隐Melody',
+    description: '读书、成长、认知与自我探索的长篇对谈',
+    feedUrl: 'https://www.ximalaya.com/album/67531569.xml',
+    artworkUrl: 'https://fdfs.xmcdn.com/storages/6577-audiofreehighqps/51/A1/GAqhcW4Nvm6IAAVJ9wSObs6r.jpeg',
+    language: 'zh',
+    category: '中文读书成长',
+    sortOrder: 22,
+  },
+  {
+    id: 'zh_danei',
+    title: '大内密谈',
+    author: '大内密谈',
+    description: '音乐、文化、影视与生活方式的老牌播客',
+    feedUrl: 'https://rss.lizhi.fm/rss/14275.xml',
+    artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/2d/57/59/2d5759d5-a2e7-1eac-f692-6e7ab41caa2a/mza_12105036362162660893.jpg/600x600bb.jpg',
+    language: 'zh',
+    category: '中文音乐文化',
+    sortOrder: 23,
+  },
+  {
+    id: 'zh_fengyan',
+    title: '枫言枫语',
+    author: '枫影JustinYan、自力hzlzh',
+    description: '两位独立开发者聊科技、产品与数字生活',
+    feedUrl: 'https://justinyan.me/feed/podcast',
+    artworkUrl: 'https://cdn.justinbot.com/wp-content/uploads/2020/02/Podcast-Cover1400.png',
+    language: 'zh',
+    category: '中文科技',
+    sortOrder: 24,
+  },
+  {
+    id: 'zh_suancai',
+    title: '新闻酸菜馆',
+    author: '新闻酸菜馆',
+    description: '热点新闻与社会话题的另类双人解读',
+    feedUrl: 'https://wzzgg.com/feed/wasai',
+    artworkUrl: 'https://wzzgg.com/wp-content/uploads/2025/01/GAqh4zILXX17AAWN5ANVjYlp.jpeg',
+    language: 'zh',
+    category: '中文新闻评论',
+    sortOrder: 25,
   },
 ];
 
@@ -304,11 +415,26 @@ interface MyMemoryResp {
   responseData?: MyMemoryResponseData;
 }
 
-async function translateLineToZh(text: string, lang: PodcastLanguage): Promise<string> {
-  if (lang === 'zh' || !text.trim()) {
-    return text;
-  }
-  const src = lang === 'ja' ? 'ja' : 'en';
+interface LlmChatMessage {
+  role: string;
+  content: string;
+}
+
+interface LlmChatRequest {
+  model: string;
+  temperature: number;
+  messages: LlmChatMessage[];
+}
+
+interface LlmChoice {
+  message?: LlmChatMessage;
+}
+
+interface LlmChatResp {
+  choices?: LlmChoice[];
+}
+
+async function mymemoryTranslate(text: string, src: string): Promise<string> {
   try {
     const url =
       `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 450))}&langpair=${src}|zh-CN`;
@@ -324,6 +450,67 @@ async function translateLineToZh(text: string, lang: PodcastLanguage): Promise<s
     // Fall back to original
   }
   return text;
+}
+
+// 通用 OpenAI 兼容 Chat Completions 翻译：DeepSeek / 豆包方舟 / 自定义网关。
+async function llmTranslate(text: string, lang: PodcastLanguage, settings: AppSettings): Promise<string> {
+  const base = (settings.translateBaseUrl || '').trim().replace(/\/+$/, '');
+  const key = (settings.translateApiKey || '').trim();
+  const model = (settings.translateModel || '').trim();
+  if (!base || !key || !model) {
+    throw new Error('翻译服务未配置完整（Base URL / Key / 模型）');
+  }
+  const langName = lang === 'ja' ? '日语' : lang === 'zh' ? '中文' : '英语';
+  const payload: LlmChatRequest = {
+    model: model,
+    temperature: 0,
+    messages: [
+      {
+        role: 'system',
+        content: `你是专业字幕翻译。把用户给出的${langName}内容翻译成简体中文，只输出译文本身，不要解释、不要保留原文、不要加引号或序号。`,
+      },
+      { role: 'user', content: text },
+    ],
+  };
+  const res = await httpRequestText(
+    `${base}/chat/completions`,
+    http.RequestMethod.POST,
+    {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`,
+    },
+    JSON.stringify(payload),
+    15000
+  );
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    throw new Error(`翻译服务 HTTP ${res.statusCode}`);
+  }
+  const data = JSON.parse(res.body) as LlmChatResp;
+  const out = data.choices?.[0]?.message?.content?.trim() ?? '';
+  if (!out) {
+    throw new Error('翻译返回为空');
+  }
+  return out;
+}
+
+export async function translateLineToZh(
+  text: string,
+  lang: PodcastLanguage,
+  settings?: AppSettings
+): Promise<string> {
+  if (lang === 'zh' || !text.trim()) {
+    return text;
+  }
+  const provider = (settings?.translateProvider || 'mymemory').trim();
+  if (provider !== 'mymemory' && settings) {
+    try {
+      return await llmTranslate(text, lang, settings);
+    } catch {
+      // 自定义/付费翻译失败时回退免费 MyMemory，保证仍有译文。
+    }
+  }
+  const src = lang === 'ja' ? 'ja' : 'en';
+  return mymemoryTranslate(text, src);
 }
 
 interface SubtitleCue {
@@ -364,6 +551,7 @@ function parseSrtOrVtt(raw: string): SubtitleCue[] {
 
 /**
  * Generates bilingual subtitles from RSS transcript or episode summary (with zh passthrough).
+ * RSS 原生字幕为真实时间轴；简介兜底为按句均分的估算时间轴（estimated=true）。
  */
 export async function generatePodcastBilingualSubtitles(
   track: TrackItem,
@@ -371,6 +559,7 @@ export async function generatePodcastBilingualSubtitles(
   onStatus?: (msg: string) => void
 ): Promise<BilingualSubtitleLine[]> {
   const lang: PodcastLanguage = track.language ?? 'en';
+  const BATCH = 4;
 
   // 1. Try native RSS SRT/VTT transcript when present
   if (track.transcriptUrl) {
@@ -380,16 +569,25 @@ export async function generatePodcastBilingualSubtitles(
       if (res.statusCode >= 200 && res.statusCode < 300 && res.body) {
         const cues = parseSrtOrVtt(res.body);
         if (cues.length > 0) {
-          const capped = cues.slice(0, 60);
+          const capped = cues.slice(0, 120);
           const result: BilingualSubtitleLine[] = [];
-          for (let i = 0; i < capped.length; i++) {
-            onStatus?.(`正在翻译双语字幕 (${i + 1}/${capped.length})...`);
-            const zh = await translateLineToZh(capped[i].text, lang);
-            result.push({
-              timeMs: capped[i].timeMs,
-              original: capped[i].text,
-              translated: zh,
-            });
+          for (let start = 0; start < capped.length; start += BATCH) {
+            const end = Math.min(start + BATCH, capped.length);
+            const tasks: Promise<void>[] = [];
+            for (let i = start; i < end; i++) {
+              const idx = i;
+              tasks.push((async () => {
+                const zh = await translateLineToZh(capped[idx].text, lang, _settings);
+                result[idx] = {
+                  timeMs: capped[idx].timeMs,
+                  original: capped[idx].text,
+                  translated: zh,
+                  source: 'rss',
+                };
+              })());
+            }
+            await Promise.all(tasks);
+            onStatus?.(`正在翻译双语字幕 (${end}/${capped.length})...`);
           }
           return result;
         }
@@ -399,28 +597,40 @@ export async function generatePodcastBilingualSubtitles(
     }
   }
 
-  // 2. Split episode description / title into timed study sentences
+  // 2. Split episode description / title into timed study sentences.
+  //    注意：这是简介分句的估算时间轴，并非真实语音对齐，UI 会明确标注。
   const sourceText = (track.description || track.title || '').trim();
   const rawSentences = sourceText
     .split(/(?<=[.!?。！？])\s+|\n+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 3)
-    .slice(0, 20);
+    .slice(0, 40);
 
   const sentences = rawSentences.length > 0 ? rawSentences : [track.title];
   const stepMs = track.durationMs > 0
     ? Math.floor(track.durationMs / sentences.length)
     : 12000;
 
+  onStatus?.('正在根据节目简介生成双语字幕...');
   const lines: BilingualSubtitleLine[] = [];
-  for (let i = 0; i < sentences.length; i++) {
-    onStatus?.(`正在翻译播客内容 (${i + 1}/${sentences.length})...`);
-    const zh = await translateLineToZh(sentences[i], lang);
-    lines.push({
-      timeMs: i * stepMs,
-      original: sentences[i],
-      translated: zh,
-    });
+  for (let start = 0; start < sentences.length; start += BATCH) {
+    const end = Math.min(start + BATCH, sentences.length);
+    const tasks: Promise<void>[] = [];
+    for (let i = start; i < end; i++) {
+      const idx = i;
+      tasks.push((async () => {
+        const zh = await translateLineToZh(sentences[idx], lang, _settings);
+        lines[idx] = {
+          timeMs: idx * stepMs,
+          original: sentences[idx],
+          translated: zh,
+          estimated: true,
+          source: 'summary',
+        };
+      })());
+    }
+    await Promise.all(tasks);
+    onStatus?.(`正在翻译播客内容 (${end}/${sentences.length})...`);
   }
   return lines;
 }
@@ -485,6 +695,17 @@ interface AppleSearchResponse {
 }
 
 /** Apple iTunes Search：免密钥，返回可直接订阅的 RSS feedUrl。 */
+function appleCountryForTerm(term: string): string {
+  // 含中文走中国区（可搜到喜马拉雅/小宇宙等国内源），含日文走日本区，其余默认美区。
+  if (/[\u4e00-\u9fff]/.test(term)) {
+    return 'CN';
+  }
+  if (/[\u3040-\u30ff]/.test(term)) {
+    return 'JP';
+  }
+  return 'US';
+}
+
 export async function searchApplePodcasts(
   term: string,
   limit: number = 20
@@ -493,8 +714,9 @@ export async function searchApplePodcasts(
   if (!q) {
     return [];
   }
+  const country = appleCountryForTerm(q);
   const url =
-    `https://itunes.apple.com/search?media=podcast&limit=${limit}` +
+    `https://itunes.apple.com/search?country=${country}&media=podcast&limit=${limit}` +
     `&term=${encodeURIComponent(q)}`;
   const res = await httpRequestText(url, http.RequestMethod.GET, undefined, undefined, 10000);
   if (res.statusCode < 200 || res.statusCode >= 300 || !res.body) {
