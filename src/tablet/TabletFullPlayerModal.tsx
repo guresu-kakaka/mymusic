@@ -1123,9 +1123,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 14,
     paddingBottom: 80,
+    overflow: 'hidden',
   },
   bookPage: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     borderWidth: 0.75,
   },
   bookPageContent: {
@@ -1143,14 +1146,18 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderRadius: 10,
     gap: 3,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   bookOrigText: {
     fontSize: 14.5,
     lineHeight: 20,
+    flexShrink: 1,
   },
   bookTransText: {
     fontSize: 13,
     lineHeight: 18,
+    flexShrink: 1,
   },
   endOfSpreadHint: {
     paddingVertical: 60,

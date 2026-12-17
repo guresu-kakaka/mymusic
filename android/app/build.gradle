@@ -91,8 +91,8 @@ android {
         applicationId 'com.prts.audioterminal'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "1.2.11"
+        versionCode 13
+        versionName "1.2.12"
     }
     signingConfigs {
         debug {

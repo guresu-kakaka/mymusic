@@ -484,7 +484,7 @@ export const FullPlayerModal: React.FC = () => {
                       </Text>
                     </View>
                   ) : activeBilingual ? (
-                    <View style={{ gap: 2 }}>
+                    <View style={{ gap: 2, minWidth: 0 }}>
                       <Text
                         style={[
                           styles.bilingualPreviewOrig,
@@ -762,7 +762,7 @@ export const FullPlayerModal: React.FC = () => {
                               >
                                 {formatDurationMs(item.timeMs)}
                               </Text>
-                              <View style={{ flex: 1, gap: 4 }}>
+                              <View style={{ flex: 1, minWidth: 0, flexShrink: 1, gap: 4 }}>
                                 {subtitleDisplayMode !== 'translated' ? (
                                   <Text
                                     style={[
@@ -1325,6 +1325,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 14,
+    overflow: 'hidden',
   },
   previewRow: {
     flexDirection: 'row',
@@ -1408,19 +1409,24 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 14,
     gap: 10,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   cueTime: {
     fontSize: 10.5,
     marginTop: 2,
-    width: 38,
+    minWidth: 44,
+    flexShrink: 0,
   },
   bilingualOrig: {
     fontSize: 14.5,
     lineHeight: 21,
+    flexShrink: 1,
   },
   bilingualZh: {
     fontSize: 13.5,
     lineHeight: 20,
+    flexShrink: 1,
   },
   startTranslateBtn: {
     flexDirection: 'row',
