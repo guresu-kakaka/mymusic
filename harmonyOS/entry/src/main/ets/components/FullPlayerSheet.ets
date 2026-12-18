@@ -95,7 +95,14 @@ export struct FullPlayerSheet {
   private subScroller: Scroller = new Scroller();
   private lrcScroller: Scroller = new Scroller();
   private lastSnappedIdx: number = -1;
+  // 歌词/字幕内容指纹：父组件每 200ms 快照会经 @Prop 重新下发同内容数组，
+  // 若不做指纹比对，@Watch 会高频复位手动暂停态与高亮，导致手动滑动被拽回。
+  private lastLyricFingerprint: string = '';
+  private lastBilingualFingerprint: string = '';
   private lyricUserPaused: boolean = false;
+  // 手指是否正处于拖拽歌词列表中（由 onScrollFrameBegin 的 ScrollState 权威判定，
+  // 避免程序化 scrollToIndex 动画触发的滚动生命周期被误判成用户拖拽）。
+  private lyricDragging: boolean = false;
   private lyricResumeTimer: number = -1;
   private unregisterBack: (() => void) | null = null;
 
@@ -186,6 +193,10 @@ export struct FullPlayerSheet {
   }
 
   private snapSubtitleImmediate(): void {
+    // 用户手动拖动歌词期间，任何重排/出现都不强制居中，避免把用户拽回当前句。
+    if (this.lyricUserPaused) {
+      return;
+    }
     if (this.isPodcast()) {
       const idx = this.getActiveBilingualIndex();
       this.activeBilingualIdx = idx;
@@ -205,12 +216,39 @@ export struct FullPlayerSheet {
 
   // 切歌 / 歌词加载后重置高亮并立即定位，避免沿用上一首的行索引。
   private onLyricsChanged(): void {
+    const first = this.lyrics.length > 0 ? this.lyrics[0].timeMs : -1;
+    const last = this.lyrics.length > 0 ? this.lyrics[this.lyrics.length - 1].timeMs : -1;
+    const fp = this.lyrics.length + '@' + first + ':' + last;
+    // 同首歌的歌词被父组件每 200ms 重复下发时，指纹不变：保留手动暂停态与高亮，
+    // 不复位、不强制居中，避免手动滑动被拽回。
+    if (fp === this.lastLyricFingerprint) {
+      return;
+    }
+    this.lastLyricFingerprint = fp;
+    if (this.lyricResumeTimer >= 0) {
+      clearTimeout(this.lyricResumeTimer);
+      this.lyricResumeTimer = -1;
+    }
+    this.lyricUserPaused = false;
     this.activeLyricIdx = -1;
     this.lastSnappedIdx = -1;
     this.snapSubtitleImmediate();
   }
 
   private onBilingualChanged(): void {
+    const first = this.bilingualSubtitles.length > 0 ? this.bilingualSubtitles[0].timeMs : -1;
+    const last = this.bilingualSubtitles.length > 0
+      ? this.bilingualSubtitles[this.bilingualSubtitles.length - 1].timeMs : -1;
+    const fp = this.bilingualSubtitles.length + '@' + first + ':' + last;
+    if (fp === this.lastBilingualFingerprint) {
+      return;
+    }
+    this.lastBilingualFingerprint = fp;
+    if (this.lyricResumeTimer >= 0) {
+      clearTimeout(this.lyricResumeTimer);
+      this.lyricResumeTimer = -1;
+    }
+    this.lyricUserPaused = false;
     this.activeBilingualIdx = -1;
     this.snapSubtitleImmediate();
   }
@@ -237,6 +275,10 @@ export struct FullPlayerSheet {
 
   private onTrackChanged(): void {
     this.activeBilingualIdx = -1;
+    this.activeLyricIdx = -1;
+    this.lastSnappedIdx = -1;
+    this.lastLyricFingerprint = '';
+    this.lastBilingualFingerprint = '';
     this.tryAutoTranslate();
   }
 
@@ -334,25 +376,50 @@ export struct FullPlayerSheet {
     }
   }
 
+  // 手指拖拽歌词列表期间暂停跟随：锁定当前位置，并取消待执行的回位倒计时。
   private pauseLyricFollow(): void {
+    this.lyricDragging = true;
     this.lyricUserPaused = true;
-    this.restartLyricResumeTimer();
+    if (this.lyricResumeTimer >= 0) {
+      clearTimeout(this.lyricResumeTimer);
+      this.lyricResumeTimer = -1;
+    }
   }
 
-  // 松手/停止滑动后，无操作 3 秒再跟随回当前句；倒计时期间继续滑动会重置。
-  private restartLyricResumeTimer(): void {
+  // 松手/停止拖拽后，无操作 3 秒再跟随回当前句；拖拽期间再次触发会重置倒计时。
+  private resumeLyricFollowLater(): void {
+    this.lyricDragging = false;
     if (this.lyricResumeTimer >= 0) {
       clearTimeout(this.lyricResumeTimer);
     }
     this.lyricResumeTimer = setTimeout(() => {
       this.lyricUserPaused = false;
-      const idx = this.getActiveLyricIndex();
-      if (idx >= 0) {
-        this.activeLyricIdx = idx;
-        this.lastSnappedIdx = idx;
-        this.lrcScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
+      if (this.isPodcast()) {
+        const idx = this.getActiveBilingualIndex();
+        if (idx >= 0) {
+          this.activeBilingualIdx = idx;
+          this.subScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
+        }
+      } else {
+        const idx = this.getActiveLyricIndex();
+        if (idx >= 0) {
+          this.activeLyricIdx = idx;
+          this.lastSnappedIdx = idx;
+          this.lrcScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
+        }
       }
     }, 3000);
+  }
+
+  // 每帧滚动状态回调：仅当处于手指拖拽(Scroll)时才暂停跟随；
+  // 惯性(Fling)与程序化动画不视为用户拖拽，避免误锁后续自动跟随。
+  private onLyricFrameBegin(offset: number, state: ScrollState): OnScrollFrameBeginHandlerResult {
+    if (state === ScrollState.Scroll) {
+      this.pauseLyricFollow();
+    } else if (this.lyricDragging) {
+      this.resumeLyricFollowLater();
+    }
+    return { offsetRemain: offset };
   }
 
   private hasLyricTranslation(): boolean {
@@ -761,10 +828,13 @@ export struct FullPlayerSheet {
                 .padding({ left: 16, right: 16 })
                 .scrollBar(BarState.Off)
                 .onTouch((event: TouchEvent) => {
-                  if (event.type === TouchType.Down) {
+                  if (event.type === TouchType.Down || event.type === TouchType.Move) {
                     this.pauseLyricFollow();
+                  } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                    this.resumeLyricFollowLater();
                   }
                 })
+                .onScrollFrameBegin((offset: number, state: ScrollState) => this.onLyricFrameBegin(offset, state))
                 .onAppear(() => this.snapSubtitleImmediate())
               }
             } else if (this.lyrics.length === 0) {
@@ -788,6 +858,7 @@ export struct FullPlayerSheet {
                           .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
+                          .animation({ duration: 450, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode !== 'original' &&
                         line.translated !== undefined && line.translated.length > 0) {
@@ -799,6 +870,7 @@ export struct FullPlayerSheet {
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Medium : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textMuted)
                           .opacity(idx === this.activeLyricIdx ? 0.92 : 0.72)
+                          .animation({ duration: 450, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode === 'translated' &&
                         (line.translated === undefined || line.translated.length === 0)) {
@@ -809,6 +881,7 @@ export struct FullPlayerSheet {
                           .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
+                          .animation({ duration: 450, curve: Curve.EaseOut })
                       }
                     }
                     .width('100%')
@@ -821,12 +894,15 @@ export struct FullPlayerSheet {
               .padding({ left: 24, right: 24, top: 12, bottom: 12 })
               .scrollBar(BarState.Off)
               .onTouch((event: TouchEvent) => {
-                if (event.type === TouchType.Down) {
+                // 兜底手势判定：Down/Move 保持暂停；Up/Cancel 启动 3 秒回位。
+                // 权威拖拽态由 onScrollFrameBegin 的 ScrollState 判定，程序化滚动不会误暂停。
+                if (event.type === TouchType.Down || event.type === TouchType.Move) {
                   this.pauseLyricFollow();
+                } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+                  this.resumeLyricFollowLater();
                 }
               })
-              .onScrollStart(() => this.pauseLyricFollow())
-              .onScrollStop(() => this.restartLyricResumeTimer())
+              .onScrollFrameBegin((offset: number, state: ScrollState) => this.onLyricFrameBegin(offset, state))
               .onAppear(() => this.snapSubtitleImmediate())
             }
           }
