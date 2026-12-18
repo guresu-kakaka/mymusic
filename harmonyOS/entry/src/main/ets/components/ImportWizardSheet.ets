@@ -13,6 +13,16 @@ import {
 } from '../service/PlaylistImporter';
 import { AppIcon } from './AppIcon';
 
+function withAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) {
+    return hex;
+  }
+  const a = Math.max(0, Math.min(255, Math.round(alpha * 255)));
+  const ah = a.toString(16).padStart(2, '0').toUpperCase();
+  return `#${ah}${clean.toUpperCase()}`;
+}
+
 @Component
 export struct ImportWizardSheet {
   @Prop theme: ThemePalette;
@@ -115,22 +125,27 @@ export struct ImportWizardSheet {
 
   build() {
     Column() {
-      Row() {
-        Row({ space: 2 }) {
-          AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
-          Text('返回')
-            .fontSize(14)
-            .fontColor(this.theme.primary)
+      Stack({ alignContent: Alignment.Center }) {
+        Row() {
+          Row({ space: 4 }) {
+            AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
+            Text('返回')
+              .fontSize(14)
+              .fontColor(this.theme.primary)
+          }
+          .padding({ left: 12, right: 14, top: 8, bottom: 8 })
+          .borderRadius(this.theme.radiusPill)
+          .backdropBlur(18)
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.72 : 0.86))
+          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.65) })
+          .onClick(() => this.onClose())
+          Blank()
         }
-        .padding({ left: 4, right: 8, top: 6, bottom: 6 })
-        .onClick(() => this.onClose())
-        Blank()
+        .width('100%')
         Text('导入歌单（MSCD 优先匹配）')
           .fontSize(15.5)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
-        Blank()
-        Text('   ')
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })

@@ -551,24 +551,30 @@ export struct SettingsSheet {
           JsSandboxService.getInstance().markPageLoaded();
         })
 
-      Row() {
-      Row({ space: 2 }) {
-        AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
-        Text('返回')
-          .fontSize(14)
-          .fontColor(this.theme.primary)
-      }
-      .padding({ left: 4, right: 8, top: 6, bottom: 6 })
-      .onClick(() => this.onClose())
-        Blank()
+      Stack({ alignContent: Alignment.Center }) {
+        Row() {
+          Row({ space: 4 }) {
+            AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
+            Text('返回')
+              .fontSize(14)
+              .fontColor(this.theme.primary)
+          }
+          .padding({ left: 12, right: 14, top: 8, bottom: 8 })
+          .borderRadius(this.theme.radiusPill)
+          .backdropBlur(18)
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.72 : 0.86))
+          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.65) })
+          .onClick(() => this.onClose())
+          Blank()
+          Text(this.appVersion ? `v${this.appVersion}` : '')
+            .fontSize(11.5)
+            .fontColor(this.theme.textMuted)
+        }
+        .width('100%')
         Text('设置与风格')
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
-        Blank()
-        Text(this.appVersion ? `v${this.appVersion}` : '')
-          .fontSize(11.5)
-          .fontColor(this.theme.textMuted)
       }
       .width('100%')
       .padding({ left: 16, right: 16, top: 12 + this.safeTopVp, bottom: 10 })
@@ -657,29 +663,29 @@ export struct SettingsSheet {
                 .layoutWeight(1)
                 .alignItems(HorizontalAlign.Start)
 
-                Text('↑')
-                  .fontSize(15)
-                  .fontColor(index === 0 ? this.theme.textMuted : this.theme.textSecondary)
-                  .width(30)
-                  .height(30)
-                  .textAlign(TextAlign.Center)
-                  .onClick(() => {
-                    if (index > 0) {
-                      this.movePlugin(r.id, 'up');
-                    }
-                  })
+                Row() {
+                  AppIcon({ iconResource: $r('app.media.ic_chevron_up'), iconSize: 18, iconColor: index === 0 ? this.theme.textMuted : this.theme.textSecondary })
+                }
+                .width(30)
+                .height(30)
+                .justifyContent(FlexAlign.Center)
+                .onClick(() => {
+                  if (index > 0) {
+                    this.movePlugin(r.id, 'up');
+                  }
+                })
 
-                Text('↓')
-                  .fontSize(15)
-                  .fontColor(index === this.pluginRecords.length - 1 ? this.theme.textMuted : this.theme.textSecondary)
-                  .width(30)
-                  .height(30)
-                  .textAlign(TextAlign.Center)
-                  .onClick(() => {
-                    if (index < this.pluginRecords.length - 1) {
-                      this.movePlugin(r.id, 'down');
-                    }
-                  })
+                Row() {
+                  AppIcon({ iconResource: $r('app.media.ic_chevron_down'), iconSize: 18, iconColor: index === this.pluginRecords.length - 1 ? this.theme.textMuted : this.theme.textSecondary })
+                }
+                .width(30)
+                .height(30)
+                .justifyContent(FlexAlign.Center)
+                .onClick(() => {
+                  if (index < this.pluginRecords.length - 1) {
+                    this.movePlugin(r.id, 'down');
+                  }
+                })
 
                 Toggle({ type: ToggleType.Switch, isOn: r.enabled })
                   .selectedColor(this.theme.primary)

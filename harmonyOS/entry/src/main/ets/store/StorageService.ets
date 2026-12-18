@@ -8,6 +8,7 @@ import {
   PodcastFeed,
   PlaylistPlatform,
   PlaylistTrackRow,
+  RecentPlaylistEntry,
   PluginRecord,
   TasteSignal,
   TrackItem,
@@ -19,6 +20,7 @@ import { getThemeById } from '../theme/Themes';
 const STORE_NAME = 'onkyo_unit01_prefs_v1';
 const KEY_SETTINGS = 'settings_json';
 const KEY_PLAYLISTS = 'playlists_json';
+const KEY_RECENT_PLAYLISTS = 'recent_playlists_json';
 const KEY_FAVORITES = 'favorites_json';
 const KEY_PODCAST_FEEDS = 'podcast_feeds_json';
 const KEY_HISTORY = 'play_history_json';
@@ -283,6 +285,26 @@ export class StorageService {
 
   savePlaylists(playlists: UserPlaylist[]): void {
     this.putString(KEY_PLAYLISTS, JSON.stringify(playlists));
+  }
+
+  loadRecentPlaylists(): RecentPlaylistEntry[] {
+    const raw = this.getString(KEY_RECENT_PLAYLISTS);
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(raw) as RecentPlaylistEntry[];
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.slice(0, 5);
+    } catch {
+      return [];
+    }
+  }
+
+  saveRecentPlaylists(list: RecentPlaylistEntry[]): void {
+    this.putString(KEY_RECENT_PLAYLISTS, JSON.stringify(list.slice(0, 5)));
   }
 
   loadFavorites(): TrackItem[] {

@@ -80,6 +80,17 @@ export interface UserPlaylist {
   favorite?: boolean;
 }
 
+// 最近点开过的歌单记录（最多 5 条）：仅存快照元数据，不入库“我的歌单”。
+export interface RecentPlaylistEntry {
+  id: string;
+  name: string;
+  coverUrl: string;
+  originPlatform: PlaylistPlatform;
+  originId: string;
+  originUrl: string;
+  visitedAt: number;
+}
+
 export interface RawImportTrack {
   title: string;
   artist: string;

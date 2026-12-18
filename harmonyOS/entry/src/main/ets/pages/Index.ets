@@ -9,6 +9,7 @@ import {
   TasteSignal,
   ThemePalette,
   PlaylistTrackRow,
+  RecentPlaylistEntry,
   TrackItem,
   UserPlaylist,
 } from '../model/Types';
@@ -412,6 +413,10 @@ struct Index {
   @State favorites: TrackItem[] = [];
   @State recentTracks: TrackItem[] = [];
   @State podcastFeeds: PodcastFeed[] = DEFAULT_PODCAST_FEEDS;
+  // 未入库的临时在线歌单（推荐页点开，收藏后才补录进 playlists）。
+  @State tempPlaylist: UserPlaylist | null = null;
+  // 最近点开过的歌单快照（最多 5 条）。
+  @State recentPlaylists: RecentPlaylistEntry[] = [];
   // 个性化推荐：播放行为信号、换一批强制刷新标记、曲目 id -> 推荐理由。
   private tasteSignals: TasteSignal[] = [];
   private recForceNext: boolean = false;
@@ -462,6 +467,7 @@ struct Index {
     this.tasteSignals = store.loadTasteSignals();
     this.searchHistory = store.loadSearchHistory();
     this.cachedTracks = store.loadCachedTracks();
+    this.recentPlaylists = store.loadRecentPlaylists();
     this.podcastFeeds = this.mergeBuiltinPodcastFeeds(
       store.loadPodcastFeeds(DEFAULT_PODCAST_FEEDS)
     );
@@ -837,12 +843,16 @@ struct Index {
         const next = this.playlists.slice();
         next[existingIdx] = built;
         this.playlists = next;
+        StorageService.getInstance().savePlaylists(next);
+        this.tempPlaylist = null;
+        this.recordRecentPlaylist(built);
       } else {
-        // 新导入的在线歌单默认未收藏，心形由用户主动点击点亮，避免打开推荐歌单就被标成喜欢。
+        // 推荐页点开的在线歌单先以临时对象打开，不进入“我的歌单”；
+        // 用户在详情页点收藏心形后才补录入库。
         built.favorite = false;
-        this.playlists = [built, ...this.playlists];
+        this.tempPlaylist = built;
+        this.recordRecentPlaylist(built);
       }
-      StorageService.getInstance().savePlaylists(this.playlists);
       this.setActivePlaylist(built.id);
     } catch (e) {
       console.error(`[NeteaseRec] open playlist failed: ${(e as Error)?.message ?? e}`);
@@ -853,26 +863,209 @@ struct Index {
   }
 
   private togglePlaylistFavorite(pl: UserPlaylist): void {
-    const fav = pl.favorite === false;
-    const next = this.playlists.map((p: UserPlaylist) => {
-      if (p.id !== pl.id) {
-        return p;
+    const existingIdx = this.playlists.findIndex((p: UserPlaylist) => p.id === pl.id);
+    if (existingIdx >= 0) {
+      // 已入库：切换收藏标记。
+      const fav = pl.favorite === false;
+      const next = this.playlists.map((p: UserPlaylist) => {
+        if (p.id !== pl.id) {
+          return p;
+        }
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          coverUrl: p.coverUrl,
+          originPlatform: p.originPlatform,
+          originId: p.originId,
+          originUrl: p.originUrl,
+          createdAt: p.createdAt,
+          items: p.items,
+          favorite: fav,
+        };
+      });
+      this.playlists = next;
+      StorageService.getInstance().savePlaylists(next);
+      return;
+    }
+    // 未入库的临时在线歌单：点收藏即补录进“我的歌单”。
+    const added: UserPlaylist = {
+      id: pl.id,
+      name: pl.name,
+      description: pl.description,
+      coverUrl: pl.coverUrl,
+      originPlatform: pl.originPlatform,
+      originId: pl.originId,
+      originUrl: pl.originUrl,
+      createdAt: pl.createdAt,
+      items: pl.items,
+      favorite: true,
+    };
+    this.playlists = [added, ...this.playlists];
+    this.tempPlaylist = added;
+    StorageService.getInstance().savePlaylists(this.playlists);
+  }
+
+  // 记录最近点开过的歌单快照（去重、置顶、最多 5 条）。
+  private recordRecentPlaylist(pl: UserPlaylist): void {
+    const entry: RecentPlaylistEntry = {
+      id: pl.id,
+      name: pl.name,
+      coverUrl: pl.coverUrl,
+      originPlatform: pl.originPlatform,
+      originId: pl.originId,
+      originUrl: pl.originUrl,
+      visitedAt: Date.now(),
+    };
+    // 在线歌单按“平台 + 平台曲目 id”去重（本地 id 每次打开都重新生成）；本地歌单按 id。
+    const sameEntry = (r: RecentPlaylistEntry): boolean => {
+      if (pl.originId) {
+        return r.originPlatform === pl.originPlatform && r.originId === pl.originId;
       }
-      return {
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        coverUrl: p.coverUrl,
-        originPlatform: p.originPlatform,
-        originId: p.originId,
-        originUrl: p.originUrl,
-        createdAt: p.createdAt,
-        items: p.items,
-        favorite: fav,
-      };
-    });
+      return r.id === pl.id;
+    };
+    let list = this.recentPlaylists.filter((r: RecentPlaylistEntry) => !sameEntry(r));
+    list = [entry, ...list].slice(0, 5);
+    this.recentPlaylists = list;
+    StorageService.getInstance().saveRecentPlaylists(list);
+  }
+
+  private clearRecentPlaylists(): void {
+    this.recentPlaylists = [];
+    StorageService.getInstance().saveRecentPlaylists([]);
+  }
+
+  // 打开最近歌单：已入库直接进详情；在线临时歌单重新拉取；本地临时用缓存对象。
+  private openRecentPlaylist(entry: RecentPlaylistEntry): void {
+    const existing = this.playlists.find((p: UserPlaylist) => p.id === entry.id);
+    if (existing) {
+      this.setActivePlaylist(existing.id);
+      return;
+    }
+    if (this.tempPlaylist && this.tempPlaylist.id === entry.id) {
+      this.setActivePlaylist(this.tempPlaylist.id);
+      return;
+    }
+    if (entry.originPlatform === 'netease' && entry.originId) {
+      void this.openOnlinePlaylist(entry.originId);
+    }
+  }
+
+  // 把曲目加入指定自建歌单（已存在则提示，不重复追加）。
+  private addTrackToPlaylist(track: TrackItem, playlistId: string): void {
+    const idx = this.playlists.findIndex((p: UserPlaylist) => p.id === playlistId);
+    if (idx < 0) {
+      promptAction.showToast({ message: '歌单不存在', duration: 1800 });
+      return;
+    }
+    const target = this.playlists[idx];
+    const already = target.items.some((r: PlaylistTrackRow) => r.track && r.track.id === track.id);
+    if (already) {
+      promptAction.showToast({ message: '已在该歌单中', duration: 1800 });
+      return;
+    }
+    const row: PlaylistTrackRow = {
+      rowId: `local_${Date.now()}_${track.id}`,
+      rawTitle: track.title,
+      rawArtist: track.artist,
+      rawDurationMs: track.durationMs,
+      matchStatus: 'matched',
+      track,
+    };
+    const newItems = target.items.slice();
+    newItems.push(row);
+    const next = this.playlists.slice();
+    next[idx] = {
+      id: target.id,
+      name: target.name,
+      description: target.description,
+      coverUrl: target.coverUrl,
+      originPlatform: target.originPlatform,
+      originId: target.originId,
+      originUrl: target.originUrl,
+      createdAt: target.createdAt,
+      items: newItems,
+      favorite: target.favorite,
+    };
     this.playlists = next;
     StorageService.getInstance().savePlaylists(next);
+    promptAction.showToast({ message: `已加入「${target.name}」`, duration: 1800 });
+  }
+
+  private buildTrackRow(track: TrackItem): PlaylistTrackRow {
+    return {
+      rowId: `local_${Date.now()}_${track.id}`,
+      rawTitle: track.title,
+      rawArtist: track.artist,
+      rawDurationMs: track.durationMs,
+      matchStatus: 'matched',
+      track,
+    };
+  }
+
+  // 批量加入“我喜欢”：已收藏的跳过，返回实际新增数量。
+  private addTracksToFavorites(tracks: TrackItem[]): void {
+    if (tracks.length === 0) {
+      return;
+    }
+    const next = this.favorites.slice();
+    const existing = new Set(next.map((f: TrackItem) => f.id));
+    let added = 0;
+    for (const t of tracks) {
+      if (!existing.has(t.id)) {
+        next.push(t);
+        existing.add(t.id);
+        added++;
+      }
+    }
+    this.favorites = next;
+    StorageService.getInstance().saveFavorites(next);
+    if (this.activePlaylistId === 'virtual_fav') {
+      this.refreshVirtualFavorites();
+    }
+    promptAction.showToast({ message: added > 0 ? `已收藏 ${added} 首` : '已在我喜欢中', duration: 1800 });
+  }
+
+  // 批量加入指定自建歌单：已存在的曲目去重跳过。
+  private addTracksToPlaylist(tracks: TrackItem[], playlistId: string): void {
+    const idx = this.playlists.findIndex((p: UserPlaylist) => p.id === playlistId);
+    if (idx < 0) {
+      promptAction.showToast({ message: '歌单不存在', duration: 1800 });
+      return;
+    }
+    const target = this.playlists[idx];
+    const existingIds = new Set(target.items.map((r: PlaylistTrackRow) => (r.track ? r.track.id : '')));
+    const newRows: PlaylistTrackRow[] = [];
+    for (const t of tracks) {
+      if (!existingIds.has(t.id)) {
+        newRows.push(this.buildTrackRow(t));
+        existingIds.add(t.id);
+      }
+    }
+    if (newRows.length === 0) {
+      promptAction.showToast({ message: '已在该歌单中', duration: 1800 });
+      return;
+    }
+    const newItems = target.items.slice();
+    for (const row of newRows) {
+      newItems.push(row);
+    }
+    const next = this.playlists.slice();
+    next[idx] = {
+      id: target.id,
+      name: target.name,
+      description: target.description,
+      coverUrl: target.coverUrl,
+      originPlatform: target.originPlatform,
+      originId: target.originId,
+      originUrl: target.originUrl,
+      createdAt: target.createdAt,
+      items: newItems,
+      favorite: target.favorite,
+    };
+    this.playlists = next;
+    StorageService.getInstance().savePlaylists(next);
+    promptAction.showToast({ message: `已加入「${target.name}」（${newRows.length} 首）`, duration: 1800 });
   }
 
   // 按卡片高度权重贪心分到左右两列，还原安卓错落瀑布流。
@@ -1227,6 +1420,9 @@ struct Index {
     }
     if (this.activePlaylistId.startsWith('virtual_')) {
       return this.virtualPlaylist;
+    }
+    if (this.tempPlaylist && this.tempPlaylist.id === this.activePlaylistId) {
+      return this.tempPlaylist;
     }
     for (let i = 0; i < this.playlists.length; i++) {
       if (this.playlists[i].id === this.activePlaylistId) {
@@ -2750,34 +2946,25 @@ struct Index {
               .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
               .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
 
-              // 我的歌单：标题 + 新建 / 导入
+              // 我的歌单：标题 + 新建（导入入口保留在上方四宫格）
               Row() {
                 Text(`我的歌单 ${this.playlists.length}`)
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.theme.textPrimary)
                 Blank()
-                Row({ space: 8 }) {
-                  Row() {
-                    AppIcon({ iconResource: $r('app.media.ic_plus'), iconSize: 17, iconColor: this.theme.textPrimary })
-                  }
-                  .width(32)
-                  .height(32)
-                  .borderRadius(16)
-                  .justifyContent(FlexAlign.Center)
-                  .backgroundColor(this.theme.surfaceSoft)
-                  .onClick(() => this.setCreatePlaylistVisible(true))
-
-                  Row() {
-                    AppIcon({ iconResource: $r('app.media.ic_download'), iconSize: 16, iconColor: this.theme.primary })
-                  }
-                  .width(32)
-                  .height(32)
-                  .borderRadius(16)
-                  .justifyContent(FlexAlign.Center)
-                  .backgroundColor(this.theme.primarySoft)
-                  .onClick(() => this.setImportVisible(true))
+                Row() {
+                  AppIcon({ iconResource: $r('app.media.ic_plus'), iconSize: 17, iconColor: this.theme.textPrimary })
                 }
+                .width(32)
+                .height(32)
+                .borderRadius(16)
+                .justifyContent(FlexAlign.Center)
+                .systemMaterial(this.feedCardMaterial())
+                .backdropBlur(this.cardBlurRadius())
+                .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
+                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
+                .onClick(() => this.setCreatePlaylistVisible(true))
               }
               .width('100%')
 
@@ -2882,15 +3069,109 @@ struct Index {
                     .backgroundColor(this.theme.surface)
                     .borderRadius(this.theme.radiusCard)
                     .border({ width: 1, color: this.theme.border })
-                  }, (pl: UserPlaylist) => `${pl.id}_${pl.favorite === false ? 0 : 1}`)
+                  }, (pl: UserPlaylist) => `${pl.id}_${pl.items.length}_${pl.favorite === false ? 0 : 1}`)
                 }
                 .width('100%')
-
-                // 末尾透明占位：内容可滚到悬浮 Dock 后方，最后一项不被遮挡。
-                Column()
-                  .width('100%')
-                  .height(this.dockBottomInset())
               }
+
+              // 最近歌单：标题常驻（空态保留分区，不隐藏功能），最多 5 条，同一歌单只保留一条；右侧一键清空。
+              Row() {
+                Text('最近歌单')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.theme.textPrimary)
+                Blank()
+                Row() {
+                  AppIcon({
+                    iconResource: $r('app.media.ic_trash'),
+                    iconSize: 16,
+                    iconColor: this.recentPlaylists.length > 0 ? this.theme.textMuted : this.theme.border,
+                  })
+                }
+                .width(32)
+                .height(32)
+                .borderRadius(16)
+                .justifyContent(FlexAlign.Center)
+                .systemMaterial(this.feedCardMaterial())
+                .backdropBlur(this.cardBlurRadius())
+                .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
+                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
+                .onClick(() => {
+                  if (this.recentPlaylists.length > 0) {
+                    this.clearRecentPlaylists();
+                  }
+                })
+              }
+              .width('100%')
+
+              if (this.recentPlaylists.length === 0) {
+                Column({ space: 8 }) {
+                  AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 26, iconColor: this.theme.textMuted })
+                  Text('暂无最近播放的歌单')
+                    .fontSize(12.5)
+                    .fontColor(this.theme.textSecondary)
+                }
+                .width('100%')
+                .padding({ left: 20, right: 20, top: 18, bottom: 18 })
+                .borderRadius(this.theme.radiusCard)
+                .backgroundColor(this.theme.surface)
+                .alignItems(HorizontalAlign.Center)
+              } else {
+                Column({ space: 10 }) {
+                  ForEach(this.recentPlaylists, (entry: RecentPlaylistEntry) => {
+                    Row({ space: 12 }) {
+                      Row({ space: 12 }) {
+                        if (StorageService.normalizePlaylistCover(entry.coverUrl)) {
+                          Image(StorageService.normalizePlaylistCover(entry.coverUrl))
+                            .width(50)
+                            .height(50)
+                            .borderRadius(12)
+                            .objectFit(ImageFit.Cover)
+                            .backgroundColor(this.theme.primarySoft)
+                        } else {
+                          Column() {
+                            AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 22, iconColor: this.theme.primary })
+                          }
+                          .width(50)
+                          .height(50)
+                          .borderRadius(12)
+                          .backgroundColor(this.theme.primarySoft)
+                          .justifyContent(FlexAlign.Center)
+                        }
+                        Column({ space: 3 }) {
+                          Text(entry.name)
+                            .fontSize(14.5)
+                            .fontWeight(FontWeight.Bold)
+                            .fontColor(this.theme.textPrimary)
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          Text(this.playlistPlatformLabel(entry.originPlatform))
+                            .fontSize(11.5)
+                            .fontColor(this.theme.textSecondary)
+                            .maxLines(1)
+                        }
+                        .layoutWeight(1)
+                        .alignItems(HorizontalAlign.Start)
+
+                        AppIcon({ iconResource: $r('app.media.ic_chevron_right'), iconSize: 18, iconColor: this.theme.textMuted })
+                      }
+                      .layoutWeight(1)
+                      .onClick(() => this.openRecentPlaylist(entry))
+                    }
+                    .width('100%')
+                    .padding(12)
+                    .backgroundColor(this.theme.surface)
+                    .borderRadius(this.theme.radiusCard)
+                    .border({ width: 1, color: this.theme.border })
+                  }, (entry: RecentPlaylistEntry) => `${entry.originPlatform}_${entry.originId || entry.id}`)
+                }
+                .width('100%')
+              }
+
+              // 末尾透明占位：内容可滚到悬浮 Dock 后方，最后一项不被遮挡。
+              Column()
+                .width('100%')
+                .height(this.dockBottomInset())
             }
             .padding({ left: 16, right: 16, top: this.safeTopVp + 64 })
           }
@@ -3219,7 +3500,15 @@ struct Index {
             const next = this.playlists.map((p: UserPlaylist) => (p.id === updated.id ? updated : p));
             this.playlists = next;
             StorageService.getInstance().savePlaylists(next);
+            if (this.tempPlaylist && this.tempPlaylist.id === updated.id) {
+              this.tempPlaylist = updated;
+            }
           },
+          onToggleFavoritePlaylist: (pl: UserPlaylist) => this.togglePlaylistFavorite(pl),
+          candidatePlaylists: this.playlists,
+          onAddToPlaylist: (t: TrackItem, id: string) => this.addTrackToPlaylist(t, id),
+          onAddToFavorites: (tracks: TrackItem[]) => this.addTracksToFavorites(tracks),
+          onAddTracksToPlaylist: (tracks: TrackItem[], id: string) => this.addTracksToPlaylist(tracks, id),
           onTogglePlay: () => {
             void AudioPlayerService.getInstance().togglePlayPause();
           },
