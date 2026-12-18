@@ -11,6 +11,7 @@ import { AppIcon } from './AppIcon';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
 import uiMaterial from '@ohos.arkui.uiMaterial';
+import photoAccessHelper from '@ohos.file.photoAccessHelper';
 
 function withAlpha(hex: string, alpha: number): string {
   if (!hex || hex.length < 7) {
@@ -414,15 +415,110 @@ export struct PlaylistDetailSheet {
     });
   }
 
+  // 未设自定义封面时，取歌单内最多 9 首封面做 3×3 拼贴，避免头部只体现第一首。
+  private collageCovers(): string[] {
+    const out: string[] = [];
+    for (const row of this.playlist.items) {
+      if (row.track && row.track.coverUrl && row.track.coverUrl.length > 0) {
+        out.push(row.track.coverUrl);
+      }
+      if (out.length >= 9) {
+        break;
+      }
+    }
+    return out;
+  }
+
+  private coverAt(idx: number): string {
+    const list: string[] = this.collageCovers();
+    return idx < list.length ? list[idx] : '';
+  }
+
+  // 非虚拟歌单：点击头部封面从手机相册选一张作为自定义封面，并回写持久化。
+  private async pickAndApplyCover(): Promise<void> {
+    try {
+      const picker = new photoAccessHelper.PhotoViewPicker();
+      const options = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = 1;
+      const result = await picker.select(options);
+      if (!result.photoUris || result.photoUris.length === 0) {
+        return;
+      }
+      const updated: UserPlaylist = {
+        id: this.playlist.id,
+        name: this.playlist.name,
+        description: this.playlist.description,
+        coverUrl: result.photoUris[0],
+        originPlatform: this.playlist.originPlatform,
+        originId: this.playlist.originId,
+        originUrl: this.playlist.originUrl,
+        createdAt: this.playlist.createdAt,
+        items: this.playlist.items,
+        favorite: this.playlist.favorite,
+      };
+      this.onUpdatePlaylist(updated);
+    } catch (e) {
+      // 用户取消或选图失败：静默保留原封面。
+    }
+  }
+
+  @Builder
+  collageCell(idx: number) {
+    if (this.coverAt(idx).length > 0) {
+      Image(this.coverAt(idx))
+        .layoutWeight(1)
+        .height('100%')
+        .objectFit(ImageFit.Cover)
+        .backgroundColor(this.theme.primarySoft)
+    } else {
+      Column()
+        .layoutWeight(1)
+        .height('100%')
+        .backgroundColor(this.theme.primarySoft)
+    }
+  }
+
   @Builder
   coverHeader() {
     Stack({ alignContent: Alignment.BottomStart }) {
-      if (this.playlist.coverUrl) {
+      if (!this.simpleMode && this.playlist.coverUrl) {
         Image(this.playlist.coverUrl)
           .width('100%')
           .height(300)
           .objectFit(ImageFit.Cover)
           .backgroundColor(this.theme.primarySoft)
+          .onClick(() => {
+            this.pickAndApplyCover();
+          })
+      } else if (this.collageCovers().length >= 1) {
+        Column({ space: 2 }) {
+          Row({ space: 2 }) {
+            this.collageCell(0)
+            this.collageCell(1)
+            this.collageCell(2)
+          }
+          .layoutWeight(1)
+          Row({ space: 2 }) {
+            this.collageCell(3)
+            this.collageCell(4)
+            this.collageCell(5)
+          }
+          .layoutWeight(1)
+          Row({ space: 2 }) {
+            this.collageCell(6)
+            this.collageCell(7)
+            this.collageCell(8)
+          }
+          .layoutWeight(1)
+        }
+        .width('100%')
+        .height(300)
+        .onClick(() => {
+          if (!this.simpleMode) {
+            this.pickAndApplyCover();
+          }
+        })
       } else {
         Column() {
           AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 56, iconColor: this.theme.primary })

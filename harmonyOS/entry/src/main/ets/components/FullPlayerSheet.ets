@@ -336,6 +336,11 @@ export struct FullPlayerSheet {
 
   private pauseLyricFollow(): void {
     this.lyricUserPaused = true;
+    this.restartLyricResumeTimer();
+  }
+
+  // 松手/停止滑动后，无操作 3 秒再跟随回当前句；倒计时期间继续滑动会重置。
+  private restartLyricResumeTimer(): void {
     if (this.lyricResumeTimer >= 0) {
       clearTimeout(this.lyricResumeTimer);
     }
@@ -347,7 +352,7 @@ export struct FullPlayerSheet {
         this.lastSnappedIdx = idx;
         this.lrcScroller.scrollToIndex(idx, true, ScrollAlign.CENTER);
       }
-    }, 4000);
+    }, 3000);
   }
 
   private hasLyricTranslation(): boolean {
@@ -779,27 +784,28 @@ export struct FullPlayerSheet {
                         Text(line.text)
                           .width('100%')
                           .textAlign(TextAlign.Center)
+                          .lineHeight(26)
                           .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
-                          .animation({ duration: 220, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode !== 'original' &&
                         line.translated !== undefined && line.translated.length > 0) {
                         Text(line.translated)
                           .width('100%')
                           .textAlign(TextAlign.Center)
+                          .lineHeight(18)
                           .fontSize(idx === this.activeLyricIdx ? 13 : 12)
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Medium : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textMuted)
                           .opacity(idx === this.activeLyricIdx ? 0.92 : 0.72)
-                          .animation({ duration: 220, curve: Curve.EaseOut })
                       }
                       if (this.settings.subtitleDisplayMode === 'translated' &&
                         (line.translated === undefined || line.translated.length === 0)) {
                         Text(line.text)
                           .width('100%')
                           .textAlign(TextAlign.Center)
+                          .lineHeight(26)
                           .fontSize(idx === this.activeLyricIdx ? 18 : 14.5)
                           .fontWeight(idx === this.activeLyricIdx ? FontWeight.Bold : FontWeight.Normal)
                           .fontColor(idx === this.activeLyricIdx ? this.theme.primary : this.theme.textSecondary)
@@ -819,6 +825,8 @@ export struct FullPlayerSheet {
                   this.pauseLyricFollow();
                 }
               })
+              .onScrollStart(() => this.pauseLyricFollow())
+              .onScrollStop(() => this.restartLyricResumeTimer())
               .onAppear(() => this.snapSubtitleImmediate())
             }
           }

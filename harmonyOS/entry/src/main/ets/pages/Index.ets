@@ -838,7 +838,8 @@ struct Index {
         next[existingIdx] = built;
         this.playlists = next;
       } else {
-        built.favorite = true;
+        // 新导入的在线歌单默认未收藏，心形由用户主动点击点亮，避免打开推荐歌单就被标成喜欢。
+        built.favorite = false;
         this.playlists = [built, ...this.playlists];
       }
       StorageService.getInstance().savePlaylists(this.playlists);
@@ -2293,8 +2294,10 @@ struct Index {
       }
     }
     .width('100%')
+    .height('100%')
     .padding({ left: 16, right: 16, top: this.safeTopVp + 64, bottom: 150 })
     .alignItems(HorizontalAlign.Start)
+    .justifyContent(FlexAlign.Start)
   }
 
   @Builder
@@ -2719,9 +2722,12 @@ struct Index {
               }
               .width('100%')
               .padding(14)
-              .backgroundColor(this.theme.surface)
               .borderRadius(this.theme.radiusCard)
-              .border({ width: 1, color: this.theme.border })
+              .clip(true)
+              .systemMaterial(this.feedCardMaterial())
+              .backdropBlur(this.cardBlurRadius())
+              .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
+              .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
 
               // 四宫格：收藏 / 本地 / 最近 / 导入（整体一张卡片）
               Row() {
@@ -2737,9 +2743,12 @@ struct Index {
               }
               .width('100%')
               .padding({ left: 8, right: 8 })
-              .backgroundColor(this.theme.surface)
               .borderRadius(this.theme.radiusCard)
-              .border({ width: 1, color: this.theme.border })
+              .clip(true)
+              .systemMaterial(this.feedCardMaterial())
+              .backdropBlur(this.cardBlurRadius())
+              .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
+              .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
 
               // 我的歌单：标题 + 新建 / 导入
               Row() {
@@ -2796,9 +2805,12 @@ struct Index {
                 }
                 .width('100%')
                 .padding({ left: 20, right: 20, top: 26, bottom: 26 })
-                .backgroundColor(this.theme.surface)
                 .borderRadius(this.theme.radiusCard)
-                .border({ width: 1, color: this.theme.border })
+                .clip(true)
+                .systemMaterial(this.feedCardMaterial())
+                .backdropBlur(this.cardBlurRadius())
+                .backgroundColor(withAlpha(this.theme.surface, this.cardBgAlpha()))
+                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.62) })
                 .alignItems(HorizontalAlign.Center)
               } else {
                 Column({ space: 10 }) {
@@ -2884,6 +2896,7 @@ struct Index {
           }
           .width('100%')
           .height('100%')
+          .align(Alignment.Top)
           .onScroll((_x: number, y: number) => this.onContentScroll(y))
           .onReachStart(() => this.onContentReachStart())
           .transition(contentTransition())
