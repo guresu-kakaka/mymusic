@@ -8,8 +8,11 @@ import {
   UserPlaylist,
 } from '../model/Types';
 import { AppIcon } from './AppIcon';
+import { StorageService } from '../store/StorageService';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
+import { common } from '@kit.AbilityKit';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import uiMaterial from '@ohos.arkui.uiMaterial';
 import photoAccessHelper from '@ohos.file.photoAccessHelper';
 
@@ -434,7 +437,68 @@ export struct PlaylistDetailSheet {
     return idx < list.length ? list[idx] : '';
   }
 
-  // 非虚拟歌单：点击头部封面从手机相册选一张作为自定义封面，并回写持久化。
+  // 封面落盘目录：相册临时 URI 重启/换进程后授权失效，需拷贝到应用私有目录持久化。
+  private coverDir(ctx: common.UIAbilityContext): string {
+    return `${ctx.filesDir}/playlist_covers`;
+  }
+
+  private sanitizeCoverId(id: string): string {
+    return id.replace(/[^A-Za-z0-9_-]/g, '_');
+  }
+
+  // 把相册临时 URI 拷贝到私有目录，返回可持久化的私有绝对路径；拷贝失败回退原 URI。
+  private async persistPlaylistCover(photoUri: string, playlistId: string): Promise<string> {
+    const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    const dir = this.coverDir(ctx);
+    fs.mkdirSync(dir, true);
+    const seg = decodeURIComponent(photoUri).split('/').pop() ?? '';
+    const dot = seg.lastIndexOf('.');
+    let ext = dot > 0 ? seg.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '') : 'jpg';
+    ext = ext.length > 0 && ext.length <= 4 ? ext : 'jpg';
+    const dst = `${dir}/${this.sanitizeCoverId(playlistId)}.${ext}`;
+    let srcFd = -1;
+    let dstFd = -1;
+    try {
+      srcFd = fs.openSync(photoUri, fs.OpenMode.READ_ONLY).fd;
+      dstFd = fs.openSync(dst, fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC).fd;
+      const buffer = new ArrayBuffer(256 * 1024);
+      let readLen = 0;
+      while ((readLen = fs.readSync(srcFd, buffer)) > 0) {
+        fs.writeSync(dstFd, buffer, { length: readLen });
+      }
+      return dst;
+    } finally {
+      if (srcFd >= 0) { try { fs.closeSync(srcFd); } catch { } }
+      if (dstFd >= 0) { try { fs.closeSync(dstFd); } catch { } }
+    }
+  }
+
+  // 给 Image 使用的封面地址：在线链接原样；本地私有文件校验存在后返回 file://；
+  // 失效的旧相册临时 URI（授权失效/文件被清理）回退空串，由头部走 3×3 拼贴。
+  private coverImageUrl(): string {
+    const raw = this.playlist.coverUrl;
+    if (!raw) {
+      return '';
+    }
+    const url = StorageService.normalizePlaylistCover(raw);
+    if (!url) {
+      return '';
+    }
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    const localPath = url.startsWith('file://') ? url.slice(7) : url;
+    try {
+      if (fs.accessSync(localPath)) {
+        return url;
+      }
+    } catch {
+      // 私有文件被清理或旧相册 URI 授权失效：回退拼贴。
+    }
+    return '';
+  }
+
+  // 非虚拟歌单：点击头部封面从手机相册选一张，拷贝到私有目录后回写持久化。
   private async pickAndApplyCover(): Promise<void> {
     try {
       const picker = new photoAccessHelper.PhotoViewPicker();
@@ -445,11 +509,18 @@ export struct PlaylistDetailSheet {
       if (!result.photoUris || result.photoUris.length === 0) {
         return;
       }
+      // 临时相册 URI 不落盘无法持久显示，先拷贝到私有目录再保存稳定路径。
+      let coverPath: string = result.photoUris[0];
+      try {
+        coverPath = await this.persistPlaylistCover(result.photoUris[0], this.playlist.id);
+      } catch {
+        // 落盘失败时保留原临时 URI，由加载侧回退拼贴。
+      }
       const updated: UserPlaylist = {
         id: this.playlist.id,
         name: this.playlist.name,
         description: this.playlist.description,
-        coverUrl: result.photoUris[0],
+        coverUrl: coverPath,
         originPlatform: this.playlist.originPlatform,
         originId: this.playlist.originId,
         originUrl: this.playlist.originUrl,
@@ -482,8 +553,8 @@ export struct PlaylistDetailSheet {
   @Builder
   coverHeader() {
     Stack({ alignContent: Alignment.BottomStart }) {
-      if (!this.simpleMode && this.playlist.coverUrl) {
-        Image(this.playlist.coverUrl)
+      if (!this.simpleMode && this.coverImageUrl()) {
+        Image(this.coverImageUrl())
           .width('100%')
           .height(300)
           .objectFit(ImageFit.Cover)
@@ -815,7 +886,7 @@ export struct PlaylistDetailSheet {
   @Builder
   miniPlayerBar() {
     Row({ space: 12 }) {
-      Image(this.currentTrack?.coverUrl || this.playlist.coverUrl || $r('app.media.startIcon'))
+      Image(this.currentTrack?.coverUrl || this.coverImageUrl() || $r('app.media.startIcon'))
         .width(42)
         .height(42)
         .borderRadius(10)

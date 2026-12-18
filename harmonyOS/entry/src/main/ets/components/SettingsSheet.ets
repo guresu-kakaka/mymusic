@@ -1,5 +1,5 @@
 import { webview } from '@kit.ArkWeb';
-import { common } from '@kit.AbilityKit';
+import { bundleManager, common } from '@kit.AbilityKit';
 import { AppSettings, PluginRecord, ThemeId, ThemePalette } from '../model/Types';
 import { isDarkTheme, THEME_LIST } from '../theme/Themes';
 import { PluginManager } from '../service/plugins/PluginManager';
@@ -127,10 +127,18 @@ export struct SettingsSheet {
   @State lxResult: string = '';
   @State lxResolveBusy: boolean = false;
   @State lxResolveResult: string = '';
+  // 版本号从包信息动态读取，避免发版后设置页文字漏改；读取失败时回退空串。
+  @State appVersion: string = '';
   private webController: webview.WebviewController = new webview.WebviewController();
   private jsBridge = JsSandboxService.getInstance().getBridge();
 
   aboutToAppear(): void {
+    try {
+      const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+      this.appVersion = info.versionName || '';
+    } catch {
+      this.appVersion = '';
+    }
     this.metingUrl = this.settings.mscdMetingBaseUrl;
     this.neteaseUrl = this.settings.mscdNeteaseBaseUrl;
     this.asrKey = this.settings.asrApiKey;
@@ -558,7 +566,7 @@ export struct SettingsSheet {
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
         Blank()
-        Text('v1.5.0')
+        Text(this.appVersion ? `v${this.appVersion}` : '')
           .fontSize(11.5)
           .fontColor(this.theme.textMuted)
       }

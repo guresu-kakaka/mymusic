@@ -112,6 +112,30 @@ export class StorageService {
     return StorageService.instance;
   }
 
+  // 歌单封面地址规整：在线链接原样；私有目录落盘的绝对路径补 file://；
+  // 旧相册临时 URI（file://media/…、dataability://）授权失效，返回空串由上层走拼贴/占位。
+  static normalizePlaylistCover(raw: string): string {
+    if (!raw) {
+      return '';
+    }
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    if (raw.startsWith('dataability://')) {
+      return '';
+    }
+    if (raw.startsWith('file://')) {
+      if (raw.startsWith('file://media/')) {
+        return '';
+      }
+      return raw;
+    }
+    if (raw.startsWith('/')) {
+      return `file://${raw}`;
+    }
+    return '';
+  }
+
   init(context: common.UIAbilityContext): void {
     try {
       this.prefs = preferences.getPreferencesSync(context, { name: STORE_NAME });

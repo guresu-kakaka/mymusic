@@ -2817,8 +2817,8 @@ struct Index {
                   ForEach(this.playlists, (pl: UserPlaylist) => {
                     Row({ space: 12 }) {
                       Row({ space: 12 }) {
-                        if (pl.coverUrl) {
-                          Image(pl.coverUrl)
+                        if (StorageService.normalizePlaylistCover(pl.coverUrl)) {
+                          Image(StorageService.normalizePlaylistCover(pl.coverUrl))
                             .width(50)
                             .height(50)
                             .borderRadius(12)

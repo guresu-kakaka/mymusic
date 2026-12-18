@@ -95,6 +95,7 @@ export struct FullPlayerSheet {
   private subScroller: Scroller = new Scroller();
   private lrcScroller: Scroller = new Scroller();
   private lastSnappedIdx: number = -1;
+  private lastTrackId: string = '';
   // 歌词/字幕内容指纹：父组件每 200ms 快照会经 @Prop 重新下发同内容数组，
   // 若不做指纹比对，@Watch 会高频复位手动暂停态与高亮，导致手动滑动被拽回。
   private lastLyricFingerprint: string = '';
@@ -274,6 +275,14 @@ export struct FullPlayerSheet {
   }
 
   private onTrackChanged(): void {
+    const nextId = this.track?.id ?? '';
+    // 同曲快照每 200ms 重复下发：@Prop 对象每次都触发本回调，
+    // 若无条件复位会反复清空指纹与手动暂停态，导致手动滑动被拽回当前句。
+    // 仅在曲目 id 真正变化（切歌）时才复位跟随状态。
+    if (nextId === this.lastTrackId) {
+      return;
+    }
+    this.lastTrackId = nextId;
     this.activeBilingualIdx = -1;
     this.activeLyricIdx = -1;
     this.lastSnappedIdx = -1;
