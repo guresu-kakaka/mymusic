@@ -12,6 +12,7 @@ import { StorageService } from '../store/StorageService';
 import { extractCoreTitle, matchTrackWithMscd } from '../service/PlaylistImporter';import { searchMscdTracks } from '../service/MscdService';
 import { backDispatcher } from '../service/BackDispatcher';
 import { common } from '@kit.AbilityKit';
+import { promptAction } from '@kit.ArkUI';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import uiMaterial from '@ohos.arkui.uiMaterial';
 import photoAccessHelper from '@ohos.file.photoAccessHelper';
@@ -530,7 +531,8 @@ export struct PlaylistDetailSheet {
       };
       this.onUpdatePlaylist(updated);
     } catch (e) {
-      // 用户取消或选图失败：静默保留原封面。
+      // 用户取消返回空结果时静默；真正异常（选择器未拉起/权限等）给提示便于定位。
+      promptAction.showToast({ message: '选图失败，请重试', duration: 1800 });
     }
   }
 
@@ -559,9 +561,6 @@ export struct PlaylistDetailSheet {
           .height(300)
           .objectFit(ImageFit.Cover)
           .backgroundColor(this.theme.primarySoft)
-          .onClick(() => {
-            this.pickAndApplyCover();
-          })
       } else if (this.collageCovers().length >= 1) {
         Column({ space: 2 }) {
           Row({ space: 2 }) {
@@ -585,11 +584,6 @@ export struct PlaylistDetailSheet {
         }
         .width('100%')
         .height(300)
-        .onClick(() => {
-          if (!this.simpleMode) {
-            this.pickAndApplyCover();
-          }
-        })
       } else {
         Column() {
           AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 56, iconColor: this.theme.primary })
@@ -622,6 +616,11 @@ export struct PlaylistDetailSheet {
     }
     .width('100%')
     .height(300)
+    .onClick(() => {
+      if (!this.simpleMode) {
+        this.pickAndApplyCover();
+      }
+    })
   }
 
   @Builder
