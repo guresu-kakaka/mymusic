@@ -1,0 +1,576 @@
+{
+  "string": [
+    {
+      "name": "podcastview_001",
+      "value": "Today"
+    },
+    {
+      "name": "podcastview_002",
+      "value": "Yesterday"
+    },
+    {
+      "name": "podcastview_003",
+      "value": "{0} days ago"
+    },
+    {
+      "name": "podcastview_004",
+      "value": "ZH Chinese"
+    },
+    {
+      "name": "podcastview_005",
+      "value": "JA Japanese"
+    },
+    {
+      "name": "podcastview_006",
+      "value": "EN English"
+    },
+    {
+      "name": "podcastview_007",
+      "value": "All"
+    },
+    {
+      "name": "podcastview_008",
+      "value": "No playable episodes in this show yet"
+    },
+    {
+      "name": "podcastview_009",
+      "value": "{0} · {1} episodes"
+    },
+    {
+      "name": "podcastview_010",
+      "value": "Failed to load episodes. Check your network and try again."
+    },
+    {
+      "name": "podcastview_011",
+      "value": "Podcast Library"
+    },
+    {
+      "name": "podcastview_012",
+      "value": "Search Chinese / English / Japanese podcasts"
+    },
+    {
+      "name": "podcastview_013",
+      "value": "Podcast Index key not configured; searching Apple Podcasts only"
+    },
+    {
+      "name": "podcastview_014",
+      "value": "Go to Settings"
+    },
+    {
+      "name": "podcastview_015",
+      "value": "Searching podcast directory..."
+    },
+    {
+      "name": "podcastview_016",
+      "value": "No matching podcasts found"
+    },
+    {
+      "name": "podcastview_017",
+      "value": "Try another keyword, or clear the search and add an RSS feed manually"
+    },
+    {
+      "name": "podcastview_018",
+      "value": "Clear Search"
+    },
+    {
+      "name": "podcastview_019",
+      "value": "Unknown Author"
+    },
+    {
+      "name": "podcastview_020",
+      "value": "Subscribed"
+    },
+    {
+      "name": "podcastview_021",
+      "value": "+ Subscribe"
+    },
+    {
+      "name": "podcastview_022",
+      "value": "Enter custom RSS podcast URL..."
+    },
+    {
+      "name": "podcastview_023",
+      "value": "Add"
+    },
+    {
+      "name": "podcastview_024",
+      "value": "Custom RSS Podcast"
+    },
+    {
+      "name": "podcastview_025",
+      "value": "Custom"
+    },
+    {
+      "name": "podcastview_026",
+      "value": "Copy the RSS URL from show pages on Xiaoyuzhou, Ximalaya, and similar platforms; or search for Chinese shows above."
+    },
+    {
+      "name": "podcastview_027",
+      "value": "Featured Subscriptions"
+    },
+    {
+      "name": "podcastview_028",
+      "value": "No featured shows in this language"
+    },
+    {
+      "name": "podcastview_029",
+      "value": "Search above or add a custom RSS feed"
+    },
+    {
+      "name": "podcastview_030",
+      "value": "My Podcast Channels ({0})"
+    },
+    {
+      "name": "podcastview_031",
+      "value": "Sort"
+    },
+    {
+      "name": "podcastview_032",
+      "value": "Add RSS"
+    },
+    {
+      "name": "podcastview_033",
+      "value": "{0} · Latest Episode"
+    },
+    {
+      "name": "podcastview_034",
+      "value": "Latest Episode"
+    },
+    {
+      "name": "podcastview_035",
+      "value": "View All"
+    },
+    {
+      "name": "podcastview_036",
+      "value": "Fetching latest podcast episodes..."
+    },
+    {
+      "name": "podcastview_037",
+      "value": "Failed to load podcast episodes"
+    },
+    {
+      "name": "podcastview_038",
+      "value": "No latest episodes"
+    },
+    {
+      "name": "podcastview_039",
+      "value": "Network timed out or is restricted. Tap the button below to retry."
+    },
+    {
+      "name": "podcastview_040",
+      "value": "Subscribe to channels to automatically aggregate their latest episodes"
+    },
+    {
+      "name": "podcastview_041",
+      "value": "Reload"
+    },
+    {
+      "name": "podcastview_042",
+      "value": "Subtitles"
+    },
+    {
+      "name": "podcastview_043",
+      "value": "Chinese Subtitles"
+    },
+    {
+      "name": "podcastview_044",
+      "value": "Bilingual Translation"
+    },
+    {
+      "name": "podcastview_045",
+      "value": "Channel Order"
+    },
+    {
+      "name": "podcastview_046",
+      "value": "Adjust the order of channels in the horizontal bar; subscriptions and order are saved automatically"
+    },
+    {
+      "name": "podcastview_047",
+      "value": "Restore Default Order"
+    },
+    {
+      "name": "asr_001",
+      "value": "Audio download failed (HTTP {0})"
+    },
+    {
+      "name": "asr_002",
+      "value": "Audio content is empty; cannot transcribe"
+    },
+    {
+      "name": "asr_003",
+      "value": "Invalid API Key or no permission. Check the transcription service Key in Settings."
+    },
+    {
+      "name": "asr_004",
+      "value": "Audio exceeds the service's per-file size limit (Groq free tier is about 25 MB). Use a shorter episode or upgrade to a paid tier."
+    },
+    {
+      "name": "asr_005",
+      "value": "The transcription service's free quota or rate limit was reached. Try again later (Groq free tier is about 8 hours of audio per day)."
+    },
+    {
+      "name": "asr_006",
+      "value": "Transcription failed (HTTP {0})"
+    },
+    {
+      "name": "asr_007",
+      "value": "Transcription API Key is not configured. Select a provider and enter a Key in Settings."
+    },
+    {
+      "name": "asr_008",
+      "value": "This episode has no downloadable audio URL"
+    },
+    {
+      "name": "asr_009",
+      "value": "Downloading audio..."
+    },
+    {
+      "name": "asr_010",
+      "value": "Uploading for recognition ({0} MB)..."
+    },
+    {
+      "name": "asr_011",
+      "value": "No speech detected (the audio may be instrumental, silent, or corrupted)"
+    },
+    {
+      "name": "asr_012",
+      "value": "Translating subtitles (0/{0})..."
+    },
+    {
+      "name": "asr_013",
+      "value": "Translating subtitles ({0}/{1})..."
+    },
+    {
+      "name": "podcastservice_001",
+      "value": "BBC's daily global news podcast — a top pick for British English listening"
+    },
+    {
+      "name": "podcastservice_002",
+      "value": "News"
+    },
+    {
+      "name": "podcastservice_003",
+      "value": "NPR's practical life tips guide with clear American English and useful expressions"
+    },
+    {
+      "name": "podcastservice_004",
+      "value": "Life Skills"
+    },
+    {
+      "name": "podcastservice_005",
+      "value": "Six minutes of natural British conversation each episode, easy to follow and repeat"
+    },
+    {
+      "name": "podcastservice_006",
+      "value": "English Listening"
+    },
+    {
+      "name": "podcastservice_007",
+      "value": "Daily curated TED Talks in English covering technology, psychology, and big ideas"
+    },
+    {
+      "name": "podcastservice_008",
+      "value": "Ideas & Talks"
+    },
+    {
+      "name": "podcastservice_009",
+      "value": "A flagship American podcast explaining global economics and business through vivid stories"
+    },
+    {
+      "name": "podcastservice_010",
+      "value": "Business & Economics"
+    },
+    {
+      "name": "podcastservice_011",
+      "value": "NHK's official Japanese news broadcast — the standard for Japanese news listening"
+    },
+    {
+      "name": "podcastservice_012",
+      "value": "Japanese News"
+    },
+    {
+      "name": "podcastservice_013",
+      "value": "YUYU's Japanese Podcast"
+    },
+    {
+      "name": "podcastservice_014",
+      "value": "Natural, clear slow/medium-speed Japanese daily culture chat; a must-listen for N3-N1"
+    },
+    {
+      "name": "podcastservice_015",
+      "value": "Japanese Learning"
+    },
+    {
+      "name": "podcastservice_016",
+      "value": "Nihongo con Teppei (Beginner)"
+    },
+    {
+      "name": "podcastservice_017",
+      "value": "A hugely popular Japanese podcast for beginners, 4–5 minutes per episode"
+    },
+    {
+      "name": "podcastservice_018",
+      "value": "Japanese for Beginners"
+    },
+    {
+      "name": "podcastservice_019",
+      "value": "A popular Japanese podcast with deep conversations on tech, software development, and internet culture"
+    },
+    {
+      "name": "podcastservice_020",
+      "value": "Japanese Tech"
+    },
+    {
+      "name": "podcastservice_021",
+      "value": "A perennial Japanese Apple chart-topper with fun, accessible history and culture"
+    },
+    {
+      "name": "podcastservice_022",
+      "value": "Japanese History"
+    },
+    {
+      "name": "podcastservice_023",
+      "value": "Story FM"
+    },
+    {
+      "name": "podcastservice_024",
+      "value": "Real-life stories of ordinary people, told through sound"
+    },
+    {
+      "name": "podcastservice_025",
+      "value": "Chinese Stories"
+    },
+    {
+      "name": "podcastservice_026",
+      "value": "Morning Brew"
+    },
+    {
+      "name": "podcastservice_027",
+      "value": "Shengdong Huopo"
+    },
+    {
+      "name": "podcastservice_028",
+      "value": "A 15-minute weekday-morning briefing on global business and technology"
+    },
+    {
+      "name": "podcastservice_029",
+      "value": "Chinese Business"
+    },
+    {
+      "name": "podcastservice_030",
+      "value": "Gcores GADIO"
+    },
+    {
+      "name": "podcastservice_031",
+      "value": "Gcores"
+    },
+    {
+      "name": "podcastservice_032",
+      "value": "A podcast for in-depth discussions on games, film, culture, and hardcore topics"
+    },
+    {
+      "name": "podcastservice_033",
+      "value": "Games & Film"
+    },
+    {
+      "name": "podcastservice_034",
+      "value": "Huzuo Huyou"
+    },
+    {
+      "name": "podcastservice_035",
+      "value": "In-depth conversations on history, culture, and social issues"
+    },
+    {
+      "name": "podcastservice_036",
+      "value": "Chinese Culture"
+    },
+    {
+      "name": "podcastservice_037",
+      "value": "Long-form deep interviews on AI, science, and philosophy"
+    },
+    {
+      "name": "podcastservice_038",
+      "value": "Tech Interviews"
+    },
+    {
+      "name": "podcastservice_039",
+      "value": "COTEN RADIO: Learning History the Fun Way"
+    },
+    {
+      "name": "podcastservice_040",
+      "value": "A hugely popular Japanese history and humanities podcast"
+    },
+    {
+      "name": "podcastservice_041",
+      "value": "Japanese Humanities"
+    },
+    {
+      "name": "podcastservice_042",
+      "value": "East-West Talk"
+    },
+    {
+      "name": "podcastservice_043",
+      "value": "Produced by Shengdong Huopo; in-depth conversations on technology, society, and culture"
+    },
+    {
+      "name": "podcastservice_044",
+      "value": "Chinese Tech & Society"
+    },
+    {
+      "name": "podcastservice_045",
+      "value": "Stochastic Volatility"
+    },
+    {
+      "name": "podcastservice_046",
+      "value": "Stochastic Volatility"
+    },
+    {
+      "name": "podcastservice_047",
+      "value": "Three women journalists in long-form conversations on culture, society, and gender"
+    },
+    {
+      "name": "podcastservice_048",
+      "value": "AoTu Radio"
+    },
+    {
+      "name": "podcastservice_049",
+      "value": "Relaxed, funny chats about relationships, sexuality, and everyday life"
+    },
+    {
+      "name": "podcastservice_050",
+      "value": "Chinese Lifestyle"
+    },
+    {
+      "name": "podcastservice_051",
+      "value": "That's Business"
+    },
+    {
+      "name": "podcastservice_052",
+      "value": "Produced by Yicai; explains business phenomena and company cases through stories"
+    },
+    {
+      "name": "podcastservice_053",
+      "value": "Silicon Valley Insider"
+    },
+    {
+      "name": "podcastservice_054",
+      "value": "36Kr Audio"
+    },
+    {
+      "name": "podcastservice_055",
+      "value": "Insights on Silicon Valley tech, venture capital, and emerging trends"
+    },
+    {
+      "name": "podcastservice_056",
+      "value": "Chinese Tech & Business"
+    },
+    {
+      "name": "podcastservice_057",
+      "value": "Ritan Park"
+    },
+    {
+      "name": "podcastservice_058",
+      "value": "In-depth chats on humanities, travel, music, and life"
+    },
+    {
+      "name": "podcastservice_059",
+      "value": "Chinese Humanities & Travel"
+    },
+    {
+      "name": "podcastservice_060",
+      "value": "Across the Seven Seas"
+    },
+    {
+      "name": "podcastservice_061",
+      "value": "Xieyin Melody"
+    },
+    {
+      "name": "podcastservice_062",
+      "value": "Long-form conversations on reading, growth, cognition, and self-discovery"
+    },
+    {
+      "name": "podcastservice_063",
+      "value": "Chinese Reading & Growth"
+    },
+    {
+      "name": "podcastservice_064",
+      "value": "Danei Confidential"
+    },
+    {
+      "name": "podcastservice_065",
+      "value": "A long-running podcast on music, culture, film, and lifestyle"
+    },
+    {
+      "name": "podcastservice_066",
+      "value": "Chinese Music & Culture"
+    },
+    {
+      "name": "podcastservice_067",
+      "value": "Fengyan Fengyu"
+    },
+    {
+      "name": "podcastservice_068",
+      "value": "Fengying JustinYan, Zili hzlzh"
+    },
+    {
+      "name": "podcastservice_069",
+      "value": "Two independent developers talk tech, products, and digital life"
+    },
+    {
+      "name": "podcastservice_070",
+      "value": "Chinese Tech"
+    },
+    {
+      "name": "podcastservice_071",
+      "value": "News Pickle Shop"
+    },
+    {
+      "name": "podcastservice_072",
+      "value": "An alternative two-person take on trending news and social topics"
+    },
+    {
+      "name": "podcastservice_073",
+      "value": "Chinese News Commentary"
+    },
+    {
+      "name": "podcastservice_074",
+      "value": "Translation service is not fully configured (Base URL / Key / model)"
+    },
+    {
+      "name": "podcastservice_075",
+      "value": "You are a professional subtitle translator. Translate the {0} content provided by the user into Simplified Chinese. Output only the translation itself; do not explain, do not keep the original text, and do not add quotes or numbering."
+    },
+    {
+      "name": "podcastservice_076",
+      "value": "Translation service HTTP {0}"
+    },
+    {
+      "name": "podcastservice_077",
+      "value": "Translation returned empty"
+    },
+    {
+      "name": "podcastservice_078",
+      "value": "Reading native RSS subtitles..."
+    },
+    {
+      "name": "podcastservice_079",
+      "value": "Translating bilingual subtitles ({0}/{1})..."
+    },
+    {
+      "name": "podcastservice_080",
+      "value": "Generating bilingual subtitles from episode summary..."
+    },
+    {
+      "name": "podcastservice_081",
+      "value": "Translating podcast content ({0}/{1})..."
+    },
+    {
+      "name": "podcastservice_082",
+      "value": "Apple Podcasts search failed. Check your network and try again."
+    },
+    {
+      "name": "podcastservice_083",
+      "value": "Podcast Index search failed. Check the Key/Secret or your network."
+    }
+  ]
+}

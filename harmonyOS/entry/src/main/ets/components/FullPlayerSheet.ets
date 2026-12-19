@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import {
   AppSettings,
   BilingualSubtitleLine,
@@ -78,9 +79,9 @@ export struct FullPlayerSheet {
     try {
       const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
       void pasteboard.getSystemPasteboard().setData(data);
-      promptAction.showToast({ message: '已复制错误详情', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.player_001')), duration: 1800 });
     } catch {
-      promptAction.showToast({ message: '复制失败', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.player_002')), duration: 1800 });
     }
   }
 
@@ -326,26 +327,26 @@ export struct FullPlayerSheet {
     }
     if (this.isAsrSubtitle()) {
       return this.hasEstimatedSubtitle()
-        ? 'AI 整段识别 · 时间为估算'
-        : 'AI 逐句转写 · 时间轴精确';
+        ? i18n.str($r('app.string.player_003'))
+        : i18n.str($r('app.string.player_004'));
     }
     if (this.hasRssSubtitle()) {
-      return 'RSS 原生字幕 · 时间轴精确';
+      return i18n.str($r('app.string.player_005'));
     }
     if (this.hasEstimatedSubtitle()) {
-      return '简介分句为估算时间，可能与语音不同步';
+      return i18n.str($r('app.string.player_006'));
     }
     return '';
   }
 
   private getRepeatLabel(mode: RepeatMode): string {
     if (mode === 'shuffle') {
-      return '随机';
+      return i18n.str($r('app.string.player_007'));
     }
     if (mode === 'track') {
-      return '单曲';
+      return i18n.str($r('app.string.player_008'));
     }
-    return '顺序';
+    return i18n.str($r('app.string.player_009'));
   }
 
   private repeatIcon(): Resource {
@@ -631,7 +632,7 @@ export struct FullPlayerSheet {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                Text(this.isPodcast() ? '播客' : 'MSCD')
+                Text(this.isPodcast() ? i18n.str($r('app.string.common_001')) : 'MSCD')
                   .fontSize(10.5)
                   .fontColor(this.theme.textSecondary)
                   .backgroundColor(this.theme.surfaceSoft)
@@ -683,7 +684,7 @@ export struct FullPlayerSheet {
               if (!this.isPodcast() && this.hasLyricTranslation()) {
                 Row({ space: 6 }) {
                   ForEach(['bilingual', 'original', 'translated'] as SubtitleDisplayMode[], (m: SubtitleDisplayMode) => {
-                    Text(m === 'bilingual' ? '双语' : (m === 'original' ? '原文' : '译文'))
+                    Text(m === 'bilingual' ? i18n.str($r('app.string.player_010')) : (m === 'original' ? i18n.str($r('app.string.player_011')) : i18n.str($r('app.string.player_012'))))
                       .fontSize(11)
                       .fontWeight(FontWeight.Medium)
                       .fontColor(this.settings.subtitleDisplayMode === m ? this.theme.textOnPrimary : this.theme.textSecondary)
@@ -701,7 +702,7 @@ export struct FullPlayerSheet {
             if (this.isPodcast()) {
               Row({ space: 8 }) {
                 ForEach(['bilingual', 'original', 'translated'] as SubtitleDisplayMode[], (m: SubtitleDisplayMode) => {
-                  Text(m === 'bilingual' ? '双语' : (m === 'original' ? '原文' : '仅汉语'))
+                  Text(m === 'bilingual' ? i18n.str($r('app.string.player_010')) : (m === 'original' ? i18n.str($r('app.string.player_011')) : i18n.str($r('app.string.player_013'))))
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.settings.subtitleDisplayMode === m ? this.theme.textOnPrimary : this.theme.textSecondary)
@@ -716,13 +717,13 @@ export struct FullPlayerSheet {
                 if (this.asrBusy) {
                   Row({ space: 6 }) {
                     LoadingProgress().width(16).height(16).color(this.theme.primary)
-                    Text('转写中')
+                    Text(i18n.str($r('app.string.player_014')))
                       .fontSize(12)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.theme.primary)
                   }
                 } else if (this.asrAvailable) {
-                  Text(this.isAsrSubtitle() ? '重新AI转写' : 'AI逐句转写')
+                  Text(this.isAsrSubtitle() ? i18n.str($r('app.string.player_015')) : i18n.str($r('app.string.player_016')))
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.theme.textOnPrimary)
@@ -731,7 +732,7 @@ export struct FullPlayerSheet {
                     .borderRadius(this.theme.radiusPill)
                     .onClick(() => this.onAsrTranscribe())
                 } else {
-                  Text(this.translatingPodcast ? '翻译中...' : (this.translateError ? '重试翻译' : '翻译音频'))
+                  Text(this.translatingPodcast ? i18n.str($r('app.string.player_017')) : (this.translateError ? i18n.str($r('app.string.player_018')) : i18n.str($r('app.string.player_019'))))
                     .fontSize(12)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.theme.textOnPrimary)
@@ -748,8 +749,8 @@ export struct FullPlayerSheet {
                 Column({ space: 10 }) {
                   LoadingProgress().width(32).height(32).color(this.theme.primary)
                   Text(this.asrBusy
-                    ? (this.asrStatus || '正在转写音频...')
-                    : (this.translateStatus || '正在生成双语字幕...'))
+                    ? (this.asrStatus || i18n.str($r('app.string.player_020')))
+                    : (this.translateStatus || i18n.str($r('app.string.player_021'))))
                     .fontSize(13)
                     .fontColor(this.theme.textSecondary)
                     .textAlign(TextAlign.Center)
@@ -759,26 +760,26 @@ export struct FullPlayerSheet {
                 .justifyContent(FlexAlign.Center)
               } else if (this.bilingualSubtitles.length === 0) {
                 Column({ space: 12 }) {
-                  Text(this.currentSubtitleError() || '支持中英 / 中日双语对照精听')
+                  Text(this.currentSubtitleError() || i18n.str($r('app.string.player_022')))
                     .fontSize(13.5)
                     .fontColor(this.currentSubtitleError() ? '#E5484D' : this.theme.textPrimary)
                     .textAlign(TextAlign.Center)
                     .padding({ left: 28, right: 28 })
                   if (this.asrAvailable) {
-                    Button(this.asrError ? '重试 AI 转写' : 'AI 逐句转写（更准）')
+                    Button(this.asrError ? i18n.str($r('app.string.player_023')) : i18n.str($r('app.string.player_024')))
                       .backgroundColor(this.theme.primary)
                       .fontColor(this.theme.textOnPrimary)
                       .onClick(() => this.onAsrTranscribe())
-                    Text('或用节目简介免费生成')
+                    Text(i18n.str($r('app.string.player_025')))
                       .fontSize(12)
                       .fontColor(this.theme.primary)
                       .onClick(() => this.onTranslatePodcast(true))
                   } else {
-                    Button(this.translateError ? '重试生成字幕' : '立即生成双语字幕')
+                    Button(this.translateError ? i18n.str($r('app.string.player_026')) : i18n.str($r('app.string.player_027')))
                       .backgroundColor(this.theme.primary)
                       .fontColor(this.theme.textOnPrimary)
                       .onClick(() => this.onTranslatePodcast(true))
-                    Text('配置转写 API Key 后可按音频逐句转写')
+                    Text(i18n.str($r('app.string.player_028')))
                       .fontSize(12)
                       .fontColor(this.theme.primary)
                       .onClick(() => this.onOpenSettings())
@@ -793,7 +794,7 @@ export struct FullPlayerSheet {
                     .fontColor(this.asrError.length > 0 ? '#E5484D' : this.theme.textMuted)
                     .layoutWeight(1)
                   if (this.asrAvailable && !this.isAsrSubtitle()) {
-                    Text('AI精确转写')
+                    Text(i18n.str($r('app.string.player_029')))
                       .fontSize(11)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.theme.primary)
@@ -848,7 +849,7 @@ export struct FullPlayerSheet {
               }
             } else if (this.lyrics.length === 0) {
               Column() {
-                Text('当前音源暂未提供同步歌词')
+                Text(i18n.str($r('app.string.player_030')))
                   .fontSize(13.5)
                   .fontColor(this.theme.textSecondary)
               }
@@ -942,7 +943,7 @@ export struct FullPlayerSheet {
                 iconSize: 22,
                 iconColor: this.isFavorite ? this.theme.primary : this.theme.textSecondary,
               })
-              Text(this.isFavorite ? '已收藏' : '收藏')
+              Text(this.isFavorite ? i18n.str($r('app.string.player_031')) : i18n.str($r('app.string.common_002')))
                 .fontSize(13.5)
                 .fontColor(this.isFavorite ? this.theme.primary : this.theme.textSecondary)
             }
@@ -981,7 +982,7 @@ export struct FullPlayerSheet {
                 }
                 .width(22)
                 .height(22)
-                Text('已缓存')
+                Text(i18n.str($r('app.string.player_032')))
                   .fontSize(13.5)
                   .fontColor(this.theme.primary)
               } else {
@@ -990,7 +991,7 @@ export struct FullPlayerSheet {
                   iconSize: 22,
                   iconColor: this.theme.textSecondary,
                 })
-                Text('缓存')
+                Text(i18n.str($r('app.string.player_033')))
                   .fontSize(13.5)
                   .fontColor(this.theme.textSecondary)
               }
@@ -999,7 +1000,7 @@ export struct FullPlayerSheet {
             .onClick(() => this.onCache())
 
             if (this.isPodcast()) {
-              Text(`${this.settings.playbackRate}x 倍速`)
+              Text(i18n.format($r('app.string.player_034'), this.settings.playbackRate))
                 .fontSize(13)
                 .fontColor(this.theme.primary)
                 .padding({ left: 10, right: 10, top: 8, bottom: 8 })
@@ -1030,17 +1031,17 @@ export struct FullPlayerSheet {
               if (!this.isLoading) {
                 Row({ space: 18 }) {
                   if (this.errorDetail) {
-                    Text('复制诊断')
+                    Text(i18n.str($r('app.string.player_035')))
                       .fontSize(12)
                       .fontColor(this.theme.primary)
                       .onClick(() => this.copyErrorDetail())
                   }
-                  Text('重试')
+                  Text(i18n.str($r('app.string.player_036')))
                     .fontSize(12)
                     .fontColor(this.theme.primary)
                     .onClick(() => this.onRetry())
                   if (this.queue.length > 1) {
-                    Text('下一首')
+                    Text(i18n.str($r('app.string.player_037')))
                       .fontSize(12)
                       .fontColor(this.theme.primary)
                       .onClick(() => this.onNext())
@@ -1049,7 +1050,7 @@ export struct FullPlayerSheet {
                 .width('100%')
               } else if (this.queue.length > 1) {
                 Row({ space: 18 }) {
-                  Text('下一首')
+                  Text(i18n.str($r('app.string.player_037')))
                     .fontSize(12)
                     .fontColor(this.theme.primary)
                     .onClick(() => this.onNext())
@@ -1160,7 +1161,7 @@ export struct FullPlayerSheet {
           .padding({ top: 10, bottom: 2 })
 
           Row() {
-            Text(`播放队列 · ${this.queue.length}`)
+            Text(i18n.format($r('app.string.player_038'), this.queue.length))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.theme.textPrimary)
@@ -1177,7 +1178,7 @@ export struct FullPlayerSheet {
               ListItem() {
                 Column({ space: 8 }) {
                   AppIcon({ iconResource: $r('app.media.ic_queue'), iconSize: 30, iconColor: this.theme.textMuted })
-                  Text('队列是空的，去首页选歌吧')
+                  Text(i18n.str($r('app.string.player_039')))
                     .fontSize(12.5)
                     .fontColor(this.theme.textMuted)
                 }

@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { http } from '@kit.NetworkKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { util } from '@kit.ArkTS';
@@ -16,110 +17,110 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
     id: 'bbc_global_news',
     title: 'Global News Podcast',
     author: 'BBC World Service',
-    description: 'BBC 全球每日新闻播客，英式标准发音精听首选',
+    description: i18n.str($r('app.string.podcastservice_001')),
     feedUrl: 'https://podcasts.files.bbci.co.uk/p02nq0gn.rss',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/f1/4f/d1/f14fd1cf-7b5c-0bb7-683d-325c83bb089e/mza_17540730169954302156.jpg/600x600bb.jpg',
     language: 'en',
-    category: '新闻资讯',
+    category: i18n.str($r('app.string.podcastservice_002')),
     sortOrder: 0,
   },
   {
     id: 'npr_life_kit',
     title: 'Life Kit',
     author: 'NPR',
-    description: 'NPR 实用生活技巧指南，清晰美式口语与实用表达',
+    description: i18n.str($r('app.string.podcastservice_003')),
     feedUrl: 'https://feeds.npr.org/510338/podcast.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ef/be/84/efbe842a-b2b0-53fd-efe7-3b90eaeda8f0/mza_266205389945852937.jpg/600x600bb.jpg',
     language: 'en',
-    category: '生活技能',
+    category: i18n.str($r('app.string.podcastservice_004')),
     sortOrder: 1,
   },
   {
     id: 'bbc_6min_english',
     title: '6 Minute English',
     author: 'BBC Learning English',
-    description: '每期 6 分钟地道英式对话，话题轻松易跟读',
+    description: i18n.str($r('app.string.podcastservice_005')),
     feedUrl: 'https://podcasts.files.bbci.co.uk/p02pc9tn.rss',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/ba/98/35/ba9835eb-1ef3-60e4-bf05-3d141b8d1c7a/mza_3844641997714022659.jpg/600x600bb.jpg',
     language: 'en',
-    category: '英语精听',
+    category: i18n.str($r('app.string.podcastservice_006')),
     sortOrder: 2,
   },
   {
     id: 'ted_talks_daily',
     title: 'TED Talks Daily',
     author: 'TED',
-    description: '每日精选 TED 英文演讲，涵盖科技、心理与前沿思想',
+    description: i18n.str($r('app.string.podcastservice_007')),
     feedUrl: 'https://feeds.acast.com/public/shows/67587e77c705e441797aff96',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/2e/cf/99/2ecf996f-71f7-604f-b0a0-43116b9d6619/mza_10257768296573848480.png/600x600bb.jpg',
     language: 'en',
-    category: '演讲思想',
+    category: i18n.str($r('app.string.podcastservice_008')),
     sortOrder: 3,
   },
   {
     id: 'npr_planet_money',
     title: 'Planet Money',
     author: 'NPR',
-    description: '用生动故事讲解全球经济与商业现象的王牌美语播客',
+    description: i18n.str($r('app.string.podcastservice_009')),
     feedUrl: 'https://feeds.npr.org/510289/podcast.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/85/df/53/85df5334-0fae-28a9-2bc4-b97b81061d0e/mza_10839245066228881011.jpg/600x600bb.jpg',
     language: 'en',
-    category: '商业经济',
+    category: i18n.str($r('app.string.podcastservice_010')),
     sortOrder: 4,
   },
   {
     id: 'nhk_radio_news',
     title: 'NHKラジオニュース',
     author: 'NHK',
-    description: 'NHK 官方日语新闻广播，最标准播音腔日语精听',
+    description: i18n.str($r('app.string.podcastservice_011')),
     feedUrl: 'https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts116/v4/74/18/13/741813fb-4590-7f98-9723-6129532d5402/mza_12541061958878865421.png/600x600bb.jpg',
     language: 'ja',
-    category: '日语新闻',
+    category: i18n.str($r('app.string.podcastservice_012')),
     sortOrder: 5,
   },
   {
     id: 'yuyu_nihongo',
-    title: 'YUYUの日本語Podcast',
+    title: i18n.str($r('app.string.podcastservice_013')),
     author: 'YUYU',
-    description: '自然清晰的慢速/中速日语日常文化聊天，N3-N1 必听',
+    description: i18n.str($r('app.string.podcastservice_014')),
     feedUrl: 'https://anchor.fm/s/cda85d4/podcast/rss',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/d4/3a/fe/d43afe57-d9d9-d4ee-7bf4-58c4e9b765a9/mza_14976061900079999822.jpg/600x600bb.jpg',
     language: 'ja',
-    category: '日语学习',
+    category: i18n.str($r('app.string.podcastservice_015')),
     sortOrder: 6,
   },
   {
     id: 'teppei_beginner',
-    title: 'Nihongo con Teppei (初級)',
+    title: i18n.str($r('app.string.podcastservice_016')),
     author: 'Teppei',
-    description: '超人气日语初学者播客，每期 4-5 分钟轻松磨耳朵',
+    description: i18n.str($r('app.string.podcastservice_017')),
     feedUrl: 'http://nihongoconteppei.com/feed/podcast',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts123/v4/6a/30/4c/6a304ce0-6794-5472-f436-c687bdda2745/mza_7253643594919702969.png/600x600bb.jpg',
     language: 'ja',
-    category: '日语入门',
+    category: i18n.str($r('app.string.podcastservice_018')),
     sortOrder: 7,
   },
   {
     id: 'rebuild_fm',
     title: 'Rebuild',
     author: 'Tatsuhiko Miyagawa',
-    description: '日本知名科技、软件开发与互联网文化深度对谈播客',
+    description: i18n.str($r('app.string.podcastservice_019')),
     feedUrl: 'https://feeds.rebuild.fm/rebuildfm',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts125/v4/d6/20/fe/d620fea4-8f14-8402-1041-0388a31720e6/mza_1949949944137970976.jpg/600x600bb.jpg',
     language: 'ja',
-    category: '日语科技',
+    category: i18n.str($r('app.string.podcastservice_020')),
     sortOrder: 8,
   },
   {
     id: 'coten_radio',
     title: 'コテンラジオ (COTEN RADIO)',
     author: 'COTEN',
-    description: '日本 Apple 榜单常驻冠军，轻松有趣的历史文化日语播客',
+    description: i18n.str($r('app.string.podcastservice_021')),
     feedUrl: 'https://anchor.fm/s/8c2088c/podcast/rss',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts115/v4/e3/bd/be/e3bdbe9a-ebe1-03be-2fd2-658c5e64825a/mza_10324805544078569436.jpg/600x600bb.jpg',
     language: 'ja',
-    category: '日本历史',
+    category: i18n.str($r('app.string.podcastservice_022')),
     sortOrder: 9,
   },
 ];
@@ -127,179 +128,179 @@ export const DEFAULT_PODCAST_FEEDS: PodcastFeed[] = [
 export const EXTRA_PODCAST_LIBRARY: PodcastFeed[] = [
   {
     id: 'zh_gushi_fm',
-    title: '故事FM',
-    author: '故事FM',
-    description: '用声音记录普通人的真实人生故事',
+    title: i18n.str($r('app.string.podcastservice_023')),
+    author: i18n.str($r('app.string.podcastservice_023')),
+    description: i18n.str($r('app.string.podcastservice_024')),
     feedUrl: 'https://storyfm.cn/feed/episodes',
     artworkUrl: 'https://media-one.wavpub.com/covers/1ebcbf5d-9dd2-4b69-b681-b54c22541cf2/977035cf6ab63b6e.png',
     language: 'zh',
-    category: '中文故事',
+    category: i18n.str($r('app.string.podcastservice_025')),
     sortOrder: 10,
   },
   {
     id: 'zh_shengdong_zaokafei',
-    title: '声动早咖啡',
-    author: '声动活泼',
-    description: '工作日清晨 15 分钟全球商业与科技轻解读',
+    title: i18n.str($r('app.string.podcastservice_026')),
+    author: i18n.str($r('app.string.podcastservice_027')),
+    description: i18n.str($r('app.string.podcastservice_028')),
     feedUrl: 'https://www.ximalaya.com/album/51076156.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts112/v4/a9/7f/7a/a97f7a8f-4451-05bc-bacc-637773b1b06a/mza_16067595309054880476.png/600x600bb.jpg',
     language: 'zh',
-    category: '中文商业',
+    category: i18n.str($r('app.string.podcastservice_029')),
     sortOrder: 11,
   },
   {
     id: 'zh_gcores_gadio',
-    title: '机核 GADIO',
-    author: '机核网',
-    description: '游戏、电影、文化与硬核专题讨论播客',
+    title: i18n.str($r('app.string.podcastservice_030')),
+    author: i18n.str($r('app.string.podcastservice_031')),
+    description: i18n.str($r('app.string.podcastservice_032')),
     feedUrl: 'https://www.gcores.com/rss',
     artworkUrl: 'https://alioss.gcores.com/page_resources/misc/logo-red.png',
     language: 'zh',
-    category: '游戏影视',
+    category: i18n.str($r('app.string.podcastservice_033')),
     sortOrder: 12,
   },
   {
     id: 'zh_buda_xingqiu',
-    title: '忽左忽右',
+    title: i18n.str($r('app.string.podcastservice_034')),
     author: 'JustPod',
-    description: '历史、文化与社会议题深度对谈',
+    description: i18n.str($r('app.string.podcastservice_035')),
     feedUrl: 'https://www.ximalaya.com/album/12817863.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts114/v4/af/dc/11/afdc113a-000b-9b01-0864-092fc781ebc2/mza_13382010269595592052.png/600x600bb.jpg',
     language: 'zh',
-    category: '中文文化',
+    category: i18n.str($r('app.string.podcastservice_036')),
     sortOrder: 13,
   },
   {
     id: 'en_lex_fridman',
     title: 'Lex Fridman Podcast',
     author: 'Lex Fridman',
-    description: 'AI、科学与哲学长篇深度访谈',
+    description: i18n.str($r('app.string.podcastservice_037')),
     feedUrl: 'https://lexfridman.com/feed/podcast/',
     artworkUrl: 'https://lexfridman.com/wordpress/wp-content/uploads/powerpress/artwork_3000-230.png',
     language: 'en',
-    category: '科技访谈',
+    category: i18n.str($r('app.string.podcastservice_038')),
     sortOrder: 14,
   },
   {
     id: 'ja_coten_radio',
-    title: '歴史を面白く学ぶコテンラジオ',
+    title: i18n.str($r('app.string.podcastservice_039')),
     author: 'COTEN RADIO',
-    description: '日本超人气历史人文播客',
+    description: i18n.str($r('app.string.podcastservice_040')),
     feedUrl: 'https://anchor.fm/s/8c2088c/podcast/rss',
     artworkUrl: 'https://d3t3ozftmdmh3i.cloudfront.net/production/podcast_uploaded_nologo/1406200/1406200-1565850469155-f47439c1ef91e.jpg',
     language: 'ja',
-    category: '日语人文',
+    category: i18n.str($r('app.string.podcastservice_041')),
     sortOrder: 15,
   },
   // ===== 国内中文精选（RSS 均已实测可解析；喜马拉雅/荔枝为官方公开 RSS）=====
   {
     id: 'zh_shengdongjixi',
-    title: '声东击西',
+    title: i18n.str($r('app.string.podcastservice_042')),
     author: 'ETW Studio',
-    description: '声动活泼出品，科技、社会与文化的深度对谈',
+    description: i18n.str($r('app.string.podcastservice_043')),
     feedUrl: 'https://feeds.fireside.fm/shengdongjixi/rss',
     artworkUrl: 'https://cdn.fireside.fm/file/fireside-images-2024/podcasts/images/8/8dd8a56f-9636-415a-8c00-f9ca6778e511/cover.jpg?v=4',
     language: 'zh',
-    category: '中文科技社会',
+    category: i18n.str($r('app.string.podcastservice_044')),
     sortOrder: 16,
   },
   {
     id: 'zh_stovol',
-    title: '随机波动',
-    author: '随机波动StochasticVolatility',
-    description: '三位女性媒体人的文化、社会与性别议题长谈',
+    title: i18n.str($r('app.string.podcastservice_045')),
+    author: i18n.str($r('app.string.podcastservice_046')),
+    description: i18n.str($r('app.string.podcastservice_047')),
     feedUrl: 'https://feeds.fireside.fm/stovol/rss',
     artworkUrl: 'https://cdn.fireside.fm/file/fireside-images-2024/podcasts/images/a/a05075d5-4f3a-45ac-afff-580f795c5d77/cover.jpg?v=1',
     language: 'zh',
-    category: '中文文化',
+    category: i18n.str($r('app.string.podcastservice_036')),
     sortOrder: 17,
   },
   {
     id: 'zh_aotu',
-    title: '凹凸电波',
-    author: '凹凸电波',
-    description: '轻松搞笑的情感、两性与日常生活杂谈',
+    title: i18n.str($r('app.string.podcastservice_048')),
+    author: i18n.str($r('app.string.podcastservice_048')),
+    description: i18n.str($r('app.string.podcastservice_049')),
     feedUrl: 'https://www.ximalaya.com/album/19206382.xml',
     artworkUrl: 'https://fdfs.xmcdn.com/group83/M08/14/01/wKg5HV71rrvTnZWxAAJT7OHrgyU819.jpg',
     language: 'zh',
-    category: '中文生活',
+    category: i18n.str($r('app.string.podcastservice_050')),
     sortOrder: 18,
   },
   {
     id: 'zh_shangye',
-    title: '商业就是这样',
-    author: '商业就是这样',
-    description: '第一财经出品，用故事讲透商业现象与公司案例',
+    title: i18n.str($r('app.string.podcastservice_051')),
+    author: i18n.str($r('app.string.podcastservice_051')),
+    description: i18n.str($r('app.string.podcastservice_052')),
     feedUrl: 'https://www.ximalaya.com/album/46587439.xml',
     artworkUrl: 'https://fdfs.xmcdn.com/storages/2b5c-audiofreehighqps/22/03/GKwRIaIJ7ZTwAAPiRgLE4sXp.jpeg',
     language: 'zh',
-    category: '中文商业',
+    category: i18n.str($r('app.string.podcastservice_029')),
     sortOrder: 19,
   },
   {
     id: 'zh_guigu',
-    title: '硅谷早知道',
-    author: '36氪音频频道',
-    description: '硅谷科技、创投与前沿趋势解读',
+    title: i18n.str($r('app.string.podcastservice_053')),
+    author: i18n.str($r('app.string.podcastservice_054')),
+    description: i18n.str($r('app.string.podcastservice_055')),
     feedUrl: 'https://www.ximalaya.com/album/14233547.xml',
     artworkUrl: 'https://fdfs.xmcdn.com/group73/M04/26/0E/wKgO0V5aHUSh0s4TAAPZGUDflSw539.jpg',
     language: 'zh',
-    category: '中文科技商业',
+    category: i18n.str($r('app.string.podcastservice_056')),
     sortOrder: 20,
   },
   {
     id: 'zh_ritang',
-    title: '日谈公园',
-    author: '日谈公园',
-    description: '人文、旅行、音乐与生活的深度聊天',
+    title: i18n.str($r('app.string.podcastservice_057')),
+    author: i18n.str($r('app.string.podcastservice_057')),
+    description: i18n.str($r('app.string.podcastservice_058')),
     feedUrl: 'https://www.ximalaya.com/album/5574153.xml',
     artworkUrl: 'https://fdfs.xmcdn.com/group53/M08/04/7F/wKgLfFxFi1DyK_sOAAIVVH_yP2g776.jpg',
     language: 'zh',
-    category: '中文人文旅行',
+    category: i18n.str($r('app.string.podcastservice_059')),
     sortOrder: 21,
   },
   {
     id: 'zh_zongheng',
-    title: '纵横四海',
-    author: '携隐Melody',
-    description: '读书、成长、认知与自我探索的长篇对谈',
+    title: i18n.str($r('app.string.podcastservice_060')),
+    author: i18n.str($r('app.string.podcastservice_061')),
+    description: i18n.str($r('app.string.podcastservice_062')),
     feedUrl: 'https://www.ximalaya.com/album/67531569.xml',
     artworkUrl: 'https://fdfs.xmcdn.com/storages/6577-audiofreehighqps/51/A1/GAqhcW4Nvm6IAAVJ9wSObs6r.jpeg',
     language: 'zh',
-    category: '中文读书成长',
+    category: i18n.str($r('app.string.podcastservice_063')),
     sortOrder: 22,
   },
   {
     id: 'zh_danei',
-    title: '大内密谈',
-    author: '大内密谈',
-    description: '音乐、文化、影视与生活方式的老牌播客',
+    title: i18n.str($r('app.string.podcastservice_064')),
+    author: i18n.str($r('app.string.podcastservice_064')),
+    description: i18n.str($r('app.string.podcastservice_065')),
     feedUrl: 'https://rss.lizhi.fm/rss/14275.xml',
     artworkUrl: 'https://is1-ssl.mzstatic.com/image/thumb/Podcasts126/v4/2d/57/59/2d5759d5-a2e7-1eac-f692-6e7ab41caa2a/mza_12105036362162660893.jpg/600x600bb.jpg',
     language: 'zh',
-    category: '中文音乐文化',
+    category: i18n.str($r('app.string.podcastservice_066')),
     sortOrder: 23,
   },
   {
     id: 'zh_fengyan',
-    title: '枫言枫语',
-    author: '枫影JustinYan、自力hzlzh',
-    description: '两位独立开发者聊科技、产品与数字生活',
+    title: i18n.str($r('app.string.podcastservice_067')),
+    author: i18n.str($r('app.string.podcastservice_068')),
+    description: i18n.str($r('app.string.podcastservice_069')),
     feedUrl: 'https://justinyan.me/feed/podcast',
     artworkUrl: 'https://cdn.justinbot.com/wp-content/uploads/2020/02/Podcast-Cover1400.png',
     language: 'zh',
-    category: '中文科技',
+    category: i18n.str($r('app.string.podcastservice_070')),
     sortOrder: 24,
   },
   {
     id: 'zh_suancai',
-    title: '新闻酸菜馆',
-    author: '新闻酸菜馆',
-    description: '热点新闻与社会话题的另类双人解读',
+    title: i18n.str($r('app.string.podcastservice_071')),
+    author: i18n.str($r('app.string.podcastservice_071')),
+    description: i18n.str($r('app.string.podcastservice_072')),
     feedUrl: 'https://wzzgg.com/feed/wasai',
     artworkUrl: 'https://wzzgg.com/wp-content/uploads/2025/01/GAqh4zILXX17AAWN5ANVjYlp.jpeg',
     language: 'zh',
-    category: '中文新闻评论',
+    category: i18n.str($r('app.string.podcastservice_073')),
     sortOrder: 25,
   },
 ];
@@ -458,16 +459,16 @@ async function llmTranslate(text: string, lang: PodcastLanguage, settings: AppSe
   const key = (settings.translateApiKey || '').trim();
   const model = (settings.translateModel || '').trim();
   if (!base || !key || !model) {
-    throw new Error('翻译服务未配置完整（Base URL / Key / 模型）');
+    throw new Error(i18n.str($r('app.string.podcastservice_074')));
   }
-  const langName = lang === 'ja' ? '日语' : lang === 'zh' ? '中文' : '英语';
+  const langName = lang === 'ja' ? i18n.str($r('app.string.common_013')) : lang === 'zh' ? i18n.str($r('app.string.common_011')) : i18n.str($r('app.string.common_012'));
   const payload: LlmChatRequest = {
     model: model,
     temperature: 0,
     messages: [
       {
         role: 'system',
-        content: `你是专业字幕翻译。把用户给出的${langName}内容翻译成简体中文，只输出译文本身，不要解释、不要保留原文、不要加引号或序号。`,
+        content: i18n.format($r('app.string.podcastservice_075'), langName),
       },
       { role: 'user', content: text },
     ],
@@ -483,12 +484,12 @@ async function llmTranslate(text: string, lang: PodcastLanguage, settings: AppSe
     15000
   );
   if (res.statusCode < 200 || res.statusCode >= 300) {
-    throw new Error(`翻译服务 HTTP ${res.statusCode}`);
+    throw new Error(i18n.format($r('app.string.podcastservice_076'), res.statusCode));
   }
   const data = JSON.parse(res.body) as LlmChatResp;
   const out = data.choices?.[0]?.message?.content?.trim() ?? '';
   if (!out) {
-    throw new Error('翻译返回为空');
+    throw new Error(i18n.str($r('app.string.podcastservice_077')));
   }
   return out;
 }
@@ -563,7 +564,7 @@ export async function generatePodcastBilingualSubtitles(
 
   // 1. Try native RSS SRT/VTT transcript when present
   if (track.transcriptUrl) {
-    onStatus?.('正在读取 RSS 原生字幕...');
+    onStatus?.(i18n.str($r('app.string.podcastservice_078')));
     try {
       const res = await httpRequestText(track.transcriptUrl, http.RequestMethod.GET, undefined, undefined, 9000);
       if (res.statusCode >= 200 && res.statusCode < 300 && res.body) {
@@ -587,7 +588,7 @@ export async function generatePodcastBilingualSubtitles(
               })());
             }
             await Promise.all(tasks);
-            onStatus?.(`正在翻译双语字幕 (${end}/${capped.length})...`);
+            onStatus?.(i18n.format($r('app.string.podcastservice_079'), end, capped.length));
           }
           return result;
         }
@@ -611,7 +612,7 @@ export async function generatePodcastBilingualSubtitles(
     ? Math.floor(track.durationMs / sentences.length)
     : 12000;
 
-  onStatus?.('正在根据节目简介生成双语字幕...');
+  onStatus?.(i18n.str($r('app.string.podcastservice_080')));
   const lines: BilingualSubtitleLine[] = [];
   for (let start = 0; start < sentences.length; start += BATCH) {
     const end = Math.min(start + BATCH, sentences.length);
@@ -630,7 +631,7 @@ export async function generatePodcastBilingualSubtitles(
       })());
     }
     await Promise.all(tasks);
-    onStatus?.(`正在翻译播客内容 (${end}/${sentences.length})...`);
+    onStatus?.(i18n.format($r('app.string.podcastservice_081'), end, sentences.length));
   }
   return lines;
 }
@@ -895,14 +896,14 @@ export async function searchPodcastDirectory(
   try {
     pushUnique(await searchApplePodcasts(term));
   } catch {
-    result.appleError = 'Apple Podcasts 搜索失败，请检查网络后重试';
+    result.appleError = i18n.str($r('app.string.podcastservice_082'));
   }
 
   if (result.indexConfigured) {
     try {
       pushUnique(await searchPodcastIndex(term, piApiKey.trim(), piApiSecret.trim()));
     } catch {
-      result.indexError = 'Podcast Index 搜索失败，请检查 Key/Secret 或网络';
+      result.indexError = i18n.str($r('app.string.podcastservice_083'));
     }
   }
 

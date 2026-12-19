@@ -5,10 +5,12 @@ import { StorageService } from '../store/StorageService';
 import { WindowInsets } from '../store/WindowInsets';
 import { AudioPlayerService } from '../service/AudioPlayerService';
 import { CacheService } from '../service/CacheService';
+import { i18n } from '../service/I18n';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(0x0000, 'OnkyoUnit01', 'EntryAbility onCreate');
+    i18n.init(this.context.resourceManager);
     StorageService.getInstance().init(this.context);
     AudioPlayerService.getInstance().attachContext(this.context);
     CacheService.getInstance().init(this.context);

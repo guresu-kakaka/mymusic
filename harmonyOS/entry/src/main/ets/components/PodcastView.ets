@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import {
   formatDurationMs,
   PodcastEpisode,
@@ -28,13 +29,13 @@ function formatPubDate(ms: number): string {
   }
   const diffDays = Math.floor((Date.now() - ms) / 86400000);
   if (diffDays <= 0) {
-    return '今天';
+    return i18n.str($r('app.string.podcastview_001'));
   }
   if (diffDays === 1) {
-    return '昨天';
+    return i18n.str($r('app.string.podcastview_002'));
   }
   if (diffDays < 7) {
-    return `${diffDays}天前`;
+    return i18n.format($r('app.string.podcastview_003'), diffDays);
   }
   const d = new Date(ms);
   return `${d.getMonth() + 1}/${d.getDate()}`;
@@ -42,12 +43,12 @@ function formatPubDate(ms: number): string {
 
 function langLabel(lang: PodcastLanguage): string {
   if (lang === 'zh') {
-    return 'ZH 中文';
+    return i18n.str($r('app.string.podcastview_004'));
   }
   if (lang === 'ja') {
-    return 'JA 日语';
+    return i18n.str($r('app.string.podcastview_005'));
   }
-  return 'EN 英语';
+  return i18n.str($r('app.string.podcastview_006'));
 }
 
 function langColor(lang: PodcastLanguage): string {
@@ -86,10 +87,10 @@ interface CuratedFilter {
 }
 
 const CURATED_FILTERS: CuratedFilter[] = [
-  { id: 'all', label: '全部' },
-  { id: 'zh', label: '中文' },
-  { id: 'en', label: '英语' },
-  { id: 'ja', label: '日语' },
+  { id: 'all', label: i18n.str($r('app.string.podcastview_007')) },
+  { id: 'zh', label: i18n.str($r('app.string.common_011')) },
+  { id: 'en', label: i18n.str($r('app.string.common_012')) },
+  { id: 'ja', label: i18n.str($r('app.string.common_013')) },
 ];
 
 @Component
@@ -282,7 +283,7 @@ export struct PodcastView {
   }
 
   private stripFeedPrefix(title: string): string {
-    return title.replace(/^\s*\[(中文|英语|日语|EN|ZH|JA)\]\s*/i, '').trim();
+    return title.replace(/^\s*\[(\u4e2d\u6587|\u82f1\u8bed|\u65e5\u8bed|EN|ZH|JA)\]\s*/i, '').trim();
   }
 
   private directoryToFeed(e: PodcastDirectoryEntry): PodcastFeed {
@@ -312,20 +313,20 @@ export struct PodcastView {
       const list = await fetchFeedEpisodes(feed, 30);
       const sorted = list.slice().sort((a: PodcastEpisode, b: PodcastEpisode) => b.pubDateMs - a.pubDateMs);
       if (sorted.length === 0) {
-        promptAction.showToast({ message: '该节目暂无可播放的单集', duration: 1800 });
+        promptAction.showToast({ message: i18n.str($r('app.string.podcastview_008')), duration: 1800 });
         return;
       }
       const tracks: TrackItem[] = sorted.map((ep: PodcastEpisode) => episodeToTrack(ep));
-      const author = feed.author ? feed.author : '播客';
+      const author = feed.author ? feed.author : i18n.str($r('app.string.common_001'));
       this.onOpenEpisodeList(
         this.stripFeedPrefix(feed.title),
-        `${author} · ${tracks.length} 集`,
+        i18n.format($r('app.string.podcastview_009'), author, tracks.length),
         feed.artworkUrl,
         tracks
       );
     } catch (err) {
       console.error('[Podcast] openFeedEpisodes failed', err);
-      promptAction.showToast({ message: '单集加载失败，请检查网络后重试', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.podcastview_010')), duration: 1800 });
     } finally {
       this.openingFeedId = '';
     }
@@ -445,7 +446,7 @@ export struct PodcastView {
 
   private langBadge(lang: PodcastLanguage): string {
     if (lang === 'zh') {
-      return '中文';
+      return i18n.str($r('app.string.common_011'));
     }
     if (lang === 'ja') {
       return 'JA';
@@ -461,14 +462,14 @@ export struct PodcastView {
         ForEach(['all', 'zh', 'en', 'ja', 'library'] as PodcastSubTab[], (tab: PodcastSubTab) => {
           Text(
             tab === 'all'
-              ? '全部'
+              ? i18n.str($r('app.string.podcastview_007'))
               : tab === 'zh'
-                ? '中文'
+                ? i18n.str($r('app.string.common_011'))
                 : tab === 'en'
-                  ? '英语'
+                  ? i18n.str($r('app.string.common_012'))
                   : tab === 'ja'
-                    ? '日语'
-                    : '播客库'
+                    ? i18n.str($r('app.string.common_013'))
+                    : i18n.str($r('app.string.podcastview_011'))
           )
             .fontSize(12.5)
             .fontWeight(FontWeight.Medium)
@@ -489,7 +490,7 @@ export struct PodcastView {
         // 播客库：目录搜索（Apple / Podcast Index）+ 自定义 RSS + 精选
         Column({ space: 10 }) {
           Row({ space: 8 }) {
-            TextInput({ placeholder: '搜索中文 / English / 日本語 播客', text: this.dirQuery })
+            TextInput({ placeholder: i18n.str($r('app.string.podcastview_012')), text: this.dirQuery })
               .layoutWeight(1)
               .height(38)
               .fontSize(13)
@@ -504,7 +505,7 @@ export struct PodcastView {
                 void this.runDirectorySearch();
               })
 
-            Button('搜索')
+            Button(i18n.str($r('app.string.common_010')))
               .height(38)
               .padding({ left: 16, right: 16 })
               .backgroundColor(this.theme.primary)
@@ -519,11 +520,11 @@ export struct PodcastView {
           if (this.dirSearched) {
             if (!this.dirIndexConfigured) {
               Row({ space: 6 }) {
-                Text('Podcast Index 未配置 Key，当前仅搜索 Apple Podcasts')
+                Text(i18n.str($r('app.string.podcastview_013')))
                   .fontSize(11)
                   .fontColor(this.theme.textMuted)
                   .layoutWeight(1)
-                Text('去设置')
+                Text(i18n.str($r('app.string.podcastview_014')))
                   .fontSize(11)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.theme.primary)
@@ -551,7 +552,7 @@ export struct PodcastView {
             if (this.dirSearching) {
               Column({ space: 8 }) {
                 LoadingProgress().width(30).height(30).color(this.theme.primary)
-                Text('正在搜索播客目录...')
+                Text(i18n.str($r('app.string.podcastview_015')))
                   .fontSize(12.5)
                   .fontColor(this.theme.textSecondary)
               }
@@ -560,14 +561,14 @@ export struct PodcastView {
               .justifyContent(FlexAlign.Center)
             } else if (this.dirEntries.length === 0) {
               Column({ space: 8 }) {
-                Text('未找到相关播客')
+                Text(i18n.str($r('app.string.podcastview_016')))
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.theme.textPrimary)
-                Text('换个关键词，或清空搜索后手动添加 RSS')
+                Text(i18n.str($r('app.string.podcastview_017')))
                   .fontSize(12)
                   .fontColor(this.theme.textMuted)
-                Button('清空搜索')
+                Button(i18n.str($r('app.string.podcastview_018')))
                   .height(34)
                   .margin({ top: 4 })
                   .padding({ left: 20, right: 20 })
@@ -616,7 +617,7 @@ export struct PodcastView {
                           .maxLines(1)
                           .width('100%')
                         Row({ space: 6 }) {
-                          Text(entry.author || '未知作者')
+                          Text(entry.author || i18n.str($r('app.string.podcastview_019')))
                             .fontSize(11.5)
                             .fontColor(this.theme.textSecondary)
                             .maxLines(1)
@@ -642,7 +643,7 @@ export struct PodcastView {
                       if (this.openingFeedId === this.directoryFeedId(entry)) {
                         LoadingProgress().width(24).height(24).color(this.theme.primary).margin({ right: 6 })
                       } else {
-                        Button(this.findSubscribedDirectoryFeed(entry) ? '已订阅' : '+ 订阅')
+                        Button(this.findSubscribedDirectoryFeed(entry) ? i18n.str($r('app.string.podcastview_020')) : i18n.str($r('app.string.podcastview_021')))
                           .height(32)
                           .fontSize(12)
                           .backgroundColor(
@@ -683,7 +684,7 @@ export struct PodcastView {
             }
           } else {
             Row({ space: 8 }) {
-              TextInput({ placeholder: '输入自定义 RSS 播客地址...', text: this.customRssUrl })
+              TextInput({ placeholder: i18n.str($r('app.string.podcastview_022')), text: this.customRssUrl })
                 .layoutWeight(1)
                 .height(38)
                 .fontSize(13)
@@ -695,7 +696,7 @@ export struct PodcastView {
                   this.customRssUrl = v;
                 })
 
-              Button('添加')
+              Button(i18n.str($r('app.string.podcastview_023')))
                 .height(38)
                 .backgroundColor(this.theme.primary)
                 .fontColor(this.theme.textOnPrimary)
@@ -706,13 +707,13 @@ export struct PodcastView {
                   }
                   const custom: PodcastFeed = {
                     id: `custom_${Date.now()}`,
-                    title: '自定义 RSS 播客',
+                    title: i18n.str($r('app.string.podcastview_024')),
                     author: 'RSS',
                     description: url,
                     feedUrl: url,
                     artworkUrl: '',
                     language: 'en',
-                    category: '自定义',
+                    category: i18n.str($r('app.string.podcastview_025')),
                     sortOrder: this.feeds.length + 1,
                   };
                   this.customRssUrl = '';
@@ -721,14 +722,14 @@ export struct PodcastView {
             }
             .padding({ left: 16, right: 16 })
 
-            Text('小宇宙、喜马拉雅等节目页可复制 RSS 地址；也可直接在上方搜索中文节目。')
+            Text(i18n.str($r('app.string.podcastview_026')))
               .fontSize(11)
               .fontColor(this.theme.textMuted)
               .width('100%')
               .padding({ left: 16, right: 16 })
 
             Row({ space: 8 }) {
-              Text('精选订阅')
+              Text(i18n.str($r('app.string.podcastview_027')))
                 .fontSize(14.5)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.theme.textPrimary)
@@ -753,10 +754,10 @@ export struct PodcastView {
               if (this.filteredCurated().length === 0) {
                 ListItem() {
                   Column({ space: 8 }) {
-                    Text('该语言下暂无精选节目')
+                    Text(i18n.str($r('app.string.podcastview_028')))
                       .fontSize(13.5)
                       .fontColor(this.theme.textSecondary)
-                    Text('可在上方搜索，或添加自定义 RSS')
+                    Text(i18n.str($r('app.string.podcastview_029')))
                       .fontSize(12)
                       .fontColor(this.theme.textMuted)
                   }
@@ -807,7 +808,7 @@ export struct PodcastView {
                     if (this.openingFeedId === feed.id) {
                       LoadingProgress().width(24).height(24).color(this.theme.primary).margin({ right: 6 })
                     } else {
-                      Button(this.isSubscribed(feed.id) ? '已订阅' : '+ 订阅')
+                      Button(this.isSubscribed(feed.id) ? i18n.str($r('app.string.podcastview_020')) : i18n.str($r('app.string.podcastview_021')))
                         .height(32)
                         .fontSize(12)
                         .backgroundColor(this.isSubscribed(feed.id) ? this.theme.surfaceSoft : this.theme.primary)
@@ -843,20 +844,20 @@ export struct PodcastView {
         // Horizontal Scrollable "我的播客频道" Shelf
         Column({ space: 8 }) {
           Row() {
-            Text(`我的播客频道 (${this.filteredFeeds().length})`)
+            Text(i18n.format($r('app.string.podcastview_030'), this.filteredFeeds().length))
               .fontSize(14.5)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.theme.textPrimary)
             Blank()
             Row({ space: 16 }) {
-              Text('排序')
+              Text(i18n.str($r('app.string.podcastview_031')))
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.primary)
                 .onClick(() => {
                   this.orderSheetVisible = true;
                 })
-              Text('添加 RSS')
+              Text(i18n.str($r('app.string.podcastview_032')))
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.primary)
@@ -917,8 +918,8 @@ export struct PodcastView {
         // Latest Episodes List
         Row() {
           Text(this.selectedFeedId
-            ? `${this.feeds.find((f: PodcastFeed) => f.id === this.selectedFeedId)?.title ?? ''} · 最新单集`
-            : '最新单集')
+            ? i18n.format($r('app.string.podcastview_033'), this.feeds.find((f: PodcastFeed) => f.id === this.selectedFeedId)?.title ?? '')
+            : i18n.str($r('app.string.podcastview_034')))
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
@@ -926,7 +927,7 @@ export struct PodcastView {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
           Blank()
           if (this.selectedFeedId) {
-            Text('查看全部')
+            Text(i18n.str($r('app.string.podcastview_035')))
               .fontSize(12)
               .fontColor(this.theme.primary)
               .onClick(() => {
@@ -941,7 +942,7 @@ export struct PodcastView {
         if (this.loading) {
           Column({ space: 8 }) {
             LoadingProgress().width(30).height(30).color(this.theme.primary)
-            Text('正在拉取最新播客单集...')
+            Text(i18n.str($r('app.string.podcastview_036')))
               .fontSize(12.5)
               .fontColor(this.theme.textSecondary)
           }
@@ -949,15 +950,15 @@ export struct PodcastView {
           .justifyContent(FlexAlign.Center)
         } else if (this.filteredEpisodes().length === 0) {
           Column({ space: 10 }) {
-            Text(this.loadError ? '播客单集加载失败' : '暂无最新单集')
+            Text(this.loadError ? i18n.str($r('app.string.podcastview_037')) : i18n.str($r('app.string.podcastview_038')))
               .fontSize(14)
               .fontWeight(FontWeight.Medium)
               .fontColor(this.theme.textPrimary)
-            Text(this.loadError ? '网络连接超时或受限，可点击下方按钮重试' : '订阅频道后，将自动聚合最新单集')
+            Text(this.loadError ? i18n.str($r('app.string.podcastview_039')) : i18n.str($r('app.string.podcastview_040')))
               .fontSize(12)
               .fontColor(this.theme.textMuted)
               .textAlign(TextAlign.Center)
-            Button('重新加载')
+            Button(i18n.str($r('app.string.podcastview_041')))
               .height(38)
               .margin({ top: 6 })
               .padding({ left: 24, right: 24 })
@@ -1014,7 +1015,7 @@ export struct PodcastView {
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
                         .layoutWeight(1)
                       if (ep.transcriptUrl.length > 0) {
-                        Text('字幕')
+                        Text(i18n.str($r('app.string.podcastview_042')))
                           .fontSize(10)
                           .fontWeight(FontWeight.Bold)
                           .fontColor('#1A9E6C')
@@ -1040,7 +1041,7 @@ export struct PodcastView {
                       Blank()
                       Row({ space: 3 }) {
                         AppIcon({ iconResource: $r('app.media.ic_lyrics'), iconSize: 12, iconColor: this.theme.primary })
-                        Text(ep.language === 'zh' ? '中文字幕' : '双语翻译')
+                        Text(ep.language === 'zh' ? i18n.str($r('app.string.podcastview_043')) : i18n.str($r('app.string.podcastview_044')))
                           .fontSize(11)
                           .fontColor(this.theme.primary)
                       }
@@ -1098,7 +1099,7 @@ export struct PodcastView {
             .borderRadius(2)
             .backgroundColor(this.theme.borderStrong)
           Row() {
-            Text('频道排序')
+            Text(i18n.str($r('app.string.podcastview_045')))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.theme.textPrimary)
@@ -1112,7 +1113,7 @@ export struct PodcastView {
           .width('100%')
           .padding({ left: 18, right: 12, top: 8, bottom: 4 })
 
-          Text('调整频道在横滑栏中的顺序，订阅与排序会自动保存')
+          Text(i18n.str($r('app.string.podcastview_046')))
             .fontSize(11.5)
             .fontColor(this.theme.textMuted)
             .width('100%')
@@ -1173,7 +1174,7 @@ export struct PodcastView {
           .width('100%')
 
           Row() {
-            Text('恢复默认顺序')
+            Text(i18n.str($r('app.string.podcastview_047')))
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor(this.theme.primary)

@@ -1,0 +1,576 @@
+{
+  "string": [
+    {
+      "name": "podcastview_001",
+      "value": "今天"
+    },
+    {
+      "name": "podcastview_002",
+      "value": "昨天"
+    },
+    {
+      "name": "podcastview_003",
+      "value": "{0}天前"
+    },
+    {
+      "name": "podcastview_004",
+      "value": "ZH 中文"
+    },
+    {
+      "name": "podcastview_005",
+      "value": "JA 日语"
+    },
+    {
+      "name": "podcastview_006",
+      "value": "EN 英语"
+    },
+    {
+      "name": "podcastview_007",
+      "value": "全部"
+    },
+    {
+      "name": "podcastview_008",
+      "value": "该节目暂无可播放的单集"
+    },
+    {
+      "name": "podcastview_009",
+      "value": "{0} · {1} 集"
+    },
+    {
+      "name": "podcastview_010",
+      "value": "单集加载失败，请检查网络后重试"
+    },
+    {
+      "name": "podcastview_011",
+      "value": "播客库"
+    },
+    {
+      "name": "podcastview_012",
+      "value": "搜索中文 / English / 日本語 播客"
+    },
+    {
+      "name": "podcastview_013",
+      "value": "Podcast Index 未配置 Key，当前仅搜索 Apple Podcasts"
+    },
+    {
+      "name": "podcastview_014",
+      "value": "去设置"
+    },
+    {
+      "name": "podcastview_015",
+      "value": "正在搜索播客目录..."
+    },
+    {
+      "name": "podcastview_016",
+      "value": "未找到相关播客"
+    },
+    {
+      "name": "podcastview_017",
+      "value": "换个关键词，或清空搜索后手动添加 RSS"
+    },
+    {
+      "name": "podcastview_018",
+      "value": "清空搜索"
+    },
+    {
+      "name": "podcastview_019",
+      "value": "未知作者"
+    },
+    {
+      "name": "podcastview_020",
+      "value": "已订阅"
+    },
+    {
+      "name": "podcastview_021",
+      "value": "+ 订阅"
+    },
+    {
+      "name": "podcastview_022",
+      "value": "输入自定义 RSS 播客地址..."
+    },
+    {
+      "name": "podcastview_023",
+      "value": "添加"
+    },
+    {
+      "name": "podcastview_024",
+      "value": "自定义 RSS 播客"
+    },
+    {
+      "name": "podcastview_025",
+      "value": "自定义"
+    },
+    {
+      "name": "podcastview_026",
+      "value": "小宇宙、喜马拉雅等节目页可复制 RSS 地址；也可直接在上方搜索中文节目。"
+    },
+    {
+      "name": "podcastview_027",
+      "value": "精选订阅"
+    },
+    {
+      "name": "podcastview_028",
+      "value": "该语言下暂无精选节目"
+    },
+    {
+      "name": "podcastview_029",
+      "value": "可在上方搜索，或添加自定义 RSS"
+    },
+    {
+      "name": "podcastview_030",
+      "value": "我的播客频道 ({0})"
+    },
+    {
+      "name": "podcastview_031",
+      "value": "排序"
+    },
+    {
+      "name": "podcastview_032",
+      "value": "添加 RSS"
+    },
+    {
+      "name": "podcastview_033",
+      "value": "{0} · 最新单集"
+    },
+    {
+      "name": "podcastview_034",
+      "value": "最新单集"
+    },
+    {
+      "name": "podcastview_035",
+      "value": "查看全部"
+    },
+    {
+      "name": "podcastview_036",
+      "value": "正在拉取最新播客单集..."
+    },
+    {
+      "name": "podcastview_037",
+      "value": "播客单集加载失败"
+    },
+    {
+      "name": "podcastview_038",
+      "value": "暂无最新单集"
+    },
+    {
+      "name": "podcastview_039",
+      "value": "网络连接超时或受限，可点击下方按钮重试"
+    },
+    {
+      "name": "podcastview_040",
+      "value": "订阅频道后，将自动聚合最新单集"
+    },
+    {
+      "name": "podcastview_041",
+      "value": "重新加载"
+    },
+    {
+      "name": "podcastview_042",
+      "value": "字幕"
+    },
+    {
+      "name": "podcastview_043",
+      "value": "中文字幕"
+    },
+    {
+      "name": "podcastview_044",
+      "value": "双语翻译"
+    },
+    {
+      "name": "podcastview_045",
+      "value": "频道排序"
+    },
+    {
+      "name": "podcastview_046",
+      "value": "调整频道在横滑栏中的顺序，订阅与排序会自动保存"
+    },
+    {
+      "name": "podcastview_047",
+      "value": "恢复默认顺序"
+    },
+    {
+      "name": "asr_001",
+      "value": "音频下载失败（HTTP {0}）"
+    },
+    {
+      "name": "asr_002",
+      "value": "音频内容为空，无法转写"
+    },
+    {
+      "name": "asr_003",
+      "value": "API Key 无效或无权限，请在设置中检查转写服务的 Key"
+    },
+    {
+      "name": "asr_004",
+      "value": "音频超过该服务单文件大小上限（Groq 免费层约 25MB），请改用较短单集或升级付费层"
+    },
+    {
+      "name": "asr_005",
+      "value": "转写服务免费额度或速率受限，请稍后再试（Groq 免费层约每天 8 小时音频）"
+    },
+    {
+      "name": "asr_006",
+      "value": "转写失败（HTTP {0}）"
+    },
+    {
+      "name": "asr_007",
+      "value": "未配置转写 API Key，请在设置中选择服务商并填写 Key"
+    },
+    {
+      "name": "asr_008",
+      "value": "该单集没有可下载的音频地址"
+    },
+    {
+      "name": "asr_009",
+      "value": "正在下载音频..."
+    },
+    {
+      "name": "asr_010",
+      "value": "正在上传识别（{0}MB）..."
+    },
+    {
+      "name": "asr_011",
+      "value": "未识别到语音内容（可能是纯音乐、静音或音频损坏）"
+    },
+    {
+      "name": "asr_012",
+      "value": "正在翻译字幕（0/{0}）..."
+    },
+    {
+      "name": "asr_013",
+      "value": "正在翻译字幕（{0}/{1}）..."
+    },
+    {
+      "name": "podcastservice_001",
+      "value": "BBC 全球每日新闻播客，英式标准发音精听首选"
+    },
+    {
+      "name": "podcastservice_002",
+      "value": "新闻资讯"
+    },
+    {
+      "name": "podcastservice_003",
+      "value": "NPR 实用生活技巧指南，清晰美式口语与实用表达"
+    },
+    {
+      "name": "podcastservice_004",
+      "value": "生活技能"
+    },
+    {
+      "name": "podcastservice_005",
+      "value": "每期 6 分钟地道英式对话，话题轻松易跟读"
+    },
+    {
+      "name": "podcastservice_006",
+      "value": "英语精听"
+    },
+    {
+      "name": "podcastservice_007",
+      "value": "每日精选 TED 英文演讲，涵盖科技、心理与前沿思想"
+    },
+    {
+      "name": "podcastservice_008",
+      "value": "演讲思想"
+    },
+    {
+      "name": "podcastservice_009",
+      "value": "用生动故事讲解全球经济与商业现象的王牌美语播客"
+    },
+    {
+      "name": "podcastservice_010",
+      "value": "商业经济"
+    },
+    {
+      "name": "podcastservice_011",
+      "value": "NHK 官方日语新闻广播，最标准播音腔日语精听"
+    },
+    {
+      "name": "podcastservice_012",
+      "value": "日语新闻"
+    },
+    {
+      "name": "podcastservice_013",
+      "value": "YUYUの日本語Podcast"
+    },
+    {
+      "name": "podcastservice_014",
+      "value": "自然清晰的慢速/中速日语日常文化聊天，N3-N1 必听"
+    },
+    {
+      "name": "podcastservice_015",
+      "value": "日语学习"
+    },
+    {
+      "name": "podcastservice_016",
+      "value": "Nihongo con Teppei (初級)"
+    },
+    {
+      "name": "podcastservice_017",
+      "value": "超人气日语初学者播客，每期 4-5 分钟轻松磨耳朵"
+    },
+    {
+      "name": "podcastservice_018",
+      "value": "日语入门"
+    },
+    {
+      "name": "podcastservice_019",
+      "value": "日本知名科技、软件开发与互联网文化深度对谈播客"
+    },
+    {
+      "name": "podcastservice_020",
+      "value": "日语科技"
+    },
+    {
+      "name": "podcastservice_021",
+      "value": "日本 Apple 榜单常驻冠军，轻松有趣的历史文化日语播客"
+    },
+    {
+      "name": "podcastservice_022",
+      "value": "日本历史"
+    },
+    {
+      "name": "podcastservice_023",
+      "value": "故事FM"
+    },
+    {
+      "name": "podcastservice_024",
+      "value": "用声音记录普通人的真实人生故事"
+    },
+    {
+      "name": "podcastservice_025",
+      "value": "中文故事"
+    },
+    {
+      "name": "podcastservice_026",
+      "value": "声动早咖啡"
+    },
+    {
+      "name": "podcastservice_027",
+      "value": "声动活泼"
+    },
+    {
+      "name": "podcastservice_028",
+      "value": "工作日清晨 15 分钟全球商业与科技轻解读"
+    },
+    {
+      "name": "podcastservice_029",
+      "value": "中文商业"
+    },
+    {
+      "name": "podcastservice_030",
+      "value": "机核 GADIO"
+    },
+    {
+      "name": "podcastservice_031",
+      "value": "机核网"
+    },
+    {
+      "name": "podcastservice_032",
+      "value": "游戏、电影、文化与硬核专题讨论播客"
+    },
+    {
+      "name": "podcastservice_033",
+      "value": "游戏影视"
+    },
+    {
+      "name": "podcastservice_034",
+      "value": "忽左忽右"
+    },
+    {
+      "name": "podcastservice_035",
+      "value": "历史、文化与社会议题深度对谈"
+    },
+    {
+      "name": "podcastservice_036",
+      "value": "中文文化"
+    },
+    {
+      "name": "podcastservice_037",
+      "value": "AI、科学与哲学长篇深度访谈"
+    },
+    {
+      "name": "podcastservice_038",
+      "value": "科技访谈"
+    },
+    {
+      "name": "podcastservice_039",
+      "value": "歴史を面白く学ぶコテンラジオ"
+    },
+    {
+      "name": "podcastservice_040",
+      "value": "日本超人气历史人文播客"
+    },
+    {
+      "name": "podcastservice_041",
+      "value": "日语人文"
+    },
+    {
+      "name": "podcastservice_042",
+      "value": "声东击西"
+    },
+    {
+      "name": "podcastservice_043",
+      "value": "声动活泼出品，科技、社会与文化的深度对谈"
+    },
+    {
+      "name": "podcastservice_044",
+      "value": "中文科技社会"
+    },
+    {
+      "name": "podcastservice_045",
+      "value": "随机波动"
+    },
+    {
+      "name": "podcastservice_046",
+      "value": "随机波动StochasticVolatility"
+    },
+    {
+      "name": "podcastservice_047",
+      "value": "三位女性媒体人的文化、社会与性别议题长谈"
+    },
+    {
+      "name": "podcastservice_048",
+      "value": "凹凸电波"
+    },
+    {
+      "name": "podcastservice_049",
+      "value": "轻松搞笑的情感、两性与日常生活杂谈"
+    },
+    {
+      "name": "podcastservice_050",
+      "value": "中文生活"
+    },
+    {
+      "name": "podcastservice_051",
+      "value": "商业就是这样"
+    },
+    {
+      "name": "podcastservice_052",
+      "value": "第一财经出品，用故事讲透商业现象与公司案例"
+    },
+    {
+      "name": "podcastservice_053",
+      "value": "硅谷早知道"
+    },
+    {
+      "name": "podcastservice_054",
+      "value": "36氪音频频道"
+    },
+    {
+      "name": "podcastservice_055",
+      "value": "硅谷科技、创投与前沿趋势解读"
+    },
+    {
+      "name": "podcastservice_056",
+      "value": "中文科技商业"
+    },
+    {
+      "name": "podcastservice_057",
+      "value": "日谈公园"
+    },
+    {
+      "name": "podcastservice_058",
+      "value": "人文、旅行、音乐与生活的深度聊天"
+    },
+    {
+      "name": "podcastservice_059",
+      "value": "中文人文旅行"
+    },
+    {
+      "name": "podcastservice_060",
+      "value": "纵横四海"
+    },
+    {
+      "name": "podcastservice_061",
+      "value": "携隐Melody"
+    },
+    {
+      "name": "podcastservice_062",
+      "value": "读书、成长、认知与自我探索的长篇对谈"
+    },
+    {
+      "name": "podcastservice_063",
+      "value": "中文读书成长"
+    },
+    {
+      "name": "podcastservice_064",
+      "value": "大内密谈"
+    },
+    {
+      "name": "podcastservice_065",
+      "value": "音乐、文化、影视与生活方式的老牌播客"
+    },
+    {
+      "name": "podcastservice_066",
+      "value": "中文音乐文化"
+    },
+    {
+      "name": "podcastservice_067",
+      "value": "枫言枫语"
+    },
+    {
+      "name": "podcastservice_068",
+      "value": "枫影JustinYan、自力hzlzh"
+    },
+    {
+      "name": "podcastservice_069",
+      "value": "两位独立开发者聊科技、产品与数字生活"
+    },
+    {
+      "name": "podcastservice_070",
+      "value": "中文科技"
+    },
+    {
+      "name": "podcastservice_071",
+      "value": "新闻酸菜馆"
+    },
+    {
+      "name": "podcastservice_072",
+      "value": "热点新闻与社会话题的另类双人解读"
+    },
+    {
+      "name": "podcastservice_073",
+      "value": "中文新闻评论"
+    },
+    {
+      "name": "podcastservice_074",
+      "value": "翻译服务未配置完整（Base URL / Key / 模型）"
+    },
+    {
+      "name": "podcastservice_075",
+      "value": "你是专业字幕翻译。把用户给出的{0}内容翻译成简体中文，只输出译文本身，不要解释、不要保留原文、不要加引号或序号。"
+    },
+    {
+      "name": "podcastservice_076",
+      "value": "翻译服务 HTTP {0}"
+    },
+    {
+      "name": "podcastservice_077",
+      "value": "翻译返回为空"
+    },
+    {
+      "name": "podcastservice_078",
+      "value": "正在读取 RSS 原生字幕..."
+    },
+    {
+      "name": "podcastservice_079",
+      "value": "正在翻译双语字幕 ({0}/{1})..."
+    },
+    {
+      "name": "podcastservice_080",
+      "value": "正在根据节目简介生成双语字幕..."
+    },
+    {
+      "name": "podcastservice_081",
+      "value": "正在翻译播客内容 ({0}/{1})..."
+    },
+    {
+      "name": "podcastservice_082",
+      "value": "Apple Podcasts 搜索失败，请检查网络后重试"
+    },
+    {
+      "name": "podcastservice_083",
+      "value": "Podcast Index 搜索失败，请检查 Key/Secret 或网络"
+    }
+  ]
+}

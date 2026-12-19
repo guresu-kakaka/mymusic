@@ -1,3 +1,4 @@
+import { i18n } from '../I18n';
 import { AppSettings, MusicPlugin, PluginFeature, PluginRecord, TrackExtra, TrackItem } from '../../model/Types';
 import { StorageService } from '../../store/StorageService';
 import { resolveMscdAudioCandidates, searchMscdTracks } from '../MscdService';
@@ -44,11 +45,11 @@ const LX_PRESET_DIR = 'lx_presets';
 function presetDisplayName(key: string): string {
   switch (key) {
     case 'doubao_agg':
-      return '豆包定制 [LX]';
+      return i18n.str($r('app.string.plugin_001'));
     case 'dujia_v7':
-      return '独家音源 [LX]';
+      return i18n.str($r('app.string.plugin_002'));
     case 'changqing_svip':
-      return '长青SVIP [LX]';
+      return i18n.str($r('app.string.plugin_003'));
     case 'fish':
       return 'Fish [LX]';
     case 'helloworld':
@@ -63,7 +64,7 @@ function defaultRecords(): PluginRecord[] {
   const list: PluginRecord[] = [
     {
       id: MSCd_ID,
-      name: 'MSCD 音源 (Meting)',
+      name: i18n.str($r('app.string.plugin_004')),
       version: '1.1.0',
       sourceUrl: '',
       code: '// builtin',
@@ -105,7 +106,7 @@ function parseScriptMeta(code: string): ScriptMeta {
   const head = code.slice(0, 2000);
   const nameMatch = head.match(/@name\s+([^\r\n]+)/);
   const versionMatch = head.match(/@version\s+([^\r\n]+)/);
-  const name = nameMatch && nameMatch[1] ? nameMatch[1].trim() : '自定义音源';
+  const name = nameMatch && nameMatch[1] ? nameMatch[1].trim() : i18n.str($r('app.string.plugin_005'));
   const version = versionMatch && versionMatch[1] ? versionMatch[1].trim() : '1.0.0';
   const meta: ScriptMeta = { name, version };
   return meta;
@@ -120,10 +121,10 @@ function formatInterval(durationMs: number): string {
 
 class MscdPlugin implements MusicPlugin {
   id: string = MSCd_ID;
-  name: string = 'MSCD 音源 (Meting)';
+  name: string = i18n.str($r('app.string.plugin_004'));
   version: string = '1.1.0';
   author: string = 'Builtin';
-  description: string = '网易云搜索与多候选解析（Meting / wwoyun）';
+  description: string = i18n.str($r('app.string.plugin_006'));
   isBuiltin: boolean = true;
   supportedFeatures: PluginFeature[] = ['search', 'getMediaSource'];
 
@@ -159,7 +160,7 @@ class LxPlugin implements MusicPlugin {
     this.name = record.name;
     this.version = record.version;
     this.isBuiltin = record.isBuiltin;
-    this.description = 'LX Music 自定义音源（脚本取流）';
+    this.description = i18n.str($r('app.string.plugin_007'));
   }
 
   // 搜索统一由 MSCD/网易源承担，避免多个 LX 脚本重复搜索产生重复结果。
@@ -303,7 +304,7 @@ export class PluginManager {
       const record: PluginRecord = {
         id,
         name: presetDisplayName(item.key),
-        version: '预置',
+        version: i18n.str($r('app.string.plugin_008')),
         sourceUrl: item.sourceUrl,
         code: '',
         // fish 与安卓 v3 迁移一致：默认关闭，其余预置默认启用。
@@ -491,15 +492,15 @@ export class PluginManager {
     this.init();
     const rec = this.records.find((r: PluginRecord) => r.id === id);
     if (!rec) {
-      const result: PluginUpdateResult = { ok: false, message: '未找到该音源', version: '' };
+      const result: PluginUpdateResult = { ok: false, message: i18n.str($r('app.string.plugin_009')), version: '' };
       return result;
     }
     if (rec.isBuiltin && !rec.bundledFile) {
-      const result: PluginUpdateResult = { ok: false, message: '内置音源无需脚本更新', version: '' };
+      const result: PluginUpdateResult = { ok: false, message: i18n.str($r('app.string.plugin_010')), version: '' };
       return result;
     }
     if (!rec.sourceUrl) {
-      const result: PluginUpdateResult = { ok: false, message: '未配置远程更新地址', version: '' };
+      const result: PluginUpdateResult = { ok: false, message: i18n.str($r('app.string.plugin_011')), version: '' };
       return result;
     }
     try {
@@ -513,13 +514,13 @@ export class PluginManager {
       this.rebuildRegistry();
       const result: PluginUpdateResult = {
         ok: true,
-        message: '已更新到 ' + meta.version,
+        message: i18n.str($r('app.string.plugin_012')) + meta.version,
         version: meta.version,
       };
       return result;
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '下载失败';
-      const result: PluginUpdateResult = { ok: false, message: `更新失败：${msg}`, version: '' };
+      const msg = e instanceof Error ? e.message : i18n.str($r('app.string.plugin_013'));
+      const result: PluginUpdateResult = { ok: false, message: i18n.format($r('app.string.plugin_014'), msg), version: '' };
       return result;
     }
   }

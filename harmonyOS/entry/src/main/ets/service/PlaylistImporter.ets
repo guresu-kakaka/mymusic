@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { http } from '@kit.NetworkKit';
 import {
   AppSettings,
@@ -283,7 +284,7 @@ export async function fetchExternalPlaylist(
   }
 
   if (!id) {
-    throw new Error('未能从链接识别歌单 ID：请在 QQ 音乐 / 网易云分享时选择「复制链接」，或直接粘贴歌单数字 ID，也可使用「文本批量导入」');
+    throw new Error(i18n.str($r('app.string.importer_001')));
   }
 
   if (platform === 'netease') {
@@ -316,7 +317,7 @@ export async function fetchExternalPlaylist(
               const ar = (s.ar ?? []).map((a) => a.name ?? '').filter((n) => n.length > 0).join(' / ');
               tracks.push({
                 title: s.name.trim(),
-                artist: ar || '未知歌手',
+                artist: ar || i18n.str($r('app.string.common_016')),
                 album: s.al?.name ?? '',
                 durationMs: s.dt ?? 0,
                 sourceId: s.id ? String(s.id) : '',
@@ -327,7 +328,7 @@ export async function fetchExternalPlaylist(
               platform: 'netease',
               originId: id,
               originUrl: `https://music.163.com/#/playlist?id=${id}`,
-              name: pl.name?.trim() || `网易云歌单 ${id}`,
+              name: pl.name?.trim() || i18n.format($r('app.string.importer_002'), id),
               description: pl.description ?? '',
               coverUrl: pl.coverImgUrl ? upgradeHttps(pl.coverImgUrl) : '',
               tracks: tracks,
@@ -338,7 +339,7 @@ export async function fetchExternalPlaylist(
         // Try next endpoint
       }
     }
-    throw new Error('未能读取网易云公开歌单曲目，请确认歌单公开或改用「文本批量导入」');
+    throw new Error(i18n.str($r('app.string.importer_003')));
   }
 
   if (platform === 'qq') {
@@ -378,7 +379,7 @@ export async function fetchExternalPlaylist(
       }
     }
     if (!cd || !cd.songlist || cd.songlist.length === 0) {
-      throw new Error('未能读取 QQ 音乐公开曲目（歌单可能为私密或已删除），请改用「文本批量导入」');
+      throw new Error(i18n.str($r('app.string.importer_004')));
     }
     const tracks: RawImportTrack[] = [];
     for (let i = 0; i < cd.songlist.length; i++) {
@@ -391,27 +392,27 @@ export async function fetchExternalPlaylist(
       const rawAlbum = (s.album && s.album.name ? s.album.name : (s.albumname ?? '')).trim();
       tracks.push({
         title: decodeHtmlEntities(rawTitle),
-        artist: decodeHtmlEntities(ar || '未知歌手'),
+        artist: decodeHtmlEntities(ar || i18n.str($r('app.string.common_016'))),
         album: decodeHtmlEntities(rawAlbum),
         durationMs: s.interval ? s.interval * 1000 : 0,
       });
     }
     console.info(`[QQImport] qq tracks built=${tracks.length} name=${decodeHtmlEntities(cd.dissname || '')}`);
     if (tracks.length === 0) {
-      throw new Error('已读取歌单但未解析到曲目名称（QQ 接口结构可能变化），请改用「文本批量导入」');
+      throw new Error(i18n.str($r('app.string.importer_005')));
     }
     return {
       platform: 'qq',
       originId: id,
       originUrl: `https://y.qq.com/n/ryqq/playlist/${id}`,
-      name: decodeHtmlEntities(cd.dissname || `QQ 歌单 ${id}`),
+      name: decodeHtmlEntities(cd.dissname || i18n.format($r('app.string.importer_006'), id)),
       description: decodeHtmlEntities(cd.desc ?? ''),
       coverUrl: cd.logo ? upgradeHttps(cd.logo) : '',
       tracks: tracks,
     };
   }
 
-  throw new Error('当前链接暂请改用「文本批量导入」');
+  throw new Error(i18n.str($r('app.string.importer_007')));
 }
 
 /**

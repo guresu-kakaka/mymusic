@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { http } from '@kit.NetworkKit';
 import { AppSettings, LyricLine, TrackItem } from '../model/Types';
 import { httpRequestText, upgradeHttps } from './HttpUtil';
@@ -80,7 +81,7 @@ function mapSongToTrack(raw: NeteaseSongObj): TrackItem | null {
       names.push(n);
     }
   }
-  const artist = names.length > 0 ? names.join(' / ') : '未知歌手';
+  const artist = names.length > 0 ? names.join(' / ') : i18n.str($r('app.string.common_016'));
   const albumObj = raw.al ?? raw.album;
   const album = albumObj?.name?.trim() ?? '';
   const coverUrl = albumObj?.picUrl ? upgradeHttps(albumObj.picUrl) : '';

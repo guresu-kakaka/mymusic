@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import {
   AppSettings,
   formatDurationMs,
@@ -94,7 +95,7 @@ export struct PlaylistDetailSheet {
   @Prop showClear: boolean = false;
   // 离线缓存列表：头部“导出”入口（系统保存选择器，把缓存写到用户指定目录）。
   @Prop showExportAll: boolean = false;
-  @Prop exportLabel: string = '导出';
+  @Prop exportLabel: string = i18n.str($r('app.string.common_005'));
   onRemoveTrack: (track: TrackItem) => void = () => {};
   onClearAll: () => void = () => {};
   onExportAll: () => void = () => {};
@@ -171,18 +172,18 @@ export struct PlaylistDetailSheet {
 
   private platformLabel(p: PlaylistPlatform): string {
     if (p === 'netease') {
-      return '网易云音乐';
+      return i18n.str($r('app.string.common_004'));
     }
     if (p === 'qq') {
-      return 'QQ音乐';
+      return i18n.str($r('app.string.common_006'));
     }
     if (p === 'apple') {
       return 'Apple Music';
     }
     if (p === 'kugou') {
-      return '酷狗音乐';
+      return i18n.str($r('app.string.playlist_001'));
     }
-    return '本地歌单';
+    return i18n.str($r('app.string.playlist_002'));
   }
 
   private isFavPlaylist(): boolean {
@@ -266,9 +267,9 @@ export struct PlaylistDetailSheet {
 
   private addSheetTitle(): string {
     if (this.addRow && this.addRow.track) {
-      return `加入歌单 · ${this.addRow.track.title}`;
+      return i18n.format($r('app.string.playlist_003'), this.addRow.track.title);
     }
-    return `加入歌单 · 已选 ${this.addBatchTracks.length} 首`;
+    return i18n.format($r('app.string.playlist_004'), this.addBatchTracks.length);
   }
 
   private isCurrentRow(row: PlaylistTrackRow): boolean {
@@ -479,7 +480,7 @@ export struct PlaylistDetailSheet {
     let matchedNow = 0;
     for (let i = 0; i < nextItems.length; i++) {
       if (!nextItems[i].track) {
-        this.statusTip = `MSCD 补匹配中 (${i + 1}/${nextItems.length})：${nextItems[i].rawTitle}`;
+        this.statusTip = i18n.format($r('app.string.playlist_005'), i + 1, nextItems.length, nextItems[i].rawTitle);
         const found = await matchTrackWithMscd(
           {
             title: nextItems[i].rawTitle,
@@ -502,7 +503,7 @@ export struct PlaylistDetailSheet {
         }
       }
     }
-    this.statusTip = `补匹配完成：新增匹配 ${matchedNow} 首`;
+    this.statusTip = i18n.format($r('app.string.playlist_006'), matchedNow);
     this.batchRematching = false;
     this.onUpdatePlaylist({
       id: this.playlist.id,
@@ -631,7 +632,7 @@ export struct PlaylistDetailSheet {
       this.onUpdatePlaylist(updated);
     } catch (e) {
       // 用户取消返回空结果时静默；真正异常（选择器未拉起/权限等）给提示便于定位。
-      promptAction.showToast({ message: '选图失败，请重试', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.playlist_007')), duration: 1800 });
     }
   }
 
@@ -734,8 +735,8 @@ export struct PlaylistDetailSheet {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
 
       Text(this.simpleMode
-        ? (this.playlist.description || `${this.playlist.items.length} 首`)
-        : `${this.platformLabel(this.playlist.originPlatform)} · ${this.playlist.items.length} 首`)
+        ? (this.playlist.description || i18n.format($r('app.string.common_007'), this.playlist.items.length))
+        : i18n.format($r('app.string.playlist_008'), this.platformLabel(this.playlist.originPlatform), this.playlist.items.length))
         .fontSize(12)
         .fontColor(this.theme.textSecondary)
         .width('100%')
@@ -753,7 +754,7 @@ export struct PlaylistDetailSheet {
       Row({ space: 10 }) {
         Row({ space: 8 }) {
           AppIcon({ iconResource: $r('app.media.ic_play'), iconSize: 18, iconColor: this.theme.textOnPrimary })
-          Text(`播放全部 ${this.playableTracks().length}`)
+          Text(i18n.format($r('app.string.playlist_009'), this.playableTracks().length))
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textOnPrimary)
@@ -806,7 +807,7 @@ export struct PlaylistDetailSheet {
         if (this.simpleMode && this.showClear && this.playlist.items.length > 0) {
           Row({ space: 6 }) {
             AppIcon({ iconResource: $r('app.media.ic_trash'), iconSize: 17, iconColor: '#E5484D' })
-            Text('清空')
+            Text(i18n.str($r('app.string.common_008')))
               .fontSize(13)
               .fontColor('#E5484D')
           }
@@ -823,7 +824,7 @@ export struct PlaylistDetailSheet {
 
       if (!this.simpleMode) {
         Row({ space: 8 }) {
-          Text(this.batchRematching ? '补匹配中...' : 'MSCD 补匹配')
+          Text(this.batchRematching ? i18n.str($r('app.string.playlist_010')) : i18n.str($r('app.string.playlist_011')))
             .fontSize(12.5)
             .fontColor(this.theme.primary)
             .padding({ left: 14, right: 14, top: 7, bottom: 7 })
@@ -955,7 +956,7 @@ export struct PlaylistDetailSheet {
               .fontColor(this.theme.textMuted)
           }
         } else {
-          Text(row.matchStatus === 'manual' ? '已换源' : (row.track ? 'MSCD' : '未匹配'))
+          Text(row.matchStatus === 'manual' ? i18n.str($r('app.string.playlist_012')) : (row.track ? 'MSCD' : i18n.str($r('app.string.playlist_013'))))
             .fontSize(10)
             .fontColor(row.track ? this.theme.success : this.theme.danger)
             .padding({ left: 7, right: 7, top: 3, bottom: 3 })
@@ -991,7 +992,7 @@ export struct PlaylistDetailSheet {
             }
           })
 
-          Text('换源')
+          Text(i18n.str($r('app.string.playlist_014')))
             .fontSize(11.5)
             .fontColor(this.theme.primary)
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -1056,13 +1057,13 @@ export struct PlaylistDetailSheet {
         .backgroundColor(this.theme.surfaceSoft)
 
       Column({ space: 2 }) {
-        Text(this.currentTrack ? this.currentTrack.title : `播放全部 ${this.playableTracks().length} 首`)
+        Text(this.currentTrack ? this.currentTrack.title : i18n.format($r('app.string.playlist_015'), this.playableTracks().length))
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.currentTrack ? this.currentTrack.artist : '点击播放第一首')
+        Text(this.currentTrack ? this.currentTrack.artist : i18n.str($r('app.string.playlist_016')))
           .fontSize(11)
           .fontColor(this.theme.textSecondary)
           .maxLines(1)
@@ -1139,11 +1140,11 @@ export struct PlaylistDetailSheet {
             ListItem() {
               Column({ space: 10 }) {
                 AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 34, iconColor: this.theme.textMuted })
-                Text('还没有缓存歌曲')
+                Text(i18n.str($r('app.string.playlist_017')))
                   .fontSize(14)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.theme.textSecondary)
-                Text('在播放页点击「缓存」即可离线保存；缓存后可点上方「导出」保存到文件。')
+                Text(i18n.str($r('app.string.playlist_018')))
                   .fontSize(12)
                   .fontColor(this.theme.textMuted)
                   .textAlign(TextAlign.Center)
@@ -1206,7 +1207,7 @@ export struct PlaylistDetailSheet {
           Row({ space: 12 }) {
             Row({ space: 7 }) {
               AppIcon({ iconResource: $r('app.media.ic_heart'), iconSize: 18, iconColor: this.theme.primary })
-              Text('加入我喜欢')
+              Text(i18n.str($r('app.string.playlist_019')))
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.textPrimary)
@@ -1220,7 +1221,7 @@ export struct PlaylistDetailSheet {
 
             Row({ space: 7 }) {
               AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 18, iconColor: this.theme.primary })
-              Text('加入歌单')
+              Text(i18n.str($r('app.string.playlist_020')))
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.textPrimary)
@@ -1235,11 +1236,11 @@ export struct PlaylistDetailSheet {
           .width('100%')
 
           Row() {
-            Text(this.selectedIds.length >= this.playableTracks().length ? '取消全选' : '全选')
+            Text(this.selectedIds.length >= this.playableTracks().length ? i18n.str($r('app.string.playlist_021')) : i18n.str($r('app.string.playlist_022')))
               .fontSize(13)
               .fontColor(this.theme.textSecondary)
             Blank()
-            Text(`已选 ${this.selectedIds.length} 首`)
+            Text(i18n.format($r('app.string.playlist_023'), this.selectedIds.length))
               .fontSize(13)
               .fontWeight(FontWeight.Medium)
               .fontColor(this.theme.textPrimary)
@@ -1261,10 +1262,10 @@ export struct PlaylistDetailSheet {
       // 上滑收缩动画。Row 空白区域透传触摸，不影响列表滚动。
       if (!this.multiSelect) {
       Row() {
-        this.headerCapsuleButton($r('app.media.ic_back'), '返回', 52, () => this.onClose(), 18)
+        this.headerCapsuleButton($r('app.media.ic_back'), i18n.str($r('app.string.common_003')), 52, () => this.onClose(), 18)
         Blank()
         if (this.simpleMode) {
-          this.headerCapsuleButton($r('app.media.ic_play'), '全部播放', 76, () => {
+          this.headerCapsuleButton($r('app.media.ic_play'), i18n.str($r('app.string.playlist_024')), 76, () => {
             const list = this.playableTracks();
             if (list.length > 0) {
               this.onPlayTrack(list[0], list);
@@ -1282,17 +1283,17 @@ export struct PlaylistDetailSheet {
       // 多选顶部栏：取消 / 已选计数 / 全选。
       if (this.multiSelect) {
         Row() {
-          Text('取消')
+          Text(i18n.str($r('app.string.common_009')))
             .fontSize(14)
             .fontColor(this.theme.textSecondary)
             .onClick(() => this.exitMultiSelect())
           Blank()
-          Text(`已选 ${this.selectedIds.length} 首`)
+          Text(i18n.format($r('app.string.playlist_023'), this.selectedIds.length))
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(this.theme.textPrimary)
           Blank()
-          Text(this.selectedIds.length >= this.playableTracks().length ? '取消全选' : '全选')
+          Text(this.selectedIds.length >= this.playableTracks().length ? i18n.str($r('app.string.playlist_021')) : i18n.str($r('app.string.playlist_022')))
             .fontSize(14)
             .fontColor(this.theme.primary)
             .onClick(() => this.toggleAll())
@@ -1307,12 +1308,12 @@ export struct PlaylistDetailSheet {
       if (this.rematchRow) {
         Column({ space: 10 }) {
           Row() {
-            Text('手动搜索换源（MSCD 优先）')
+            Text(i18n.str($r('app.string.playlist_025')))
               .fontSize(15)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.theme.textPrimary)
             Blank()
-            Text('关闭')
+            Text(i18n.str($r('app.string.playlist_026')))
               .fontSize(13)
               .fontColor(this.theme.primary)
               .onClick(() => {
@@ -1322,7 +1323,7 @@ export struct PlaylistDetailSheet {
           .width('100%')
 
           Row({ space: 8 }) {
-            TextInput({ text: this.rematchQuery, placeholder: '输入歌名或歌手...' })
+            TextInput({ text: this.rematchQuery, placeholder: i18n.str($r('app.string.playlist_027')) })
               .layoutWeight(1)
               .height(38)
               .fontSize(13)
@@ -1331,7 +1332,7 @@ export struct PlaylistDetailSheet {
               .onChange((v: string) => {
                 this.rematchQuery = v;
               })
-            Button('搜索')
+            Button(i18n.str($r('app.string.common_010')))
               .height(38)
               .backgroundColor(this.theme.primary)
               .fontColor(this.theme.textOnPrimary)
@@ -1362,7 +1363,7 @@ export struct PlaylistDetailSheet {
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
 
-                    Text('绑定')
+                    Text(i18n.str($r('app.string.playlist_028')))
                       .fontSize(13)
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.theme.primary)
@@ -1405,7 +1406,7 @@ export struct PlaylistDetailSheet {
               .width('100%')
 
             if (this.localCandidatePlaylists().length === 0) {
-              Text('还没有自建歌单，可先在“我的”页新建')
+              Text(i18n.str($r('app.string.playlist_029')))
                 .fontSize(13)
                 .fontColor(this.theme.textSecondary)
                 .width('100%')
@@ -1438,7 +1439,7 @@ export struct PlaylistDetailSheet {
                           .fontWeight(FontWeight.Bold)
                           .fontColor(this.theme.textPrimary)
                           .maxLines(1)
-                        Text(`${pl.items.length} 首`)
+                        Text(i18n.format($r('app.string.common_007'), pl.items.length))
                           .fontSize(11.5)
                           .fontColor(this.theme.textSecondary)
                       }
@@ -1463,7 +1464,7 @@ export struct PlaylistDetailSheet {
               .height(280)
             }
 
-            Text('取消')
+            Text(i18n.str($r('app.string.common_009')))
               .width('100%')
               .height(42)
               .textAlign(TextAlign.Center)

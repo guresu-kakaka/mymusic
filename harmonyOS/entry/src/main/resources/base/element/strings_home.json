@@ -1,0 +1,716 @@
+{
+  "string": [
+    {
+      "name": "home_001",
+      "value": "华语"
+    },
+    {
+      "name": "home_002",
+      "value": "欧美"
+    },
+    {
+      "name": "home_003",
+      "value": "动漫"
+    },
+    {
+      "name": "home_004",
+      "value": "推荐"
+    },
+    {
+      "name": "home_005",
+      "value": "热门流行"
+    },
+    {
+      "name": "home_006",
+      "value": "周杰伦"
+    },
+    {
+      "name": "home_007",
+      "value": "陈奕迅"
+    },
+    {
+      "name": "home_008",
+      "value": "林俊杰"
+    },
+    {
+      "name": "home_009",
+      "value": "毛不易"
+    },
+    {
+      "name": "home_010",
+      "value": "米津玄师"
+    },
+    {
+      "name": "home_011",
+      "value": "陶喆"
+    },
+    {
+      "name": "home_012",
+      "value": "告五人"
+    },
+    {
+      "name": "home_013",
+      "value": "中岛美雪"
+    },
+    {
+      "name": "home_014",
+      "value": "邓紫棋"
+    },
+    {
+      "name": "home_015",
+      "value": "方大同"
+    },
+    {
+      "name": "home_016",
+      "value": "王菲"
+    },
+    {
+      "name": "home_017",
+      "value": "孙燕姿"
+    },
+    {
+      "name": "home_018",
+      "value": "薛之谦"
+    },
+    {
+      "name": "home_019",
+      "value": "李荣浩"
+    },
+    {
+      "name": "home_020",
+      "value": "五月天"
+    },
+    {
+      "name": "home_021",
+      "value": "许嵩"
+    },
+    {
+      "name": "home_022",
+      "value": "宇多田光"
+    },
+    {
+      "name": "home_023",
+      "value": "Official髭男dism"
+    },
+    {
+      "name": "home_024",
+      "value": "藤井风"
+    },
+    {
+      "name": "home_025",
+      "value": "滨崎步"
+    },
+    {
+      "name": "home_026",
+      "value": "坂井泉水"
+    },
+    {
+      "name": "home_027",
+      "value": "动漫主题曲"
+    },
+    {
+      "name": "home_028",
+      "value": "泽野弘之"
+    },
+    {
+      "name": "home_029",
+      "value": "林友树"
+    },
+    {
+      "name": "home_030",
+      "value": "梶浦由记"
+    },
+    {
+      "name": "home_031",
+      "value": "鹭巢诗郎"
+    },
+    {
+      "name": "home_032",
+      "value": "进击的巨人"
+    },
+    {
+      "name": "home_033",
+      "value": "鬼灭之刃"
+    },
+    {
+      "name": "home_034",
+      "value": "新海诚"
+    },
+    {
+      "name": "home_035",
+      "value": "今日循环率飙升的宝藏单曲"
+    },
+    {
+      "name": "home_036",
+      "value": "戴上耳机，瞬间切换心情"
+    },
+    {
+      "name": "home_037",
+      "value": "旋律一响就忍不住单曲循环"
+    },
+    {
+      "name": "home_038",
+      "value": "适合通勤与放空的惬意节拍"
+    },
+    {
+      "name": "home_039",
+      "value": "被无数乐迷私藏的耐听之选"
+    },
+    {
+      "name": "home_040",
+      "value": "今日私藏精选"
+    },
+    {
+      "name": "home_041",
+      "value": "乐迷私藏三曲"
+    },
+    {
+      "name": "home_042",
+      "value": "午后循环歌单"
+    },
+    {
+      "name": "home_043",
+      "value": "夜色微醺必听"
+    },
+    {
+      "name": "home_044",
+      "value": "宝藏旋律 · 每日精选合集"
+    },
+    {
+      "name": "home_045",
+      "value": "耳机里的微风 · 治愈系歌单"
+    },
+    {
+      "name": "home_046",
+      "value": "高分耐听 · 私人珍藏歌单"
+    },
+    {
+      "name": "home_047",
+      "value": "节奏漫游 · 城市晚风曲集"
+    },
+    {
+      "name": "home_048",
+      "value": "词曲皆入心，越听越有味道"
+    },
+    {
+      "name": "home_049",
+      "value": "华语流行不可替代的经典声线"
+    },
+    {
+      "name": "home_050",
+      "value": "每一句副歌都是青春的注脚"
+    },
+    {
+      "name": "home_051",
+      "value": "温柔而有力量的人声演绎"
+    },
+    {
+      "name": "home_052",
+      "value": "华语私藏三曲"
+    },
+    {
+      "name": "home_053",
+      "value": "深夜情歌循环"
+    },
+    {
+      "name": "home_054",
+      "value": "华语金曲速听"
+    },
+    {
+      "name": "home_055",
+      "value": "宝藏华语精选"
+    },
+    {
+      "name": "home_056",
+      "value": "华语精选 · 耳机里的故事感"
+    },
+    {
+      "name": "home_057",
+      "value": "温柔人声 · 华语高分流行集"
+    },
+    {
+      "name": "home_058",
+      "value": "千禧至今 · 必听华语旋律"
+    },
+    {
+      "name": "home_059",
+      "value": "城市夜归 · 华语氛围歌单"
+    },
+    {
+      "name": "home_060",
+      "value": "节奏与编曲质感双在线"
+    },
+    {
+      "name": "home_061",
+      "value": "律动满分的欧美热门单曲"
+    },
+    {
+      "name": "home_062",
+      "value": "极具画面感的电影级声场"
+    },
+    {
+      "name": "home_063",
+      "value": "一秒点燃状态的欧美佳作"
+    },
+    {
+      "name": "home_064",
+      "value": "欧美热歌私藏"
+    },
+    {
+      "name": "home_065",
+      "value": "公路兜风三曲"
+    },
+    {
+      "name": "home_066",
+      "value": "氛围欧美精选"
+    },
+    {
+      "name": "home_067",
+      "value": "律动流行速听"
+    },
+    {
+      "name": "home_068",
+      "value": "欧美流行 · 质感旋律精选"
+    },
+    {
+      "name": "home_069",
+      "value": "日落公路 · 欧美松弛感合集"
+    },
+    {
+      "name": "home_070",
+      "value": "高能节拍 · 欧美热榜歌单"
+    },
+    {
+      "name": "home_071",
+      "value": "微醺爵士与复古流行合集"
+    },
+    {
+      "name": "home_072",
+      "value": "日系通透编曲与情绪张力"
+    },
+    {
+      "name": "home_073",
+      "value": "像日剧片尾曲一样治愈人心"
+    },
+    {
+      "name": "home_074",
+      "value": "精致细腻的东京都市旋律"
+    },
+    {
+      "name": "home_075",
+      "value": "听一遍就能记住的抓耳副歌"
+    },
+    {
+      "name": "home_076",
+      "value": "日音私藏三曲"
+    },
+    {
+      "name": "home_077",
+      "value": "东京晚风循环"
+    },
+    {
+      "name": "home_078",
+      "value": "日系神曲速听"
+    },
+    {
+      "name": "home_079",
+      "value": "温柔日音推荐"
+    },
+    {
+      "name": "home_080",
+      "value": "日音回响 · 温柔与力量并存"
+    },
+    {
+      "name": "home_081",
+      "value": "City Pop 与现代日系精选"
+    },
+    {
+      "name": "home_082",
+      "value": "日剧感满满 · 治愈日语曲集"
+    },
+    {
+      "name": "home_083",
+      "value": "高分日音 · 单曲循环合集"
+    },
+    {
+      "name": "home_084",
+      "value": "前奏一响，名场面瞬间浮现"
+    },
+    {
+      "name": "home_085",
+      "value": "燃到起鸡皮疙瘩的史诗配乐"
+    },
+    {
+      "name": "home_086",
+      "value": "二次元乐迷公认的殿堂级神曲"
+    },
+    {
+      "name": "home_087",
+      "value": "热血与感动交织的动漫旋律"
+    },
+    {
+      "name": "home_088",
+      "value": "燃向动漫私藏"
+    },
+    {
+      "name": "home_089",
+      "value": "经典番剧三曲"
+    },
+    {
+      "name": "home_090",
+      "value": "二次元神曲集"
+    },
+    {
+      "name": "home_091",
+      "value": "史诗原声速听"
+    },
+    {
+      "name": "home_092",
+      "value": "00-20年代 · 经典动漫神曲集"
+    },
+    {
+      "name": "home_093",
+      "value": "热血燃魂 · 动漫原声精选"
+    },
+    {
+      "name": "home_094",
+      "value": "治愈番剧 · 温柔片尾曲合集"
+    },
+    {
+      "name": "home_095",
+      "value": "神级配乐 · 动画电影原声集"
+    },
+    {
+      "name": "home_096",
+      "value": "{0}W 播放"
+    },
+    {
+      "name": "home_097",
+      "value": "{0}亿 播放"
+    },
+    {
+      "name": "home_098",
+      "value": "{0} 播放"
+    },
+    {
+      "name": "home_099",
+      "value": "网易云音乐 · {0} 首"
+    },
+    {
+      "name": "home_100",
+      "value": "包含「{0}」等 {1} 首精选"
+    },
+    {
+      "name": "home_101",
+      "value": "歌单"
+    },
+    {
+      "name": "home_102",
+      "value": "{0}精选 · 点击即播"
+    },
+    {
+      "name": "home_103",
+      "value": "收录于《{0}》"
+    },
+    {
+      "name": "home_104",
+      "value": "正在加载歌单…"
+    },
+    {
+      "name": "home_105",
+      "value": "歌单为空或暂时无法读取"
+    },
+    {
+      "name": "home_106",
+      "value": "歌单加载失败，请稍后重试"
+    },
+    {
+      "name": "home_107",
+      "value": "歌单不存在"
+    },
+    {
+      "name": "home_108",
+      "value": "已在该歌单中"
+    },
+    {
+      "name": "home_109",
+      "value": "已加入「{0}」"
+    },
+    {
+      "name": "home_110",
+      "value": "已收藏 {0} 首"
+    },
+    {
+      "name": "home_111",
+      "value": "已在我喜欢中"
+    },
+    {
+      "name": "home_112",
+      "value": "已加入「{0}」（{1} 首）"
+    },
+    {
+      "name": "home_113",
+      "value": "已取消收藏"
+    },
+    {
+      "name": "home_114",
+      "value": "正在准备双语字幕..."
+    },
+    {
+      "name": "home_115",
+      "value": "未能生成字幕：节目简介为空且无可用字幕源，可稍后重试。"
+    },
+    {
+      "name": "home_116",
+      "value": "字幕生成失败：网络或翻译服务暂时不可用，可点击重试。"
+    },
+    {
+      "name": "home_117",
+      "value": "请先在「设置 → 语音转写」选择服务商并填写 API Key"
+    },
+    {
+      "name": "home_118",
+      "value": "正在准备音频..."
+    },
+    {
+      "name": "home_119",
+      "value": "AI 转写失败，请稍后重试"
+    },
+    {
+      "name": "home_120",
+      "value": "{0}首"
+    },
+    {
+      "name": "home_121",
+      "value": "已导出 {0} 首到所选位置"
+    },
+    {
+      "name": "home_122",
+      "value": "成功导出 {0} 首"
+    },
+    {
+      "name": "home_123",
+      "value": "，{0} 首失败"
+    },
+    {
+      "name": "home_124",
+      "value": "，{0} 首文件缺失"
+    },
+    {
+      "name": "home_125",
+      "value": "缓存文件已缺失，无法导出"
+    },
+    {
+      "name": "home_126",
+      "value": "导出失败，请稍后重试"
+    },
+    {
+      "name": "home_127",
+      "value": "导出失败"
+    },
+    {
+      "name": "home_128",
+      "value": "暂无缓存可导出"
+    },
+    {
+      "name": "home_129",
+      "value": "删除离线缓存？"
+    },
+    {
+      "name": "home_130",
+      "value": "将删除《{0}》的本地音频文件。"
+    },
+    {
+      "name": "home_131",
+      "value": "删除"
+    },
+    {
+      "name": "home_132",
+      "value": "已删除缓存"
+    },
+    {
+      "name": "home_133",
+      "value": "已缓存《{0}》"
+    },
+    {
+      "name": "home_134",
+      "value": "缓存失败，请稍后重试"
+    },
+    {
+      "name": "home_135",
+      "value": "清空全部缓存？"
+    },
+    {
+      "name": "home_136",
+      "value": "将删除 {0} 首离线音频。"
+    },
+    {
+      "name": "home_137",
+      "value": "已清空缓存"
+    },
+    {
+      "name": "home_138",
+      "value": "离线缓存"
+    },
+    {
+      "name": "home_139",
+      "value": "{0} 首 · {1}"
+    },
+    {
+      "name": "home_140",
+      "value": "还没有收藏歌曲"
+    },
+    {
+      "name": "home_141",
+      "value": "还没有播放记录"
+    },
+    {
+      "name": "home_142",
+      "value": "暂无可播放的单集"
+    },
+    {
+      "name": "home_143",
+      "value": "请输入歌单名称"
+    },
+    {
+      "name": "home_144",
+      "value": "删除歌单"
+    },
+    {
+      "name": "home_145",
+      "value": "确定删除「{0}」吗？此操作不可恢复。"
+    },
+    {
+      "name": "home_146",
+      "value": "网易云"
+    },
+    {
+      "name": "home_147",
+      "value": "酷狗"
+    },
+    {
+      "name": "home_148",
+      "value": "本地"
+    },
+    {
+      "name": "home_149",
+      "value": "最近搜索"
+    },
+    {
+      "name": "home_150",
+      "value": "输入歌名、歌手或专辑"
+    },
+    {
+      "name": "home_151",
+      "value": "支持网易云曲库，回车或点「搜索」"
+    },
+    {
+      "name": "home_152",
+      "value": "离线缓存 · {0} 首"
+    },
+    {
+      "name": "home_153",
+      "value": "导出中"
+    },
+    {
+      "name": "home_154",
+      "value": "暂无离线缓存"
+    },
+    {
+      "name": "home_155",
+      "value": "在播放页点击「缓存」即可离线收听"
+    },
+    {
+      "name": "home_156",
+      "value": "缓存保存在应用内，可点右上角「导出」保存到文件"
+    },
+    {
+      "name": "home_157",
+      "value": "正在加载更多..."
+    },
+    {
+      "name": "home_158",
+      "value": "没有更多结果了"
+    },
+    {
+      "name": "home_159",
+      "value": "正在刷新精选曲库..."
+    },
+    {
+      "name": "home_160",
+      "value": "已经到底啦"
+    },
+    {
+      "name": "home_161",
+      "value": "音響再生装置 〇一"
+    },
+    {
+      "name": "home_162",
+      "value": "当前风格：{0} · 离线缓存 {1}"
+    },
+    {
+      "name": "home_163",
+      "value": "最近"
+    },
+    {
+      "name": "home_164",
+      "value": "导入"
+    },
+    {
+      "name": "home_165",
+      "value": "我的歌单 {0}"
+    },
+    {
+      "name": "home_166",
+      "value": "还没有歌单"
+    },
+    {
+      "name": "home_167",
+      "value": "点击右上角「+」新建本地歌单，或导入网易云 / Apple Music / QQ / 酷狗歌单"
+    },
+    {
+      "name": "home_168",
+      "value": "立即导入歌单"
+    },
+    {
+      "name": "home_169",
+      "value": "最近歌单"
+    },
+    {
+      "name": "home_170",
+      "value": "暂无最近播放的歌单"
+    },
+    {
+      "name": "home_171",
+      "value": "搜索歌曲、歌手或专辑..."
+    },
+    {
+      "name": "home_172",
+      "value": "换一批"
+    },
+    {
+      "name": "home_173",
+      "value": "下滑首页发现喜欢的旋律"
+    },
+    {
+      "name": "home_174",
+      "value": "首页"
+    },
+    {
+      "name": "home_175",
+      "value": "我的"
+    },
+    {
+      "name": "home_176",
+      "value": "新建本地歌单"
+    },
+    {
+      "name": "home_177",
+      "value": "输入歌单名称..."
+    },
+    {
+      "name": "home_178",
+      "value": "创建"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { http } from '@kit.NetworkKit';
 import { util } from '@kit.ArkTS';
 import { AppSettings, BilingualSubtitleLine, PodcastLanguage, TrackItem } from '../model/Types';
@@ -53,11 +54,11 @@ async function downloadAudioBytes(url: string): Promise<ArrayBuffer> {
       expectDataType: http.HttpDataType.ARRAY_BUFFER,
     });
     if (res.responseCode < 200 || res.responseCode >= 300) {
-      throw new Error(`音频下载失败（HTTP ${res.responseCode}）`);
+      throw new Error(i18n.format($r('app.string.asr_001'), res.responseCode));
     }
     const buf = res.result as ArrayBuffer;
     if (!buf || buf.byteLength === 0) {
-      throw new Error('音频内容为空，无法转写');
+      throw new Error(i18n.str($r('app.string.asr_002')));
     }
     return buf;
   } finally {
@@ -156,16 +157,16 @@ async function uploadTranscription(
     const text = typeof res.result === 'string' ? res.result : JSON.stringify(res.result ?? '');
 
     if (res.responseCode === 401 || res.responseCode === 403) {
-      throw new Error('API Key 无效或无权限，请在设置中检查转写服务的 Key');
+      throw new Error(i18n.str($r('app.string.asr_003')));
     }
     if (res.responseCode === 413) {
-      throw new Error('音频超过该服务单文件大小上限（Groq 免费层约 25MB），请改用较短单集或升级付费层');
+      throw new Error(i18n.str($r('app.string.asr_004')));
     }
     if (res.responseCode === 429) {
-      throw new Error('转写服务免费额度或速率受限，请稍后再试（Groq 免费层约每天 8 小时音频）');
+      throw new Error(i18n.str($r('app.string.asr_005')));
     }
     if (res.responseCode < 200 || res.responseCode >= 300) {
-      let message = `转写失败（HTTP ${res.responseCode}）`;
+      let message = i18n.format($r('app.string.asr_006'), res.responseCode);
       try {
         const parsed = JSON.parse(text) as GroqTranscriptionResp;
         if (parsed.error?.message) {
@@ -194,7 +195,7 @@ export async function transcribePodcastAudio(
 ): Promise<BilingualSubtitleLine[]> {
   const apiKey = (settings.asrApiKey || '').trim();
   if (!apiKey) {
-    throw new Error('未配置转写 API Key，请在设置中选择服务商并填写 Key');
+    throw new Error(i18n.str($r('app.string.asr_007')));
   }
   const provider = (settings.asrProvider || 'groq').trim();
   let baseUrl = (settings.asrBaseUrl || '').trim();
@@ -211,14 +212,14 @@ export async function transcribePodcastAudio(
   }
 
   if (!track.audioUrl) {
-    throw new Error('该单集没有可下载的音频地址');
+    throw new Error(i18n.str($r('app.string.asr_008')));
   }
 
-  onStatus?.('正在下载音频...');
+  onStatus?.(i18n.str($r('app.string.asr_009')));
   const audioBuffer = await downloadAudioBytes(track.audioUrl);
   const sizeMb = audioBuffer.byteLength / 1024 / 1024;
 
-  onStatus?.(`正在上传识别（${sizeMb.toFixed(1)}MB）...`);
+  onStatus?.(i18n.format($r('app.string.asr_010'), sizeMb.toFixed(1)));
   const resp = await uploadTranscription(
     baseUrl,
     apiKey,
@@ -259,10 +260,10 @@ export async function transcribePodcastAudio(
   }
 
   if (segments.length === 0) {
-    throw new Error('未识别到语音内容（可能是纯音乐、静音或音频损坏）');
+    throw new Error(i18n.str($r('app.string.asr_011')));
   }
 
-  onStatus?.(`正在翻译字幕（0/${segments.length}）...`);
+  onStatus?.(i18n.format($r('app.string.asr_012'), segments.length));
   const lines: BilingualSubtitleLine[] = [];
   for (let start = 0; start < segments.length; start += BATCH) {
     const end = Math.min(start + BATCH, segments.length);
@@ -281,7 +282,7 @@ export async function transcribePodcastAudio(
       })());
     }
     await Promise.all(tasks);
-    onStatus?.(`正在翻译字幕（${end}/${segments.length}）...`);
+    onStatus?.(i18n.format($r('app.string.asr_013'), end, segments.length));
   }
 
   return lines;

@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "theme_001",
+      "value": "Unit-01 Audio · EVA-01"
+    },
+    {
+      "name": "theme_002",
+      "value": "Black-gold secret agency tactical dashboard (default)"
+    },
+    {
+      "name": "theme_003",
+      "value": "Soft Mist Lavender · Clay"
+    },
+    {
+      "name": "theme_004",
+      "value": "Light lavender 3D clay and glass texture"
+    },
+    {
+      "name": "theme_005",
+      "value": "Ivory Gilt · Ivory"
+    },
+    {
+      "name": "theme_006",
+      "value": "Warm ivory gallery with champagne gold accents"
+    },
+    {
+      "name": "theme_007",
+      "value": "Obsidian Black Gold · Obsidian"
+    },
+    {
+      "name": "theme_008",
+      "value": "Deep obsidian and muted warm gold, high contrast"
+    },
+    {
+      "name": "theme_009",
+      "value": "Endfield Industries · Light"
+    },
+    {
+      "name": "theme_010",
+      "value": "High-contrast industrial white with caution yellow accents"
+    },
+    {
+      "name": "theme_011",
+      "value": "Endfield Industries · Dark"
+    },
+    {
+      "name": "theme_012",
+      "value": "Dark gray industrial panels with neon yellow tactical markings"
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "string": [
+    {
+      "name": "player_001",
+      "value": "Error details copied"
+    },
+    {
+      "name": "player_002",
+      "value": "Copy failed"
+    },
+    {
+      "name": "player_003",
+      "value": "AI whole-clip recognition · estimated timing"
+    },
+    {
+      "name": "player_004",
+      "value": "AI sentence-by-sentence transcription · precise timeline"
+    },
+    {
+      "name": "player_005",
+      "value": "Native RSS subtitles · precise timeline"
+    },
+    {
+      "name": "player_006",
+      "value": "Summary split into sentences; estimated timing may be out of sync with speech"
+    },
+    {
+      "name": "player_007",
+      "value": "Shuffle"
+    },
+    {
+      "name": "player_008",
+      "value": "Repeat One"
+    },
+    {
+      "name": "player_009",
+      "value": "In Order"
+    },
+    {
+      "name": "player_010",
+      "value": "Bilingual"
+    },
+    {
+      "name": "player_011",
+      "value": "Original"
+    },
+    {
+      "name": "player_012",
+      "value": "Translation"
+    },
+    {
+      "name": "player_013",
+      "value": "Chinese only"
+    },
+    {
+      "name": "player_014",
+      "value": "Transcribing"
+    },
+    {
+      "name": "player_015",
+      "value": "Re-transcribe with AI"
+    },
+    {
+      "name": "player_016",
+      "value": "AI Sentence Transcription"
+    },
+    {
+      "name": "player_017",
+      "value": "Translating..."
+    },
+    {
+      "name": "player_018",
+      "value": "Retry Translation"
+    },
+    {
+      "name": "player_019",
+      "value": "Translate Audio"
+    },
+    {
+      "name": "player_020",
+      "value": "Preparing audio for transcription..."
+    },
+    {
+      "name": "player_021",
+      "value": "Generating bilingual subtitles..."
+    },
+    {
+      "name": "player_022",
+      "value": "Bilingual Chinese-English / Chinese-Japanese listening support"
+    },
+    {
+      "name": "player_023",
+      "value": "Retry AI Transcription"
+    },
+    {
+      "name": "player_024",
+      "value": "AI Sentence Transcription (More Accurate)"
+    },
+    {
+      "name": "player_025",
+      "value": "Or generate free from episode summary"
+    },
+    {
+      "name": "player_026",
+      "value": "Retry Subtitle Generation"
+    },
+    {
+      "name": "player_027",
+      "value": "Generate Bilingual Subtitles Now"
+    },
+    {
+      "name": "player_028",
+      "value": "Configure a transcription API key to transcribe sentence by sentence from audio"
+    },
+    {
+      "name": "player_029",
+      "value": "AI Precise Transcription"
+    },
+    {
+      "name": "player_030",
+      "value": "Synchronized lyrics are not available for this source yet"
+    },
+    {
+      "name": "player_031",
+      "value": "Favorited"
+    },
+    {
+      "name": "player_032",
+      "value": "Offline Ready"
+    },
+    {
+      "name": "player_033",
+      "value": "Play Offline"
+    },
+    {
+      "name": "player_034",
+      "value": "{0}x Speed"
+    },
+    {
+      "name": "player_035",
+      "value": "Copy Diagnostics"
+    },
+    {
+      "name": "player_036",
+      "value": "Retry"
+    },
+    {
+      "name": "player_037",
+      "value": "Next"
+    },
+    {
+      "name": "player_038",
+      "value": "Play Queue · {0}"
+    },
+    {
+      "name": "player_039",
+      "value": "The queue is empty. Pick a song from Home."
+    },
+    {
+      "name": "audioservice_001",
+      "value": "Time: {0}"
+    },
+    {
+      "name": "audioservice_002",
+      "value": "Track: {0}"
+    },
+    {
+      "name": "audioservice_003",
+      "value": "(none)"
+    },
+    {
+      "name": "audioservice_004",
+      "value": "Type: {0}"
+    },
+    {
+      "name": "audioservice_005",
+      "value": "Copyright trial clip"
+    },
+    {
+      "name": "audioservice_006",
+      "value": "Network / playback error"
+    },
+    {
+      "name": "audioservice_007",
+      "value": "Candidates: {0}; playback errors={1}; trial skips={2}"
+    },
+    {
+      "name": "audioservice_008",
+      "value": "Stream resolution diagnostics: {0}"
+    },
+    {
+      "name": "audioservice_009",
+      "value": "Network fluctuation, retrying ({0}/2)…"
+    },
+    {
+      "name": "audioservice_010",
+      "value": "This track is only available as a trial clip"
+    },
+    {
+      "name": "audioservice_011",
+      "value": "The current source cannot play this track right now"
+    },
+    {
+      "name": "audioservice_012",
+      "value": "{0}, switching to the next track ({1}/3)"
+    },
+    {
+      "name": "audioservice_013",
+      "value": "This track is copyrighted and the current source only provides a trial clip. All available sources were tried; you can change the source backend in Settings."
+    },
+    {
+      "name": "audioservice_014",
+      "value": "The source cannot play right now (network error, expired link, or source API failure). Tap Retry or change the source backend."
+    },
+    {
+      "name": "audioservice_015",
+      "value": "Could not resolve the audio stream for \"{0}\""
+    }
+  ]
+}

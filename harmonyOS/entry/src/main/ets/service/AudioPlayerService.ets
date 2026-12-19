@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { media } from '@kit.MediaKit';
 import { avSession } from '@kit.AVSessionKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
@@ -399,12 +400,12 @@ export class AudioPlayerService {
   private buildErrorDetail(onlyTrial: boolean): string {
     const t = this.currentTrack;
     const lines: string[] = [];
-    lines.push(`时间: ${new Date().toLocaleString()}`);
-    lines.push(`歌曲: ${t ? `${t.title} - ${t.artist} (id=${t.id})` : '(无)'}`);
-    lines.push(`类型: ${onlyTrial ? '版权试听片段' : '网络/播放错误'}`);
-    lines.push(`候选: ${this.candidates.length} 个; 播放错误=${this.playErrorCount}; 试听跳过=${this.trialSkippedCount}`);
-    lines.push(`AVPlayer: ${this.lastPlayError || '(无)'}`);
-    lines.push(`取流诊断: ${this.resolveDiag || '(无)'}`);
+    lines.push(i18n.format($r('app.string.audioservice_001'), new Date().toLocaleString()));
+    lines.push(i18n.format($r('app.string.audioservice_002'), t ? `${t.title} - ${t.artist} (id=${t.id})` : i18n.str($r('app.string.audioservice_003'))));
+    lines.push(i18n.format($r('app.string.audioservice_004'), onlyTrial ? i18n.str($r('app.string.audioservice_005')) : i18n.str($r('app.string.audioservice_006'))));
+    lines.push(i18n.format($r('app.string.audioservice_007'), this.candidates.length, this.playErrorCount, this.trialSkippedCount));
+    lines.push(`AVPlayer: ${this.lastPlayError || i18n.str($r('app.string.audioservice_003'))}`);
+    lines.push(i18n.format($r('app.string.audioservice_008'), this.resolveDiag || i18n.str($r('app.string.audioservice_003'))));
     return lines.join('\n');
   }
 
@@ -421,7 +422,7 @@ export class AudioPlayerService {
       this.autoRetryCount += 1;
       const delayMs = this.autoRetryCount === 1 ? 1500 : 3000;
       this.isLoading = true;
-      this.errorText = `网络波动，正在重试（${this.autoRetryCount}/2）…`;
+      this.errorText = i18n.format($r('app.string.audioservice_009'), this.autoRetryCount);
       this.emit();
       const token = this.playToken;
       this.clearRetryTimer();
@@ -439,8 +440,8 @@ export class AudioPlayerService {
     if (this.queue.length > 1 && this.autoSkipCount < 3 && this.currentTrack) {
       this.autoSkipCount += 1;
       this.isLoading = true;
-      const reason = onlyTrial ? '该曲仅提供试听片段' : '当前音源暂时无法播放';
-      this.errorText = `${reason}，即将切换下一首（${this.autoSkipCount}/3）`;
+      const reason = onlyTrial ? i18n.str($r('app.string.audioservice_010')) : i18n.str($r('app.string.audioservice_011'));
+      this.errorText = i18n.format($r('app.string.audioservice_012'), reason, this.autoSkipCount);
       this.emit();
       const token = this.playToken;
       this.clearRetryTimer();
@@ -458,10 +459,10 @@ export class AudioPlayerService {
     this.isLoading = false;
     if (onlyTrial) {
       this.errorText =
-        '该歌曲为版权曲目，当前音源仅提供试听片段，已尝试全部可用音源；可在设置中更换音源后端';
+        i18n.str($r('app.string.audioservice_013'));
     } else {
       this.errorText =
-        '音源暂时无法播放（网络异常、播放链接失效或音源接口故障），可点重试或更换音源后端';
+        i18n.str($r('app.string.audioservice_014'));
     }
     this.emit();
   }
@@ -495,7 +496,7 @@ export class AudioPlayerService {
       this.candidates = candidates;
       if (candidates.length === 0) {
         this.isLoading = false;
-        this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorText = i18n.format($r('app.string.audioservice_015'), track.title);
         this.errorDetail = this.buildErrorDetail(false);
         this.emit();
         return;
@@ -504,7 +505,7 @@ export class AudioPlayerService {
     } catch {
       if (token === this.playToken) {
         this.isLoading = false;
-        this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorText = i18n.format($r('app.string.audioservice_015'), track.title);
         this.errorDetail = this.buildErrorDetail(false);
         this.emit();
       }
@@ -755,7 +756,7 @@ export class AudioPlayerService {
       if (candidates.length === 0) {
         this.closeActiveFd();
         this.isLoading = false;
-        this.errorText = `无法解析《${track.title}》的音频流`;
+        this.errorText = i18n.format($r('app.string.audioservice_015'), track.title);
         this.errorDetail = this.buildErrorDetail(false);
         this.emit();
         return;
@@ -777,7 +778,7 @@ export class AudioPlayerService {
         return;
       }
       this.isLoading = false;
-      this.errorText = `无法解析《${track.title}》的音频流`;
+      this.errorText = i18n.format($r('app.string.audioservice_015'), track.title);
       this.errorDetail = this.buildErrorDetail(false);
       this.emit();
     }

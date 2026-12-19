@@ -1,0 +1,312 @@
+{
+  "string": [
+    {
+      "name": "settings_001",
+      "value": "Groq (Global · Precise Timeline)"
+    },
+    {
+      "name": "settings_002",
+      "value": "Free tier requires no credit card, about 8 hours of audio per day and 25 MB per file; results include a sentence-by-sentence timeline for highlighting."
+    },
+    {
+      "name": "settings_003",
+      "value": "SiliconFlow (China · Free)"
+    },
+    {
+      "name": "settings_004",
+      "value": "Direct access in China; SenseVoiceSmall is free. The API returns one block of text, so subtitle timing is estimated by evenly splitting sentences."
+    },
+    {
+      "name": "settings_005",
+      "value": "Custom OpenAI-compatible"
+    },
+    {
+      "name": "settings_006",
+      "value": "Any service compatible with /audio/transcriptions (such as self-hosted Whisper or another gateway); enter the Base URL, model, and Key."
+    },
+    {
+      "name": "settings_007",
+      "value": "Free MyMemory (No Key Required)"
+    },
+    {
+      "name": "settings_008",
+      "value": "Free but slower and limited in length per request; custom translation automatically falls back to it on failure."
+    },
+    {
+      "name": "settings_009",
+      "value": "DeepSeek (China · Recommended)"
+    },
+    {
+      "name": "settings_010",
+      "value": "Good text translation quality with direct access in China; billed per token. Top up on the DeepSeek platform and create a Key."
+    },
+    {
+      "name": "settings_011",
+      "value": "Doubao / Volcengine Ark"
+    },
+    {
+      "name": "settings_012",
+      "value": "Use a Volcengine Ark API Key; enter either a model ID or an endpoint ID starting with ep-. Enable the model in the Ark console first."
+    },
+    {
+      "name": "settings_013",
+      "value": "Any gateway compatible with /chat/completions; enter the Base URL, model, and Key."
+    },
+    {
+      "name": "settings_014",
+      "value": "Loaded"
+    },
+    {
+      "name": "settings_015",
+      "value": "Not loaded"
+    },
+    {
+      "name": "settings_016",
+      "value": "Sync bridge ping: {0} ({1} ms)"
+    },
+    {
+      "name": "settings_017",
+      "value": "Success"
+    },
+    {
+      "name": "settings_018",
+      "value": "Failed"
+    },
+    {
+      "name": "settings_019",
+      "value": "Async HTTP bridge: {0} HTTP {1} ({2} ms)"
+    },
+    {
+      "name": "settings_020",
+      "value": "Response preview: {0}"
+    },
+    {
+      "name": "settings_021",
+      "value": "Error: {0}"
+    },
+    {
+      "name": "settings_022",
+      "value": "LX script · Loaded"
+    },
+    {
+      "name": "settings_023",
+      "value": "LX script · Pending load"
+    },
+    {
+      "name": "settings_024",
+      "value": "Built-in Sources"
+    },
+    {
+      "name": "settings_025",
+      "value": "Extension Sources"
+    },
+    {
+      "name": "settings_026",
+      "value": "Extension Sources · Engine pending"
+    },
+    {
+      "name": "settings_027",
+      "value": "No enabled LX sources"
+    },
+    {
+      "name": "settings_028",
+      "value": "{0}: failed to read script (rawfile or imported code is empty)"
+    },
+    {
+      "name": "settings_029",
+      "value": "{0}: script executed but did not report inited within 3s. {1}"
+    },
+    {
+      "name": "settings_030",
+      "value": "Loaded {0}; platforms: {1}; qualities: {2}"
+    },
+    {
+      "name": "settings_031",
+      "value": "Not declared"
+    },
+    {
+      "name": "settings_032",
+      "value": "Default"
+    },
+    {
+      "name": "settings_033",
+      "value": "Load exception: {0}"
+    },
+    {
+      "name": "settings_034",
+      "value": "Sunny Day"
+    },
+    {
+      "name": "settings_035",
+      "value": "No results for \"Sunny Day\""
+    },
+    {
+      "name": "settings_036",
+      "value": "Search results are empty"
+    },
+    {
+      "name": "settings_037",
+      "value": "Stream resolved: {0} - {1}\n{2}"
+    },
+    {
+      "name": "settings_038",
+      "value": "Failed to resolve stream: {0} (id={1}). {2}"
+    },
+    {
+      "name": "settings_039",
+      "value": "Stream resolution exception: {0}"
+    },
+    {
+      "name": "settings_040",
+      "value": "Settings saved"
+    },
+    {
+      "name": "settings_041",
+      "value": "Current"
+    },
+    {
+      "name": "settings_042",
+      "value": "Select"
+    },
+    {
+      "name": "settings_043",
+      "value": "Settings & Style"
+    },
+    {
+      "name": "settings_044",
+      "value": "Interface Style"
+    },
+    {
+      "name": "settings_045",
+      "value": "Follow System Light/Dark Mode"
+    },
+    {
+      "name": "settings_046",
+      "value": "When enabled, you can choose separate light and dark themes and switch automatically with the system."
+    },
+    {
+      "name": "settings_047",
+      "value": "Dark mode is active; using the dark theme"
+    },
+    {
+      "name": "settings_048",
+      "value": "Light mode is active; using the light theme"
+    },
+    {
+      "name": "settings_049",
+      "value": "Light Themes"
+    },
+    {
+      "name": "settings_050",
+      "value": "Dark Themes"
+    },
+    {
+      "name": "settings_051",
+      "value": "Custom Theme"
+    },
+    {
+      "name": "settings_052",
+      "value": "Source Management"
+    },
+    {
+      "name": "settings_053",
+      "value": "Searches and resolves in top-to-bottom priority order; disabled sources do not participate in search or playback. Jamendo and Internet Archive are overseas sources that require internet access; turn them off first if search hangs. The JS/LX extension source engine is being integrated."
+    },
+    {
+      "name": "settings_054",
+      "value": "Checking…"
+    },
+    {
+      "name": "settings_055",
+      "value": "JS Sandbox Self-Test"
+    },
+    {
+      "name": "settings_056",
+      "value": "Loading…"
+    },
+    {
+      "name": "settings_057",
+      "value": "LX Load Test"
+    },
+    {
+      "name": "settings_058",
+      "value": "Resolving…"
+    },
+    {
+      "name": "settings_059",
+      "value": "LX Stream Test (Sunny Day)"
+    },
+    {
+      "name": "settings_060",
+      "value": "MSCD Source & Quality Settings"
+    },
+    {
+      "name": "settings_061",
+      "value": "Meting Audio / Lyrics API"
+    },
+    {
+      "name": "settings_062",
+      "value": "Search API (Netease API)"
+    },
+    {
+      "name": "settings_063",
+      "value": "Lossless"
+    },
+    {
+      "name": "settings_064",
+      "value": "Speech Transcription (Podcast Sentence Subtitles)"
+    },
+    {
+      "name": "settings_065",
+      "value": "Configured"
+    },
+    {
+      "name": "settings_066",
+      "value": "Not configured"
+    },
+    {
+      "name": "settings_067",
+      "value": "Paste API Key (stored only on this device)"
+    },
+    {
+      "name": "settings_068",
+      "value": "Model"
+    },
+    {
+      "name": "settings_069",
+      "value": "Model name"
+    },
+    {
+      "name": "settings_070",
+      "value": "Open the website to sign in and create a Key →"
+    },
+    {
+      "name": "settings_071",
+      "value": "Subtitle Translation Engine"
+    },
+    {
+      "name": "settings_072",
+      "value": "Translation API Key"
+    },
+    {
+      "name": "settings_073",
+      "value": "Paste translation service API Key"
+    },
+    {
+      "name": "settings_074",
+      "value": "Model ID or ep- endpoint ID"
+    },
+    {
+      "name": "settings_075",
+      "value": "Podcast Directory · Podcast Index"
+    },
+    {
+      "name": "settings_076",
+      "value": "Apple Podcasts search requires no key. Podcast Index requires a free API Key and Secret from podcastindex.org; once filled in, results are aggregated automatically when searching the Podcast Library."
+    },
+    {
+      "name": "settings_077",
+      "value": "Save Settings"
+    }
+  ]
+}

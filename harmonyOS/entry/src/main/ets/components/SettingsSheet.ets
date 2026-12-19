@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import { webview } from '@kit.ArkWeb';
 import { bundleManager, common } from '@kit.AbilityKit';
 import { AppSettings, PluginRecord, ThemeId, ThemePalette } from '../model/Types';
@@ -35,27 +36,27 @@ interface ApiPreset {
 const ASR_PRESETS: ApiPreset[] = [
   {
     id: 'groq',
-    label: 'Groq（海外·时间轴精确）',
+    label: i18n.str($r('app.string.settings_001')),
     base: 'https://api.groq.com/openai/v1',
     model: 'whisper-large-v3-turbo',
     url: 'https://console.groq.com/keys',
-    hint: '免费层无需信用卡，约每天 8 小时音频、单文件 25MB；识别结果带逐句时间轴，可逐句高亮。',
+    hint: i18n.str($r('app.string.settings_002')),
   },
   {
     id: 'siliconflow',
-    label: '硅基流动（国内·免费）',
+    label: i18n.str($r('app.string.settings_003')),
     base: 'https://api.siliconflow.cn/v1',
     model: 'FunAudioLLM/SenseVoiceSmall',
     url: 'https://cloud.siliconflow.cn/account/ak',
-    hint: '国内直连、SenseVoiceSmall 免费；接口只返回整段文字，字幕时间按句均分估算。',
+    hint: i18n.str($r('app.string.settings_004')),
   },
   {
     id: 'custom',
-    label: '自定义 OpenAI 兼容',
+    label: i18n.str($r('app.string.settings_005')),
     base: '',
     model: '',
     url: '',
-    hint: '任何兼容 /audio/transcriptions 的服务（如自建 Whisper、其他网关），自行填写 Base URL、模型与 Key。',
+    hint: i18n.str($r('app.string.settings_006')),
   },
 ];
 
@@ -63,35 +64,35 @@ const ASR_PRESETS: ApiPreset[] = [
 const TRANSLATE_PRESETS: ApiPreset[] = [
   {
     id: 'mymemory',
-    label: '免费 MyMemory（无需 Key）',
+    label: i18n.str($r('app.string.settings_007')),
     base: '',
     model: '',
     url: '',
-    hint: '免费但较慢、单次有长度限制；若自定义翻译失败会自动回退到它。',
+    hint: i18n.str($r('app.string.settings_008')),
   },
   {
     id: 'deepseek',
-    label: 'DeepSeek（国内·推荐）',
+    label: i18n.str($r('app.string.settings_009')),
     base: 'https://api.deepseek.com',
     model: 'deepseek-chat',
     url: 'https://platform.deepseek.com/api_keys',
-    hint: '文本翻译质量较好、国内直连；按 token 计费，需在 DeepSeek 平台充值后创建 Key。',
+    hint: i18n.str($r('app.string.settings_010')),
   },
   {
     id: 'doubao',
-    label: '豆包 / 火山方舟',
+    label: i18n.str($r('app.string.settings_011')),
     base: 'https://ark.cn-beijing.volces.com/api/v3',
     model: 'doubao-seed-2-0-lite-260428',
     url: 'https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey',
-    hint: '使用火山方舟 API Key；模型可填模型 ID 或 ep- 开头的接入点 ID，需先在方舟控制台开通对应模型。',
+    hint: i18n.str($r('app.string.settings_012')),
   },
   {
     id: 'custom',
-    label: '自定义 OpenAI 兼容',
+    label: i18n.str($r('app.string.settings_005')),
     base: '',
     model: '',
     url: '',
-    hint: '兼容 /chat/completions 的任意网关，自行填写 Base URL、模型与 Key。',
+    hint: i18n.str($r('app.string.settings_013')),
   },
 ];
 
@@ -175,14 +176,14 @@ export struct SettingsSheet {
       return '';
     }
     const lines: string[] = [];
-    lines.push(`WebView：${r.webLoaded ? '已加载' : '未加载'}`);
-    lines.push(`同步桥 ping：${r.pingOk ? '成功' : '失败'}（${r.pingMs}ms）`);
-    lines.push(`异步 HTTP 桥：${r.httpOk ? '成功' : '失败'} HTTP ${r.httpStatus}（${r.httpMs}ms）`);
+    lines.push(`WebView：${r.webLoaded ? i18n.str($r('app.string.settings_014')) : i18n.str($r('app.string.settings_015'))}`);
+    lines.push(i18n.format($r('app.string.settings_016'), r.pingOk ? i18n.str($r('app.string.settings_017')) : i18n.str($r('app.string.settings_018')), r.pingMs));
+    lines.push(i18n.format($r('app.string.settings_019'), r.httpOk ? i18n.str($r('app.string.settings_017')) : i18n.str($r('app.string.settings_018')), r.httpStatus, r.httpMs));
     if (r.httpPreview) {
-      lines.push(`响应预览：${r.httpPreview}`);
+      lines.push(i18n.format($r('app.string.settings_020'), r.httpPreview));
     }
     if (r.error) {
-      lines.push(`错误：${r.error}`);
+      lines.push(i18n.format($r('app.string.settings_021'), r.error));
     }
     return lines.join('\n');
   }
@@ -194,12 +195,12 @@ export struct SettingsSheet {
 
   private pluginKindLabel(r: PluginRecord): string {
     if (r.bundledFile !== undefined) {
-      return r.engineReady ? 'LX 脚本 · 已加载' : 'LX 脚本 · 待加载';
+      return r.engineReady ? i18n.str($r('app.string.settings_022')) : i18n.str($r('app.string.settings_023'));
     }
     if (r.isBuiltin) {
-      return '内置音源';
+      return i18n.str($r('app.string.settings_024'));
     }
-    return r.engineReady ? '扩展音源' : '扩展音源 · 引擎待加载';
+    return r.engineReady ? i18n.str($r('app.string.settings_025')) : i18n.str($r('app.string.settings_026'));
   }
 
   private pluginKindColor(r: PluginRecord): ResourceColor {
@@ -228,13 +229,13 @@ export struct SettingsSheet {
         }
       }
       if (target === null) {
-        this.lxResult = '没有启用的 LX 音源';
+        this.lxResult = i18n.str($r('app.string.settings_027'));
         return;
       }
       const t: PluginRecord = target;
       const code: string = await pm.loadLxCode(t);
       if (code.length === 0) {
-        this.lxResult = `${t.name}：脚本读取失败（rawfile 或导入代码为空）`;
+        this.lxResult = i18n.format($r('app.string.settings_028'), t.name);
         return;
       }
       const engine = LxEngine.getInstance();
@@ -245,7 +246,7 @@ export struct SettingsSheet {
         description: '',
       });
       if (sources === null) {
-        this.lxResult = `${t.name}：脚本已执行，但 3s 内未上报 inited。${engine.getLastError()}`;
+        this.lxResult = i18n.format($r('app.string.settings_029'), t.name, engine.getLastError());
         return;
       }
       const plats: string[] = [];
@@ -273,9 +274,9 @@ export struct SettingsSheet {
       }
       pm.markEngineReady(t.id);
       this.refreshPlugins();
-      this.lxResult = `已加载 ${t.name}；平台：${plats.length > 0 ? plats.join('/') : '未声明'}；音质：${qualities.length > 0 ? qualities.join(',') : '默认'}`;
+      this.lxResult = i18n.format($r('app.string.settings_030'), t.name, plats.length > 0 ? plats.join('/') : i18n.str($r('app.string.settings_031')), qualities.length > 0 ? qualities.join(',') : i18n.str($r('app.string.settings_032')));
     } catch (e) {
-      this.lxResult = `加载异常：${String(e)}`;
+      this.lxResult = i18n.format($r('app.string.settings_033'), String(e));
     } finally {
       this.lxBusy = false;
     }
@@ -289,27 +290,27 @@ export struct SettingsSheet {
     this.lxResolveBusy = true;
     this.lxResolveResult = '';
     try {
-      const tracks = await searchMscdTracks('晴天', this.settings, 1, 0);
+      const tracks = await searchMscdTracks(i18n.str($r('app.string.settings_034')), this.settings, 1, 0);
       if (tracks.length === 0) {
-        this.lxResolveResult = '搜索「晴天」无结果';
+        this.lxResolveResult = i18n.str($r('app.string.settings_035'));
         return;
       }
       const t = tracks[0];
       if (!t) {
-        this.lxResolveResult = '搜索结果为空';
+        this.lxResolveResult = i18n.str($r('app.string.settings_036'));
         return;
       }
       const url: string | null =
         await PluginManager.getInstance().resolveLxFallback(t, this.settings, 1);
       if (url !== null && url.length > 0) {
         this.lxResolveResult =
-          `取流成功：${t.title} - ${t.artist}\n${url.substring(0, 180)}`;
+          i18n.format($r('app.string.settings_037'), t.title, t.artist, url.substring(0, 180));
       } else {
         this.lxResolveResult =
-          `取流失败：${t.title}（id=${t.id}）。${LxEngine.getInstance().getLastError()}`;
+          i18n.format($r('app.string.settings_038'), t.title, t.id, LxEngine.getInstance().getLastError());
       }
     } catch (e) {
-      this.lxResolveResult = `取流异常：${String(e)}`;
+      this.lxResolveResult = i18n.format($r('app.string.settings_039'), String(e));
     } finally {
       this.lxResolveBusy = false;
     }
@@ -413,7 +414,7 @@ export struct SettingsSheet {
     next.podcastIndexApiKey = this.piKey.trim();
     next.podcastIndexApiSecret = this.piSecret.trim();
     this.onSaveSettings(next);
-    this.savedTip = '设置已保存';
+    this.savedTip = i18n.str($r('app.string.settings_040'));
   }
 
   private pickAsr(id: string): void {
@@ -491,7 +492,7 @@ export struct SettingsSheet {
         if (this.isThemeSelected(item.id, kind)) {
           AppIcon({ iconResource: $r('app.media.ic_check'), iconSize: 13, iconColor: this.theme.primary })
         }
-        Text(this.isThemeSelected(item.id, kind) ? '当前' : '选择')
+        Text(this.isThemeSelected(item.id, kind) ? i18n.str($r('app.string.settings_041')) : i18n.str($r('app.string.settings_042')))
           .fontSize(12)
           .fontColor(this.isThemeSelected(item.id, kind) ? this.theme.primary : this.theme.textMuted)
       }
@@ -555,7 +556,7 @@ export struct SettingsSheet {
         Row() {
           Row({ space: 4 }) {
             AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
-            Text('返回')
+            Text(i18n.str($r('app.string.common_003')))
               .fontSize(14)
               .fontColor(this.theme.primary)
           }
@@ -571,7 +572,7 @@ export struct SettingsSheet {
             .fontColor(this.theme.textMuted)
         }
         .width('100%')
-        Text('设置与风格')
+        Text(i18n.str($r('app.string.settings_043')))
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
@@ -582,7 +583,7 @@ export struct SettingsSheet {
       Scroll() {
         Column({ space: 14 }) {
           // 1. 界面风格：跟随系统开关 + 浅/深分别配置，或关闭时的单一自选。
-          Text('界面风格')
+          Text(i18n.str($r('app.string.settings_044')))
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
@@ -590,11 +591,11 @@ export struct SettingsSheet {
 
           Row({ space: 12 }) {
             Column({ space: 3 }) {
-              Text('跟随系统深浅')
+              Text(i18n.str($r('app.string.settings_045')))
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.textPrimary)
-              Text('开启后浅色、深色可分别选择主题，并随系统自动切换')
+              Text(i18n.str($r('app.string.settings_046')))
                 .fontSize(11.5)
                 .fontColor(this.theme.textSecondary)
             }
@@ -614,27 +615,27 @@ export struct SettingsSheet {
           if (this.settings.followSystemDark) {
             Row({ space: 6 }) {
               Circle({ width: 7, height: 7 }).fill(this.theme.primary)
-              Text(this.systemDark ? '当前为深色模式，正在使用深色主题' : '当前为浅色模式，正在使用浅色主题')
+              Text(this.systemDark ? i18n.str($r('app.string.settings_047')) : i18n.str($r('app.string.settings_048')))
                 .fontSize(11.5)
                 .fontColor(this.theme.textSecondary)
             }
             .width('100%')
 
-            this.themeGroup('浅色主题', false, false, 'light')
-            this.themeGroup('深色主题', true, false, 'dark')
+            this.themeGroup(i18n.str($r('app.string.settings_049')), false, false, 'light')
+            this.themeGroup(i18n.str($r('app.string.settings_050')), true, false, 'dark')
           } else {
-            this.themeGroup('当前自选主题', false, true, 'current')
+            this.themeGroup(i18n.str($r('app.string.settings_051')), false, true, 'current')
           }
 
           // 1.5 音源管理（优先级 / 开关 / 排序）
-          Text('音源管理')
+          Text(i18n.str($r('app.string.settings_052')))
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
             .width('100%')
 
           Column({ space: 4 }) {
-            Text('按从上到下的优先级搜索与解析；关闭后该音源不参与搜索和播放。Jamendo、Internet Archive 为海外源，需可访问外网，搜索转圈时可先关闭。JS/LX 扩展音源引擎接入中。')
+            Text(i18n.str($r('app.string.settings_053')))
               .fontSize(11.5)
               .fontColor(this.theme.textMuted)
               .width('100%')
@@ -703,7 +704,7 @@ export struct SettingsSheet {
             }, (r: PluginRecord) => r.id)
 
             Row({ space: 8 }) {
-              Button(this.sandboxBusy ? '检测中…' : 'JS 沙箱自检')
+              Button(this.sandboxBusy ? i18n.str($r('app.string.settings_054')) : i18n.str($r('app.string.settings_055')))
                 .height(32)
                 .padding({ left: 14, right: 14 })
                 .fontSize(12)
@@ -713,7 +714,7 @@ export struct SettingsSheet {
                 .onClick(() => {
                   void this.runSandboxTest();
                 })
-              Button(this.lxBusy ? '加载中…' : 'LX 加载测试')
+              Button(this.lxBusy ? i18n.str($r('app.string.settings_056')) : i18n.str($r('app.string.settings_057')))
                 .height(32)
                 .padding({ left: 14, right: 14 })
                 .fontSize(12)
@@ -728,7 +729,7 @@ export struct SettingsSheet {
             .margin({ top: 8 })
 
             Row({ space: 8 }) {
-              Button(this.lxResolveBusy ? '取流中…' : 'LX 取流测试（晴天）')
+              Button(this.lxResolveBusy ? i18n.str($r('app.string.settings_058')) : i18n.str($r('app.string.settings_059')))
                 .height(32)
                 .padding({ left: 14, right: 14 })
                 .fontSize(12)
@@ -775,14 +776,14 @@ export struct SettingsSheet {
           .border({ width: 1, color: this.theme.border })
 
           // 2. MSCD & Quality Settings
-          Text('MSCD 音源与音质设置')
+          Text(i18n.str($r('app.string.settings_060')))
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
             .width('100%')
 
           Column({ space: 10 }) {
-            Text('Meting 音频/歌词接口')
+            Text(i18n.str($r('app.string.settings_061')))
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
@@ -795,7 +796,7 @@ export struct SettingsSheet {
                 this.metingUrl = v;
               })
 
-            Text('搜索接口（Netease API）')
+            Text(i18n.str($r('app.string.settings_062')))
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
@@ -810,7 +811,7 @@ export struct SettingsSheet {
 
             Row({ space: 8 }) {
               ForEach([128, 192, 320, 2000], (br: number) => {
-                Text(br === 2000 ? '无损' : `${br}k`)
+                Text(br === 2000 ? i18n.str($r('app.string.settings_063')) : `${br}k`)
                   .fontSize(12)
                   .fontColor(this.quality === br ? this.theme.textOnPrimary : this.theme.textSecondary)
                   .backgroundColor(this.quality === br ? this.theme.primary : this.theme.surfaceSoft)
@@ -823,7 +824,7 @@ export struct SettingsSheet {
             }
             .width('100%')
 
-            Text('语音转写（播客逐句字幕）')
+            Text(i18n.str($r('app.string.settings_064')))
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
@@ -847,13 +848,13 @@ export struct SettingsSheet {
                 .fontSize(12)
                 .fontColor(this.theme.textSecondary)
                 .layoutWeight(1)
-              Text(this.asrKey.trim().length > 0 ? '已配置' : '未配置')
+              Text(this.asrKey.trim().length > 0 ? i18n.str($r('app.string.settings_065')) : i18n.str($r('app.string.settings_066')))
                 .fontSize(11)
                 .fontColor(this.asrKey.trim().length > 0 ? '#2FA866' : this.theme.textMuted)
             }
             .width('100%')
 
-            TextInput({ placeholder: '粘贴 API Key（仅保存在本机）', text: this.asrKey })
+            TextInput({ placeholder: i18n.str($r('app.string.settings_067')), text: this.asrKey })
               .height(40)
               .fontSize(13)
               .fontColor(this.theme.textPrimary)
@@ -875,11 +876,11 @@ export struct SettingsSheet {
                 this.asrBaseUrl = v;
               })
 
-            Text('模型')
+            Text(i18n.str($r('app.string.settings_068')))
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
-            TextInput({ placeholder: '模型名称', text: this.asrModel })
+            TextInput({ placeholder: i18n.str($r('app.string.settings_069')), text: this.asrModel })
               .height(40)
               .fontSize(13)
               .fontColor(this.theme.textPrimary)
@@ -889,7 +890,7 @@ export struct SettingsSheet {
               })
 
             if (this.currentAsrPreset().url.length > 0) {
-              Text('前往官网登录并创建 Key →')
+              Text(i18n.str($r('app.string.settings_070')))
                 .fontSize(12)
                 .fontColor(this.theme.primary)
                 .onClick(() => this.openOfficial(this.currentAsrPreset().url))
@@ -901,7 +902,7 @@ export struct SettingsSheet {
               .width('100%')
               .lineHeight(16)
 
-            Text('字幕翻译引擎')
+            Text(i18n.str($r('app.string.settings_071')))
               .fontSize(12)
               .fontColor(this.theme.textSecondary)
               .width('100%')
@@ -923,17 +924,17 @@ export struct SettingsSheet {
 
             if (this.translateProvider !== 'mymemory') {
               Row() {
-                Text('翻译 API Key')
+                Text(i18n.str($r('app.string.settings_072')))
                   .fontSize(12)
                   .fontColor(this.theme.textSecondary)
                   .layoutWeight(1)
-                Text(this.translateKey.trim().length > 0 ? '已配置' : '未配置')
+                Text(this.translateKey.trim().length > 0 ? i18n.str($r('app.string.settings_065')) : i18n.str($r('app.string.settings_066')))
                   .fontSize(11)
                   .fontColor(this.translateKey.trim().length > 0 ? '#2FA866' : this.theme.textMuted)
               }
               .width('100%')
 
-              TextInput({ placeholder: '粘贴翻译服务 API Key', text: this.translateKey })
+              TextInput({ placeholder: i18n.str($r('app.string.settings_073')), text: this.translateKey })
                 .height(40)
                 .fontSize(13)
                 .fontColor(this.theme.textPrimary)
@@ -955,11 +956,11 @@ export struct SettingsSheet {
                   this.translateBaseUrl = v;
                 })
 
-              Text('模型')
+              Text(i18n.str($r('app.string.settings_068')))
                 .fontSize(12)
                 .fontColor(this.theme.textSecondary)
                 .width('100%')
-              TextInput({ placeholder: '模型 ID 或 ep- 接入点', text: this.translateModel })
+              TextInput({ placeholder: i18n.str($r('app.string.settings_074')), text: this.translateModel })
                 .height(40)
                 .fontSize(13)
                 .fontColor(this.theme.textPrimary)
@@ -969,7 +970,7 @@ export struct SettingsSheet {
                 })
 
               if (this.currentTranslatePreset().url.length > 0) {
-                Text('前往官网登录并创建 Key →')
+                Text(i18n.str($r('app.string.settings_070')))
                   .fontSize(12)
                   .fontColor(this.theme.primary)
                   .onClick(() => this.openOfficial(this.currentTranslatePreset().url))
@@ -989,14 +990,14 @@ export struct SettingsSheet {
           .border({ width: 1, color: this.theme.border })
 
           // 3. Podcast Index 目录源（Apple 搜索无需密钥）
-          Text('播客目录 · Podcast Index')
+          Text(i18n.str($r('app.string.settings_075')))
             .fontSize(14.5)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
             .width('100%')
 
           Column({ space: 10 }) {
-            Text('Apple Podcasts 搜索无需密钥；Podcast Index 需在 podcastindex.org 免费申请 API Key 与 Secret，填写后在「播客库」搜索时自动聚合。')
+            Text(i18n.str($r('app.string.settings_076')))
               .fontSize(11.5)
               .fontColor(this.theme.textMuted)
               .width('100%')
@@ -1040,7 +1041,7 @@ export struct SettingsSheet {
 
       // 固定底部玻璃操作栏（系统沉浸光感仅对 Tabs 底栏/标题栏/弹窗等生效，自定义底栏使用同规格毛玻璃）
       Column({ space: 6 }) {
-        Button('保存设置')
+        Button(i18n.str($r('app.string.settings_077')))
           .width('100%')
           .height(44)
           .borderRadius(this.theme.radiusPill)

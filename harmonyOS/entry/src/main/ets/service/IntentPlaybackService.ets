@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AudioPlayerService } from './AudioPlayerService';
 import { StorageService } from '../store/StorageService';
@@ -105,7 +106,7 @@ export class IntentPlaybackService {
       hilog.info(0x0000, TAG, `search play: ${fullQuery}`);
       const tracks = await searchMscdTracks(fullQuery, settings, 20);
       if (tracks.length === 0) {
-        return { code: 100060401, message: '未找到相关歌曲' };
+        return { code: 100060401, message: i18n.str($r('app.string.intent_001')) };
       }
       await player.playTrack(tracks[0], settings, tracks);
       return { code: 0, message: 'search playing' };
@@ -118,7 +119,7 @@ export class IntentPlaybackService {
       if (played) {
         return { code: 0, message: 'playlist playing' };
       }
-      return { code: 100060202, message: '歌单不可用或为空' };
+      return { code: 100060202, message: i18n.str($r('app.string.intent_002')) };
     }
 
     // 4) 空实体：后台冷启动一键续播；优先内存当前曲，其次最近播放历史。
@@ -132,7 +133,7 @@ export class IntentPlaybackService {
       await player.playTrack(history[0], settings, history);
       return { code: 0, message: 'history resume' };
     }
-    return { code: 100060401, message: '没有可播放的内容' };
+    return { code: 100060401, message: i18n.str($r('app.string.intent_003')) };
   }
 
   private static async playEntityId(entityId: string, settings: AppSettings): Promise<boolean> {

@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import {
   AppSettings,
   DailyRecommendation,
@@ -55,7 +56,7 @@ export function normalizeText(raw: string): string {
   let out = '';
   for (let i = 0; i < s.length; i++) {
     const ch = s.charAt(i);
-    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || (ch >= '\u4e00' && ch <= '\u9fa5')) {
+    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || (ch >= '一' && ch <= '龥')) {
       out += ch;
     }
   }
@@ -104,7 +105,7 @@ export function buildLocalTasteProfile(input: TasteInput): TasteProfile {
   for (let i = 0; i < input.favorites.length; i++) {
     const f = input.favorites[i];
     bumpArtist(f.artist, 5);
-    bumpTrack(f.title, f.artist, 5, '我喜欢的音乐');
+    bumpTrack(f.title, f.artist, 5, i18n.str($r('app.string.common_014')));
   }
 
   // 歌单成员（优先原始导入信息，未匹配曲目也能贡献口味）。
@@ -116,7 +117,7 @@ export function buildLocalTasteProfile(input: TasteInput): TasteProfile {
       const artist = row.rawArtist || (row.track ? row.track.artist : '');
       if (title) {
         bumpArtist(artist, 2, pl.name);
-        bumpTrack(title, artist, 2, `歌单「${pl.name}」`);
+        bumpTrack(title, artist, 2, i18n.format($r('app.string.recommend_003'), pl.name));
       }
     }
   }
@@ -128,13 +129,13 @@ export function buildLocalTasteProfile(input: TasteInput): TasteProfile {
       const normal = Math.max(0, sig.playCount - sig.completeCount - sig.skipCount);
       const delta = sig.completeCount * 3 + sig.skipCount * -2 + normal;
       bumpArtist(sig.artist, delta);
-      bumpTrack(sig.title, sig.artist, delta, '最近播放');
+      bumpTrack(sig.title, sig.artist, delta, i18n.str($r('app.string.common_015')));
     }
   } else {
     for (let i = 0; i < input.history.length; i++) {
       const h = input.history[i];
       bumpArtist(h.artist, 1);
-      bumpTrack(h.title, h.artist, 1, '最近播放');
+      bumpTrack(h.title, h.artist, 1, i18n.str($r('app.string.common_015')));
     }
   }
 
@@ -213,10 +214,10 @@ interface ColdQuery {
 }
 
 const COLD_START_QUERIES: ColdQuery[] = [
-  { query: '华语流行热门', reason: '新手精选 · 华语热门流行' },
-  { query: '轻音乐纯音乐', reason: '新手精选 · 专注放松纯音' },
-  { query: '深夜民谣', reason: '新手精选 · 深夜民谣故事' },
-  { query: '电子氛围', reason: '新手精选 · 氛围电子节拍' },
+  { query: i18n.str($r('app.string.recommend_004')), reason: i18n.str($r('app.string.recommend_005')) },
+  { query: i18n.str($r('app.string.recommend_006')), reason: i18n.str($r('app.string.recommend_007')) },
+  { query: i18n.str($r('app.string.recommend_008')), reason: i18n.str($r('app.string.recommend_009')) },
+  { query: i18n.str($r('app.string.recommend_010')), reason: i18n.str($r('app.string.recommend_011')) },
 ];
 
 export interface GenerateOptions {
@@ -343,7 +344,7 @@ export async function generateDailyRecommendations(
       const seed = seeds[s];
       const query = `${seed.title} ${seed.artist}`;
       const tracks = await searchTracks(query, opts.settings, randomOffset());
-      const reason = `与你常听的《${seed.title}》相似`;
+      const reason = i18n.format($r('app.string.recommend_012'), seed.title);
       for (let i = 0; i < tracks.length; i++) {
         if (collected.length >= target) {
           break;
@@ -360,8 +361,8 @@ export async function generateDailyRecommendations(
       }
       const artist = artists[a];
       const reason = artist.sourcePlaylist
-        ? `来自歌单「${artist.sourcePlaylist}」· 相似风格`
-        : `因为你常听「${artist.artist}」`;
+        ? i18n.format($r('app.string.recommend_013'), artist.sourcePlaylist)
+        : i18n.format($r('app.string.recommend_014'), artist.artist);
       const tracks = await searchTracks(artist.artist, opts.settings, randomOffset());
       for (let i = 0; i < tracks.length; i++) {
         if (collected.length >= target) {
@@ -380,8 +381,8 @@ export async function generateDailyRecommendations(
         }
         const artist = extra[a];
         const reason = artist.sourcePlaylist
-          ? `基于歌单「${artist.sourcePlaylist}」扩展`
-          : `因为你常听「${artist.artist}」`;
+          ? i18n.format($r('app.string.recommend_015'), artist.sourcePlaylist)
+          : i18n.format($r('app.string.recommend_014'), artist.artist);
         const tracks = await searchTracks(artist.artist, opts.settings, randomOffset());
         for (let i = 0; i < tracks.length; i++) {
           if (collected.length >= target) {

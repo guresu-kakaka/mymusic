@@ -1,0 +1,84 @@
+{
+  "string": [
+    {
+      "name": "cache_001",
+      "value": "缓存服务未初始化"
+    },
+    {
+      "name": "cache_002",
+      "value": "音频下载失败（{0}）"
+    },
+    {
+      "name": "cache_003",
+      "value": "音频文件为空"
+    },
+    {
+      "name": "cache_004",
+      "value": "打开保存选择器失败：{0}"
+    },
+    {
+      "name": "intent_001",
+      "value": "未找到相关歌曲"
+    },
+    {
+      "name": "intent_002",
+      "value": "歌单不可用或为空"
+    },
+    {
+      "name": "intent_003",
+      "value": "没有可播放的内容"
+    },
+    {
+      "name": "recommend_003",
+      "value": "歌单「{0}」"
+    },
+    {
+      "name": "recommend_004",
+      "value": "华语流行热门"
+    },
+    {
+      "name": "recommend_005",
+      "value": "新手精选 · 华语热门流行"
+    },
+    {
+      "name": "recommend_006",
+      "value": "轻音乐纯音乐"
+    },
+    {
+      "name": "recommend_007",
+      "value": "新手精选 · 专注放松纯音"
+    },
+    {
+      "name": "recommend_008",
+      "value": "深夜民谣"
+    },
+    {
+      "name": "recommend_009",
+      "value": "新手精选 · 深夜民谣故事"
+    },
+    {
+      "name": "recommend_010",
+      "value": "电子氛围"
+    },
+    {
+      "name": "recommend_011",
+      "value": "新手精选 · 氛围电子节拍"
+    },
+    {
+      "name": "recommend_012",
+      "value": "与你常听的《{0}》相似"
+    },
+    {
+      "name": "recommend_013",
+      "value": "来自歌单「{0}」· 相似风格"
+    },
+    {
+      "name": "recommend_014",
+      "value": "因为你常听「{0}」"
+    },
+    {
+      "name": "recommend_015",
+      "value": "基于歌单「{0}」扩展"
+    }
+  ]
+}

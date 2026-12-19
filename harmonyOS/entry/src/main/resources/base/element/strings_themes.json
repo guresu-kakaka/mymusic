@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "theme_001",
+      "value": "初号机音响 · EVA-01"
+    },
+    {
+      "name": "theme_002",
+      "value": "黑金特务机关战术仪表盘（默认）"
+    },
+    {
+      "name": "theme_003",
+      "value": "柔雾薰衣草 · Clay"
+    },
+    {
+      "name": "theme_004",
+      "value": "轻盈浅紫立体黏土与玻璃质感"
+    },
+    {
+      "name": "theme_005",
+      "value": "象牙鎏金 · Ivory"
+    },
+    {
+      "name": "theme_006",
+      "value": "温暖米白画廊与香槟金点缀"
+    },
+    {
+      "name": "theme_007",
+      "value": "曜石黑金 · Obsidian"
+    },
+    {
+      "name": "theme_008",
+      "value": "深邃黑曜石与沉稳暖金高对比"
+    },
+    {
+      "name": "theme_009",
+      "value": "终末地工业 · 浅色"
+    },
+    {
+      "name": "theme_010",
+      "value": "高对比工业白底与警戒黄点缀"
+    },
+    {
+      "name": "theme_011",
+      "value": "终末地工业 · 暗色"
+    },
+    {
+      "name": "theme_012",
+      "value": "深灰工业面板与荧光黄战术标线"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { i18n } from '../I18n';
 import { webview } from '@kit.ArkWeb';
 import { http } from '@kit.NetworkKit';
 
@@ -142,7 +143,7 @@ export class JsSandboxService {
         httpStatus: 0,
         httpMs: 0,
         httpPreview: '',
-        error: 'JS 回传结果解析失败',
+        error: i18n.str($r('app.string.jsbox_001')),
       };
       resolve(fail);
     }
@@ -159,7 +160,7 @@ export class JsSandboxService {
         httpStatus: 0,
         httpMs: 0,
         httpPreview: '',
-        error: 'WebView 尚未加载完成',
+        error: i18n.str($r('app.string.jsbox_002')),
       };
       return fail;
     }
@@ -177,7 +178,7 @@ export class JsSandboxService {
             httpStatus: 0,
             httpMs: 0,
             httpPreview: '',
-            error: '自检超时（JS 桥未回调）',
+            error: i18n.str($r('app.string.jsbox_003')),
           };
           resolve(timeout);
         }
@@ -199,7 +200,7 @@ export class JsSandboxService {
         '}' +
         'var reqId="r"+Date.now();' +
         'var timer=setTimeout(function(){' +
-        'finish({httpOk:false,httpStatus:0,httpPreview:"",error:"JS HTTP 回调超时"});' +
+        i18n.str($r('app.string.jsbox_004')) +
         '},8000);' +
         'window.__lxHttpCb=function(id,s){' +
         'if(id!==reqId)return;' +
@@ -224,7 +225,7 @@ export class JsSandboxService {
             httpStatus: 0,
             httpMs: 0,
             httpPreview: '',
-            error: 'runJavaScript 执行失败',
+            error: i18n.str($r('app.string.jsbox_005')),
           };
           resolve(fail);
         }

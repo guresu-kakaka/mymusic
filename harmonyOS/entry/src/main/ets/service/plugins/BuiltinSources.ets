@@ -1,3 +1,4 @@
+import { i18n } from '../I18n';
 import { http } from '@kit.NetworkKit';
 import { MusicPlugin, PluginFeature, TrackItem } from '../../model/Types';
 
@@ -83,7 +84,9 @@ class JamendoPlugin implements MusicPlugin {
   name: string = 'Jamendo CC';
   version: string = '1.0.0';
   author: string = 'Builtin';
-  description: string = 'Creative Commons 免版税独立音乐平台（开箱可用）';
+  get description(): string {
+    return i18n.str($r('app.string.builtin_001'));
+  }
   isBuiltin: boolean = true;
   supportedFeatures: PluginFeature[] = ['search', 'getMediaSource'];
 
@@ -171,7 +174,9 @@ class InternetArchivePlugin implements MusicPlugin {
   name: string = 'Internet Archive';
   version: string = '1.0.0';
   author: string = 'Builtin';
-  description: string = '开源公共领域与免费音频档案库（免 Key）';
+  get description(): string {
+    return i18n.str($r('app.string.builtin_002'));
+  }
   isBuiltin: boolean = true;
   supportedFeatures: PluginFeature[] = ['search', 'getMediaSource'];
 
