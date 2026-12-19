@@ -1,0 +1,220 @@
+{
+  "string": [
+    {
+      "name": "player_001",
+      "value": "已复制错误详情"
+    },
+    {
+      "name": "player_002",
+      "value": "复制失败"
+    },
+    {
+      "name": "player_003",
+      "value": "AI 整段识别 · 时间为估算"
+    },
+    {
+      "name": "player_004",
+      "value": "AI 逐句转写 · 时间轴精确"
+    },
+    {
+      "name": "player_005",
+      "value": "RSS 原生字幕 · 时间轴精确"
+    },
+    {
+      "name": "player_006",
+      "value": "简介分句为估算时间，可能与语音不同步"
+    },
+    {
+      "name": "player_007",
+      "value": "随机"
+    },
+    {
+      "name": "player_008",
+      "value": "单曲"
+    },
+    {
+      "name": "player_009",
+      "value": "顺序"
+    },
+    {
+      "name": "player_010",
+      "value": "双语"
+    },
+    {
+      "name": "player_011",
+      "value": "原文"
+    },
+    {
+      "name": "player_012",
+      "value": "译文"
+    },
+    {
+      "name": "player_013",
+      "value": "仅汉语"
+    },
+    {
+      "name": "player_014",
+      "value": "转写中"
+    },
+    {
+      "name": "player_015",
+      "value": "重新AI转写"
+    },
+    {
+      "name": "player_016",
+      "value": "AI逐句转写"
+    },
+    {
+      "name": "player_017",
+      "value": "翻译中..."
+    },
+    {
+      "name": "player_018",
+      "value": "重试翻译"
+    },
+    {
+      "name": "player_019",
+      "value": "翻译音频"
+    },
+    {
+      "name": "player_020",
+      "value": "正在转写音频..."
+    },
+    {
+      "name": "player_021",
+      "value": "正在生成双语字幕..."
+    },
+    {
+      "name": "player_022",
+      "value": "支持中英 / 中日双语对照精听"
+    },
+    {
+      "name": "player_023",
+      "value": "重试 AI 转写"
+    },
+    {
+      "name": "player_024",
+      "value": "AI 逐句转写（更准）"
+    },
+    {
+      "name": "player_025",
+      "value": "或用节目简介免费生成"
+    },
+    {
+      "name": "player_026",
+      "value": "重试生成字幕"
+    },
+    {
+      "name": "player_027",
+      "value": "立即生成双语字幕"
+    },
+    {
+      "name": "player_028",
+      "value": "配置转写 API Key 后可按音频逐句转写"
+    },
+    {
+      "name": "player_029",
+      "value": "AI精确转写"
+    },
+    {
+      "name": "player_030",
+      "value": "当前音源暂未提供同步歌词"
+    },
+    {
+      "name": "player_031",
+      "value": "已收藏"
+    },
+    {
+      "name": "player_032",
+      "value": "已缓存"
+    },
+    {
+      "name": "player_033",
+      "value": "缓存"
+    },
+    {
+      "name": "player_034",
+      "value": "{0}x 倍速"
+    },
+    {
+      "name": "player_035",
+      "value": "复制诊断"
+    },
+    {
+      "name": "player_036",
+      "value": "重试"
+    },
+    {
+      "name": "player_037",
+      "value": "下一首"
+    },
+    {
+      "name": "player_038",
+      "value": "播放队列 · {0}"
+    },
+    {
+      "name": "player_039",
+      "value": "队列是空的，去首页选歌吧"
+    },
+    {
+      "name": "audioservice_001",
+      "value": "时间: {0}"
+    },
+    {
+      "name": "audioservice_002",
+      "value": "歌曲: {0}"
+    },
+    {
+      "name": "audioservice_003",
+      "value": "(无)"
+    },
+    {
+      "name": "audioservice_004",
+      "value": "类型: {0}"
+    },
+    {
+      "name": "audioservice_005",
+      "value": "版权试听片段"
+    },
+    {
+      "name": "audioservice_006",
+      "value": "网络/播放错误"
+    },
+    {
+      "name": "audioservice_007",
+      "value": "候选: {0} 个; 播放错误={1}; 试听跳过={2}"
+    },
+    {
+      "name": "audioservice_008",
+      "value": "取流诊断: {0}"
+    },
+    {
+      "name": "audioservice_009",
+      "value": "网络波动，正在重试（{0}/2）…"
+    },
+    {
+      "name": "audioservice_010",
+      "value": "该曲仅提供试听片段"
+    },
+    {
+      "name": "audioservice_011",
+      "value": "当前音源暂时无法播放"
+    },
+    {
+      "name": "audioservice_012",
+      "value": "{0}，即将切换下一首（{1}/3）"
+    },
+    {
+      "name": "audioservice_013",
+      "value": "该歌曲为版权曲目，当前音源仅提供试听片段，已尝试全部可用音源；可在设置中更换音源后端"
+    },
+    {
+      "name": "audioservice_014",
+      "value": "音源暂时无法播放（网络异常、播放链接失效或音源接口故障），可点重试或更换音源后端"
+    },
+    {
+      "name": "audioservice_015",
+      "value": "无法解析《{0}》的音频流"
+    }
+  ]
+}

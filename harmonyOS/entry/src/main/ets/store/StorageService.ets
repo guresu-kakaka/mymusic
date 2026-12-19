@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
 import {
@@ -367,7 +368,7 @@ export class StorageService {
       return null;
     }
     const title = raw.title;
-    const artist = raw.artist || '未知歌手';
+    const artist = raw.artist || i18n.str($r('app.string.common_016'));
     const id = raw.id || `legacy_${title}_${artist}`;
     return {
       id: id,

@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 @Component
 export struct EvaBootSplash {
   onFinished: () => void = () => {};
@@ -23,7 +24,7 @@ export struct EvaBootSplash {
 
   build() {
     Column() {
-      Text('初号機 音響システム · HARMONYOS NEXT')
+      Text(i18n.str($r('app.string.boot_001')))
         .fontSize(11)
         .fontColor('#D4B06A')
         .letterSpacing(2)
@@ -32,13 +33,13 @@ export struct EvaBootSplash {
       Blank()
 
       Column({ space: 10 }) {
-        Text('音響再生装置')
+        Text(i18n.str($r('app.string.boot_002')))
           .fontSize(34)
           .fontWeight(FontWeight.Bold)
           .fontColor('#EAE0C8')
           .letterSpacing(4)
 
-        Text('初号機 〇一')
+        Text(i18n.str($r('app.string.boot_003')))
           .fontSize(18)
           .fontWeight(FontWeight.Medium)
           .fontColor('#D4B06A')
@@ -50,7 +51,7 @@ export struct EvaBootSplash {
           .borderRadius(26)
           .margin({ top: 18, bottom: 18 })
 
-        Text('システム起動中')
+        Text(i18n.str($r('app.string.boot_004')))
           .fontSize(14)
           .fontColor('#D4B06A')
           .letterSpacing(3)
@@ -62,7 +63,7 @@ export struct EvaBootSplash {
           .backgroundColor('#2A2C32')
           .margin({ top: 6 })
 
-        Text(`音響回路：接続中  ·  信号同調率：${this.progress}%`)
+        Text(i18n.format($r('app.string.boot_005'), this.progress))
           .fontSize(11)
           .fontColor('#9C9688')
           .margin({ top: 4 })
@@ -71,7 +72,7 @@ export struct EvaBootSplash {
 
       Blank()
 
-      Text('特務機関 音響開発部 監修 · HarmonyOS NEXT Native')
+      Text(i18n.str($r('app.string.boot_006')))
         .fontSize(10)
         .fontColor('#6E6A60')
         .margin({ bottom: 28 })

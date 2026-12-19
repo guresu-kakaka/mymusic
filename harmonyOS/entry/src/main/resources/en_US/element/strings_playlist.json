@@ -1,0 +1,224 @@
+{
+  "string": [
+    {
+      "name": "importwizard_001",
+      "value": "Paste a playlist link or enter a numeric ID first"
+    },
+    {
+      "name": "importwizard_002",
+      "value": "Failed to parse link"
+    },
+    {
+      "name": "importwizard_003",
+      "value": "No tracks recognized. Enter one per line as \"Song - Artist\""
+    },
+    {
+      "name": "importwizard_004",
+      "value": "Batch import playlist ({0} tracks)"
+    },
+    {
+      "name": "importwizard_005",
+      "value": "Matching with MSCD priority {0} / {1}..."
+    },
+    {
+      "name": "importwizard_006",
+      "value": "Match import failed"
+    },
+    {
+      "name": "importwizard_007",
+      "value": "Import Playlist (MSCD Priority)"
+    },
+    {
+      "name": "importwizard_008",
+      "value": "Parse Link / ID"
+    },
+    {
+      "name": "importwizard_009",
+      "value": "Batch Text Import"
+    },
+    {
+      "name": "importwizard_010",
+      "value": "QQ Music"
+    },
+    {
+      "name": "importwizard_011",
+      "value": "Paste a NetEase Cloud / QQ Music playlist link or numeric ID..."
+    },
+    {
+      "name": "importwizard_012",
+      "value": "Parsing..."
+    },
+    {
+      "name": "importwizard_013",
+      "value": "Parse Playlist Tracks"
+    },
+    {
+      "name": "importwizard_014",
+      "value": "One track per line, e.g.:\nSunny Day - Jay Chou\nNocturne - Jay Chou"
+    },
+    {
+      "name": "importwizard_015",
+      "value": "Recognize Tracks"
+    },
+    {
+      "name": "importwizard_016",
+      "value": "{0} tracks recognized"
+    },
+    {
+      "name": "importwizard_017",
+      "value": "Playlist Name"
+    },
+    {
+      "name": "importwizard_018",
+      "value": "Matching and importing..."
+    },
+    {
+      "name": "importwizard_019",
+      "value": "Start MSCD-Priority Match & Import"
+    },
+    {
+      "name": "playlist_001",
+      "value": "Kugou Music"
+    },
+    {
+      "name": "playlist_002",
+      "value": "Local Playlist"
+    },
+    {
+      "name": "playlist_003",
+      "value": "Add to Playlist · {0}"
+    },
+    {
+      "name": "playlist_004",
+      "value": "Add to Playlist · {0} selected"
+    },
+    {
+      "name": "playlist_005",
+      "value": "MSCD rematching ({0}/{1}): {2}"
+    },
+    {
+      "name": "playlist_006",
+      "value": "Rematch complete: {0} newly matched"
+    },
+    {
+      "name": "playlist_007",
+      "value": "Failed to pick image. Please try again."
+    },
+    {
+      "name": "playlist_008",
+      "value": "{0} · {1} tracks"
+    },
+    {
+      "name": "playlist_009",
+      "value": "Play All {0}"
+    },
+    {
+      "name": "playlist_010",
+      "value": "Rematching..."
+    },
+    {
+      "name": "playlist_011",
+      "value": "MSCD Rematch"
+    },
+    {
+      "name": "playlist_012",
+      "value": "Source changed"
+    },
+    {
+      "name": "playlist_013",
+      "value": "Unmatched"
+    },
+    {
+      "name": "playlist_014",
+      "value": "Change Source"
+    },
+    {
+      "name": "playlist_015",
+      "value": "Play All {0} Tracks"
+    },
+    {
+      "name": "playlist_016",
+      "value": "Tap to play the first track"
+    },
+    {
+      "name": "playlist_017",
+      "value": "No offline songs yet"
+    },
+    {
+      "name": "playlist_018",
+      "value": "Tap \"Play Offline\" on the player page to save for offline listening; after downloading, tap \"Export\" above to save to a file."
+    },
+    {
+      "name": "playlist_019",
+      "value": "Add to Favorites"
+    },
+    {
+      "name": "playlist_020",
+      "value": "Add to Playlist"
+    },
+    {
+      "name": "playlist_021",
+      "value": "Deselect All"
+    },
+    {
+      "name": "playlist_022",
+      "value": "Select All"
+    },
+    {
+      "name": "playlist_023",
+      "value": "{0} selected"
+    },
+    {
+      "name": "playlist_024",
+      "value": "Play All"
+    },
+    {
+      "name": "playlist_025",
+      "value": "Search Manually to Change Source (MSCD Priority)"
+    },
+    {
+      "name": "playlist_026",
+      "value": "Close"
+    },
+    {
+      "name": "playlist_027",
+      "value": "Enter song or artist..."
+    },
+    {
+      "name": "playlist_028",
+      "value": "Bind"
+    },
+    {
+      "name": "playlist_029",
+      "value": "No custom playlists yet. Create one on the \"Mine\" page first."
+    },
+    {
+      "name": "importer_001",
+      "value": "Could not extract a playlist ID from the link. Choose \"Copy Link\" when sharing from QQ Music / NetEase Cloud, or paste the numeric playlist ID directly, or use \"Batch Text Import\"."
+    },
+    {
+      "name": "importer_002",
+      "value": "NetEase Cloud playlist {0}"
+    },
+    {
+      "name": "importer_003",
+      "value": "Failed to read public NetEase Cloud playlist tracks. Make sure the playlist is public or use \"Batch Text Import\"."
+    },
+    {
+      "name": "importer_004",
+      "value": "Failed to read public QQ Music tracks (the playlist may be private or deleted). Please use \"Batch Text Import\"."
+    },
+    {
+      "name": "importer_005",
+      "value": "Playlist loaded but no track names were parsed (the QQ API structure may have changed). Please use \"Batch Text Import\"."
+    },
+    {
+      "name": "importer_006",
+      "value": "QQ playlist {0}"
+    },
+    {
+      "name": "importer_007",
+      "value": "Please use \"Batch Text Import\" for this link for now."
+    }
+  ]
+}

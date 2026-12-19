@@ -1,0 +1,68 @@
+{
+  "string": [
+    {
+      "name": "common_001",
+      "value": "Podcasts"
+    },
+    {
+      "name": "common_002",
+      "value": "Favorite"
+    },
+    {
+      "name": "common_003",
+      "value": "Back"
+    },
+    {
+      "name": "common_004",
+      "value": "NetEase Cloud Music"
+    },
+    {
+      "name": "common_005",
+      "value": "Export"
+    },
+    {
+      "name": "common_006",
+      "value": "QQ Music"
+    },
+    {
+      "name": "common_007",
+      "value": "{0} tracks"
+    },
+    {
+      "name": "common_008",
+      "value": "Clear"
+    },
+    {
+      "name": "common_009",
+      "value": "Cancel"
+    },
+    {
+      "name": "common_010",
+      "value": "Search"
+    },
+    {
+      "name": "common_011",
+      "value": "Chinese"
+    },
+    {
+      "name": "common_012",
+      "value": "English"
+    },
+    {
+      "name": "common_013",
+      "value": "Japanese"
+    },
+    {
+      "name": "common_014",
+      "value": "Liked Songs"
+    },
+    {
+      "name": "common_015",
+      "value": "Recently Played"
+    },
+    {
+      "name": "common_016",
+      "value": "Unknown Artist"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { i18n } from '../I18n';
 import { webview } from '@kit.ArkWeb';
 import { http } from '@kit.NetworkKit';
 import { common } from '@kit.AbilityKit';
@@ -206,7 +207,7 @@ export class LxEngine {
       return;
     }
     if (this.context === null) {
-      throw new Error('LX 引擎未初始化（缺少 context）');
+      throw new Error(i18n.str($r('app.string.lx_001')));
     }
     await this.waitPageReady();
     if (this.bridgeCode.length === 0) {
@@ -295,7 +296,7 @@ export class LxEngine {
   async invokeMusicUrl(platform: string, quality: string, info: LxMusicInfo,
     timeoutMs: number = 10000): Promise<string | null> {
     if (this.controller === null) {
-      this.lastError = 'WebView 未挂载';
+      this.lastError = i18n.str($r('app.string.lx_002'));
       return null;
     }
     const requestId: string =
@@ -339,7 +340,7 @@ export class LxEngine {
     if (parsed.url !== undefined && /^https?:\/\//i.test(parsed.url)) {
       pending.resolve(parsed.url.trim());
     } else {
-      this.lastError = parsed.error !== undefined ? parsed.error : '脚本未返回有效地址';
+      this.lastError = parsed.error !== undefined ? parsed.error : i18n.str($r('app.string.lx_003'));
       pending.resolve(null);
     }
   }

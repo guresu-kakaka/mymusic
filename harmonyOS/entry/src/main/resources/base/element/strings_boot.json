@@ -1,0 +1,28 @@
+{
+  "string": [
+    {
+      "name": "boot_001",
+      "value": "初号機 音響システム · HARMONYOS NEXT"
+    },
+    {
+      "name": "boot_002",
+      "value": "音響再生装置"
+    },
+    {
+      "name": "boot_003",
+      "value": "初号機 〇一"
+    },
+    {
+      "name": "boot_004",
+      "value": "システム起動中"
+    },
+    {
+      "name": "boot_005",
+      "value": "音響回路：接続中  ·  信号同調率：{0}%"
+    },
+    {
+      "name": "boot_006",
+      "value": "特務機関 音響開発部 監修 · HarmonyOS NEXT Native"
+    }
+  ]
+}

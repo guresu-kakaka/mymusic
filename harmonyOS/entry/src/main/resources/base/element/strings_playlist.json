@@ -1,0 +1,224 @@
+{
+  "string": [
+    {
+      "name": "importwizard_001",
+      "value": "请先粘贴歌单链接或输入数字 ID"
+    },
+    {
+      "name": "importwizard_002",
+      "value": "链接解析失败"
+    },
+    {
+      "name": "importwizard_003",
+      "value": "未识别到曲目，请每行输入「歌名 - 歌手」"
+    },
+    {
+      "name": "importwizard_004",
+      "value": "批量导入歌单 ({0}首)"
+    },
+    {
+      "name": "importwizard_005",
+      "value": "正在以 MSCD 优先匹配 {0} / {1}..."
+    },
+    {
+      "name": "importwizard_006",
+      "value": "匹配导入失败"
+    },
+    {
+      "name": "importwizard_007",
+      "value": "导入歌单（MSCD 优先匹配）"
+    },
+    {
+      "name": "importwizard_008",
+      "value": "链接 / ID 解析"
+    },
+    {
+      "name": "importwizard_009",
+      "value": "文本批量导入"
+    },
+    {
+      "name": "importwizard_010",
+      "value": "QQ 音乐"
+    },
+    {
+      "name": "importwizard_011",
+      "value": "粘贴网易云/QQ 音乐歌单链接或纯数字 ID..."
+    },
+    {
+      "name": "importwizard_012",
+      "value": "正在解析..."
+    },
+    {
+      "name": "importwizard_013",
+      "value": "解析歌单曲目"
+    },
+    {
+      "name": "importwizard_014",
+      "value": "每行一首，例如：\n晴天 - 周杰伦\n夜曲 - 周杰伦"
+    },
+    {
+      "name": "importwizard_015",
+      "value": "识别曲目"
+    },
+    {
+      "name": "importwizard_016",
+      "value": "已识别 {0} 首曲目"
+    },
+    {
+      "name": "importwizard_017",
+      "value": "歌单名称"
+    },
+    {
+      "name": "importwizard_018",
+      "value": "匹配导入中..."
+    },
+    {
+      "name": "importwizard_019",
+      "value": "开始 MSCD 优先匹配并导入"
+    },
+    {
+      "name": "playlist_001",
+      "value": "酷狗音乐"
+    },
+    {
+      "name": "playlist_002",
+      "value": "本地歌单"
+    },
+    {
+      "name": "playlist_003",
+      "value": "加入歌单 · {0}"
+    },
+    {
+      "name": "playlist_004",
+      "value": "加入歌单 · 已选 {0} 首"
+    },
+    {
+      "name": "playlist_005",
+      "value": "MSCD 补匹配中 ({0}/{1})：{2}"
+    },
+    {
+      "name": "playlist_006",
+      "value": "补匹配完成：新增匹配 {0} 首"
+    },
+    {
+      "name": "playlist_007",
+      "value": "选图失败，请重试"
+    },
+    {
+      "name": "playlist_008",
+      "value": "{0} · {1} 首"
+    },
+    {
+      "name": "playlist_009",
+      "value": "播放全部 {0}"
+    },
+    {
+      "name": "playlist_010",
+      "value": "补匹配中..."
+    },
+    {
+      "name": "playlist_011",
+      "value": "MSCD 补匹配"
+    },
+    {
+      "name": "playlist_012",
+      "value": "已换源"
+    },
+    {
+      "name": "playlist_013",
+      "value": "未匹配"
+    },
+    {
+      "name": "playlist_014",
+      "value": "换源"
+    },
+    {
+      "name": "playlist_015",
+      "value": "播放全部 {0} 首"
+    },
+    {
+      "name": "playlist_016",
+      "value": "点击播放第一首"
+    },
+    {
+      "name": "playlist_017",
+      "value": "还没有缓存歌曲"
+    },
+    {
+      "name": "playlist_018",
+      "value": "在播放页点击「缓存」即可离线保存；缓存后可点上方「导出」保存到文件。"
+    },
+    {
+      "name": "playlist_019",
+      "value": "加入我喜欢"
+    },
+    {
+      "name": "playlist_020",
+      "value": "加入歌单"
+    },
+    {
+      "name": "playlist_021",
+      "value": "取消全选"
+    },
+    {
+      "name": "playlist_022",
+      "value": "全选"
+    },
+    {
+      "name": "playlist_023",
+      "value": "已选 {0} 首"
+    },
+    {
+      "name": "playlist_024",
+      "value": "全部播放"
+    },
+    {
+      "name": "playlist_025",
+      "value": "手动搜索换源（MSCD 优先）"
+    },
+    {
+      "name": "playlist_026",
+      "value": "关闭"
+    },
+    {
+      "name": "playlist_027",
+      "value": "输入歌名或歌手..."
+    },
+    {
+      "name": "playlist_028",
+      "value": "绑定"
+    },
+    {
+      "name": "playlist_029",
+      "value": "还没有自建歌单，可先在“我的”页新建"
+    },
+    {
+      "name": "importer_001",
+      "value": "未能从链接识别歌单 ID：请在 QQ 音乐 / 网易云分享时选择「复制链接」，或直接粘贴歌单数字 ID，也可使用「文本批量导入」"
+    },
+    {
+      "name": "importer_002",
+      "value": "网易云歌单 {0}"
+    },
+    {
+      "name": "importer_003",
+      "value": "未能读取网易云公开歌单曲目，请确认歌单公开或改用「文本批量导入」"
+    },
+    {
+      "name": "importer_004",
+      "value": "未能读取 QQ 音乐公开曲目（歌单可能为私密或已删除），请改用「文本批量导入」"
+    },
+    {
+      "name": "importer_005",
+      "value": "已读取歌单但未解析到曲目名称（QQ 接口结构可能变化），请改用「文本批量导入」"
+    },
+    {
+      "name": "importer_006",
+      "value": "QQ 歌单 {0}"
+    },
+    {
+      "name": "importer_007",
+      "value": "当前链接暂请改用「文本批量导入」"
+    }
+  ]
+}

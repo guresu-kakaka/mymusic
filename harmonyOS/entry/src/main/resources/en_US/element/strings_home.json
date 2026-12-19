@@ -1,0 +1,716 @@
+{
+  "string": [
+    {
+      "name": "home_001",
+      "value": "Mandopop"
+    },
+    {
+      "name": "home_002",
+      "value": "Western"
+    },
+    {
+      "name": "home_003",
+      "value": "Anime"
+    },
+    {
+      "name": "home_004",
+      "value": "For You"
+    },
+    {
+      "name": "home_005",
+      "value": "Popular Hits"
+    },
+    {
+      "name": "home_006",
+      "value": "Jay Chou"
+    },
+    {
+      "name": "home_007",
+      "value": "Eason Chan"
+    },
+    {
+      "name": "home_008",
+      "value": "JJ Lin"
+    },
+    {
+      "name": "home_009",
+      "value": "Mao Buyi"
+    },
+    {
+      "name": "home_010",
+      "value": "Kenshi Yonezu"
+    },
+    {
+      "name": "home_011",
+      "value": "David Tao"
+    },
+    {
+      "name": "home_012",
+      "value": "Accusefive"
+    },
+    {
+      "name": "home_013",
+      "value": "Miyuki Nakajima"
+    },
+    {
+      "name": "home_014",
+      "value": "G.E.M."
+    },
+    {
+      "name": "home_015",
+      "value": "Khalil Fong"
+    },
+    {
+      "name": "home_016",
+      "value": "Faye Wong"
+    },
+    {
+      "name": "home_017",
+      "value": "Stefanie Sun"
+    },
+    {
+      "name": "home_018",
+      "value": "Joker Xue"
+    },
+    {
+      "name": "home_019",
+      "value": "Li Ronghao"
+    },
+    {
+      "name": "home_020",
+      "value": "Mayday"
+    },
+    {
+      "name": "home_021",
+      "value": "Vae Xu"
+    },
+    {
+      "name": "home_022",
+      "value": "Hikaru Utada"
+    },
+    {
+      "name": "home_023",
+      "value": "Official HIGE DANdism"
+    },
+    {
+      "name": "home_024",
+      "value": "Fujii Kaze"
+    },
+    {
+      "name": "home_025",
+      "value": "Ayumi Hamasaki"
+    },
+    {
+      "name": "home_026",
+      "value": "Izumi Sakai"
+    },
+    {
+      "name": "home_027",
+      "value": "Anime Theme Songs"
+    },
+    {
+      "name": "home_028",
+      "value": "Hiroyuki Sawano"
+    },
+    {
+      "name": "home_029",
+      "value": "Yuki Hayashi"
+    },
+    {
+      "name": "home_030",
+      "value": "Yuki Kajiura"
+    },
+    {
+      "name": "home_031",
+      "value": "Shiro Sagisu"
+    },
+    {
+      "name": "home_032",
+      "value": "Attack on Titan"
+    },
+    {
+      "name": "home_033",
+      "value": "Demon Slayer"
+    },
+    {
+      "name": "home_034",
+      "value": "Makoto Shinkai"
+    },
+    {
+      "name": "home_035",
+      "value": "Hidden gems trending today"
+    },
+    {
+      "name": "home_036",
+      "value": "Put on your headphones and switch your mood instantly"
+    },
+    {
+      "name": "home_037",
+      "value": "Press play and you won't want to stop repeating it"
+    },
+    {
+      "name": "home_038",
+      "value": "Easy beats for commuting and zoning out"
+    },
+    {
+      "name": "home_039",
+      "value": "Enduring picks loved by countless music fans"
+    },
+    {
+      "name": "home_040",
+      "value": "Today's Hidden Gems"
+    },
+    {
+      "name": "home_041",
+      "value": "Three Fan Favorites"
+    },
+    {
+      "name": "home_042",
+      "value": "Afternoon Loop Playlist"
+    },
+    {
+      "name": "home_043",
+      "value": "Must-Listens for a Tipsy Night"
+    },
+    {
+      "name": "home_044",
+      "value": "Hidden Melodies · Daily Picks"
+    },
+    {
+      "name": "home_045",
+      "value": "Breeze in Your Headphones · Healing Playlist"
+    },
+    {
+      "name": "home_046",
+      "value": "Highly Rated · Personal Collection"
+    },
+    {
+      "name": "home_047",
+      "value": "Rhythm Roaming · City Evening Breeze"
+    },
+    {
+      "name": "home_048",
+      "value": "Every word and note sinks in; the more you listen, the better it gets"
+    },
+    {
+      "name": "home_049",
+      "value": "Irreplaceable classic voices of Mandopop"
+    },
+    {
+      "name": "home_050",
+      "value": "Every chorus is a footnote to youth"
+    },
+    {
+      "name": "home_051",
+      "value": "Gentle yet powerful vocal performances"
+    },
+    {
+      "name": "home_052",
+      "value": "Three Mandopop Favorites"
+    },
+    {
+      "name": "home_053",
+      "value": "Late-Night Love Song Loop"
+    },
+    {
+      "name": "home_054",
+      "value": "Mandopop Hits Quick Listen"
+    },
+    {
+      "name": "home_055",
+      "value": "Hidden Mandopop Gems"
+    },
+    {
+      "name": "home_056",
+      "value": "Mandopop Picks · Stories in Your Headphones"
+    },
+    {
+      "name": "home_057",
+      "value": "Gentle Voices · Top-Rated Mandopop"
+    },
+    {
+      "name": "home_058",
+      "value": "From the Millennium Onward · Essential Mandopop"
+    },
+    {
+      "name": "home_059",
+      "value": "City Night Walk · Mandopop Atmosphere"
+    },
+    {
+      "name": "home_060",
+      "value": "Both rhythm and production shine"
+    },
+    {
+      "name": "home_061",
+      "value": "Western hits with full-on groove"
+    },
+    {
+      "name": "home_062",
+      "value": "Cinematic soundstage with vivid imagery"
+    },
+    {
+      "name": "home_063",
+      "value": "Western tracks that instantly fire you up"
+    },
+    {
+      "name": "home_064",
+      "value": "Western Hot Picks"
+    },
+    {
+      "name": "home_065",
+      "value": "Three Road-Trip Tracks"
+    },
+    {
+      "name": "home_066",
+      "value": "Moody Western Picks"
+    },
+    {
+      "name": "home_067",
+      "value": "Groovy Pop Quick Listen"
+    },
+    {
+      "name": "home_068",
+      "value": "Western Pop · Quality Melodies"
+    },
+    {
+      "name": "home_069",
+      "value": "Sunset Highway · Relaxed Western Mix"
+    },
+    {
+      "name": "home_070",
+      "value": "High-Energy Beats · Western Charts"
+    },
+    {
+      "name": "home_071",
+      "value": "Tipsy Jazz & Retro Pop Collection"
+    },
+    {
+      "name": "home_072",
+      "value": "Transparent Japanese production with emotional tension"
+    },
+    {
+      "name": "home_073",
+      "value": "As healing as a Japanese drama ending theme"
+    },
+    {
+      "name": "home_074",
+      "value": "Refined, delicate Tokyo city melodies"
+    },
+    {
+      "name": "home_075",
+      "value": "Catchy choruses you remember after one listen"
+    },
+    {
+      "name": "home_076",
+      "value": "Three Japanese Favorites"
+    },
+    {
+      "name": "home_077",
+      "value": "Tokyo Evening Breeze Loop"
+    },
+    {
+      "name": "home_078",
+      "value": "Japanese Hits Quick Listen"
+    },
+    {
+      "name": "home_079",
+      "value": "Gentle Japanese Picks"
+    },
+    {
+      "name": "home_080",
+      "value": "Echoes of Japan · Tenderness and Strength"
+    },
+    {
+      "name": "home_081",
+      "value": "City Pop & Modern Japanese Picks"
+    },
+    {
+      "name": "home_082",
+      "value": "Full of Drama Vibes · Healing Japanese Collection"
+    },
+    {
+      "name": "home_083",
+      "value": "Top-Rated Japanese · Repeat Favorites"
+    },
+    {
+      "name": "home_084",
+      "value": "The intro starts and iconic scenes flash back instantly"
+    },
+    {
+      "name": "home_085",
+      "value": "Epic scores that give you goosebumps"
+    },
+    {
+      "name": "home_086",
+      "value": "Hall-of-fame anime songs beloved by fans"
+    },
+    {
+      "name": "home_087",
+      "value": "Anime melodies where passion meets emotion"
+    },
+    {
+      "name": "home_088",
+      "value": "Fiery Anime Favorites"
+    },
+    {
+      "name": "home_089",
+      "value": "Three Classic Series Tracks"
+    },
+    {
+      "name": "home_090",
+      "value": "Anime Anthem Collection"
+    },
+    {
+      "name": "home_091",
+      "value": "Epic Soundtracks Quick Listen"
+    },
+    {
+      "name": "home_092",
+      "value": "2000s–2020s · Classic Anime Anthems"
+    },
+    {
+      "name": "home_093",
+      "value": "Passion & Soul · Anime Original Soundtracks"
+    },
+    {
+      "name": "home_094",
+      "value": "Healing Series · Gentle Ending Themes"
+    },
+    {
+      "name": "home_095",
+      "value": "Masterpiece Scores · Animated Film Soundtracks"
+    },
+    {
+      "name": "home_096",
+      "value": "{0} × 10k plays"
+    },
+    {
+      "name": "home_097",
+      "value": "{0} × 100M plays"
+    },
+    {
+      "name": "home_098",
+      "value": "{0} plays"
+    },
+    {
+      "name": "home_099",
+      "value": "NetEase Cloud Music · {0} tracks"
+    },
+    {
+      "name": "home_100",
+      "value": "Includes \"{0}\" and {1} more picks"
+    },
+    {
+      "name": "home_101",
+      "value": "Playlist"
+    },
+    {
+      "name": "home_102",
+      "value": "{0} Picks · Tap to Play"
+    },
+    {
+      "name": "home_103",
+      "value": "From the album \"{0}\""
+    },
+    {
+      "name": "home_104",
+      "value": "Loading playlist…"
+    },
+    {
+      "name": "home_105",
+      "value": "Playlist is empty or temporarily unavailable"
+    },
+    {
+      "name": "home_106",
+      "value": "Failed to load playlist. Try again later."
+    },
+    {
+      "name": "home_107",
+      "value": "Playlist not found"
+    },
+    {
+      "name": "home_108",
+      "value": "Already in this playlist"
+    },
+    {
+      "name": "home_109",
+      "value": "Added to \"{0}\""
+    },
+    {
+      "name": "home_110",
+      "value": "Favorited {0} tracks"
+    },
+    {
+      "name": "home_111",
+      "value": "Already in Favorites"
+    },
+    {
+      "name": "home_112",
+      "value": "Added to \"{0}\" ({1} tracks)"
+    },
+    {
+      "name": "home_113",
+      "value": "Removed from Favorites"
+    },
+    {
+      "name": "home_114",
+      "value": "Preparing bilingual subtitles..."
+    },
+    {
+      "name": "home_115",
+      "value": "Could not generate subtitles: the episode summary is empty and no subtitle source is available. Try again later."
+    },
+    {
+      "name": "home_116",
+      "value": "Subtitle generation failed: network or translation service unavailable. Tap to retry."
+    },
+    {
+      "name": "home_117",
+      "value": "Select a provider and enter an API Key in \"Settings → Speech Transcription\" first"
+    },
+    {
+      "name": "home_118",
+      "value": "Preparing audio..."
+    },
+    {
+      "name": "home_119",
+      "value": "AI transcription failed. Try again later."
+    },
+    {
+      "name": "home_120",
+      "value": "{0} tracks"
+    },
+    {
+      "name": "home_121",
+      "value": "Exported {0} tracks to the selected location"
+    },
+    {
+      "name": "home_122",
+      "value": "Successfully exported {0} tracks"
+    },
+    {
+      "name": "home_123",
+      "value": ", {0} failed"
+    },
+    {
+      "name": "home_124",
+      "value": ", {0} files missing"
+    },
+    {
+      "name": "home_125",
+      "value": "Cache file is missing; cannot export"
+    },
+    {
+      "name": "home_126",
+      "value": "Export failed. Try again later."
+    },
+    {
+      "name": "home_127",
+      "value": "Export failed"
+    },
+    {
+      "name": "home_128",
+      "value": "No cache available to export"
+    },
+    {
+      "name": "home_129",
+      "value": "Delete offline cache?"
+    },
+    {
+      "name": "home_130",
+      "value": "This will delete the local audio file for \"{0}\"."
+    },
+    {
+      "name": "home_131",
+      "value": "Delete"
+    },
+    {
+      "name": "home_132",
+      "value": "Offline audio deleted"
+    },
+    {
+      "name": "home_133",
+      "value": "Available offline: \"{0}\""
+    },
+    {
+      "name": "home_134",
+      "value": "Offline download failed. Try again later."
+    },
+    {
+      "name": "home_135",
+      "value": "Clear all cache?"
+    },
+    {
+      "name": "home_136",
+      "value": "This will delete {0} offline tracks."
+    },
+    {
+      "name": "home_137",
+      "value": "Offline audio cleared"
+    },
+    {
+      "name": "home_138",
+      "value": "Offline Cache"
+    },
+    {
+      "name": "home_139",
+      "value": "{0} tracks · {1}"
+    },
+    {
+      "name": "home_140",
+      "value": "No favorite songs yet"
+    },
+    {
+      "name": "home_141",
+      "value": "No playback history yet"
+    },
+    {
+      "name": "home_142",
+      "value": "No playable episodes"
+    },
+    {
+      "name": "home_143",
+      "value": "Enter a playlist name"
+    },
+    {
+      "name": "home_144",
+      "value": "Delete Playlist"
+    },
+    {
+      "name": "home_145",
+      "value": "Delete \"{0}\"? This cannot be undone."
+    },
+    {
+      "name": "home_146",
+      "value": "NetEase"
+    },
+    {
+      "name": "home_147",
+      "value": "Kugou"
+    },
+    {
+      "name": "home_148",
+      "value": "Local"
+    },
+    {
+      "name": "home_149",
+      "value": "Recent Searches"
+    },
+    {
+      "name": "home_150",
+      "value": "Search songs, artists, or albums"
+    },
+    {
+      "name": "home_151",
+      "value": "Searches NetEase Cloud Music; press Enter or tap \"Search\""
+    },
+    {
+      "name": "home_152",
+      "value": "Offline Cache · {0} tracks"
+    },
+    {
+      "name": "home_153",
+      "value": "Exporting"
+    },
+    {
+      "name": "home_154",
+      "value": "No offline cache yet"
+    },
+    {
+      "name": "home_155",
+      "value": "Tap \"Play Offline\" on the player page to listen offline"
+    },
+    {
+      "name": "home_156",
+      "value": "Offline files are stored inside the app; tap \"Export\" at the top right to save them to a file"
+    },
+    {
+      "name": "home_157",
+      "value": "Loading more..."
+    },
+    {
+      "name": "home_158",
+      "value": "No more results"
+    },
+    {
+      "name": "home_159",
+      "value": "Refreshing curated library..."
+    },
+    {
+      "name": "home_160",
+      "value": "You've reached the end"
+    },
+    {
+      "name": "home_161",
+      "value": "Onkyo Unit 01"
+    },
+    {
+      "name": "home_162",
+      "value": "Current style: {0} · Offline cache {1}"
+    },
+    {
+      "name": "home_163",
+      "value": "Recent"
+    },
+    {
+      "name": "home_164",
+      "value": "Import"
+    },
+    {
+      "name": "home_165",
+      "value": "My Playlists {0}"
+    },
+    {
+      "name": "home_166",
+      "value": "No playlists yet"
+    },
+    {
+      "name": "home_167",
+      "value": "Tap \"+\" at the top right to create a local playlist, or import from NetEase Cloud / Apple Music / QQ / Kugou"
+    },
+    {
+      "name": "home_168",
+      "value": "Import Playlist Now"
+    },
+    {
+      "name": "home_169",
+      "value": "Recent Playlists"
+    },
+    {
+      "name": "home_170",
+      "value": "No recently played playlists"
+    },
+    {
+      "name": "home_171",
+      "value": "Search songs, artists, or albums..."
+    },
+    {
+      "name": "home_172",
+      "value": "Refresh"
+    },
+    {
+      "name": "home_173",
+      "value": "Scroll down on Home to discover new music"
+    },
+    {
+      "name": "home_174",
+      "value": "Home"
+    },
+    {
+      "name": "home_175",
+      "value": "Mine"
+    },
+    {
+      "name": "home_176",
+      "value": "New Local Playlist"
+    },
+    {
+      "name": "home_177",
+      "value": "Enter playlist name..."
+    },
+    {
+      "name": "home_178",
+      "value": "Create"
+    }
+  ]
+}

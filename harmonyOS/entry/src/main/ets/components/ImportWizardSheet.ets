@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import {
   AppSettings,
   PlaylistPlatform,
@@ -49,7 +50,7 @@ export struct ImportWizardSheet {
     const raw = this.urlInput.trim();
     console.info(`[QQImport] parse click len=${raw.length} busy=${this.busy} platform=${this.platform}`);
     if (!raw) {
-      this.notice = '请先粘贴歌单链接或输入数字 ID';
+      this.notice = i18n.str($r('app.string.importwizard_001'));
       return;
     }
     if (this.busy) {
@@ -64,7 +65,7 @@ export struct ImportWizardSheet {
       this.parsedMeta = meta;
       this.playlistName = meta.name;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '链接解析失败';
+      const msg = err instanceof Error ? err.message : i18n.str($r('app.string.importwizard_002'));
       console.error(`[QQImport] parse fail: ${msg}`);
       this.notice = msg;
     } finally {
@@ -76,11 +77,11 @@ export struct ImportWizardSheet {
   private handleParseText(): void {
     const tracks: RawImportTrack[] = parseBatchText(this.textInput);
     if (tracks.length === 0) {
-      this.notice = '未识别到曲目，请每行输入「歌名 - 歌手」';
+      this.notice = i18n.str($r('app.string.importwizard_003'));
       return;
     }
     this.notice = '';
-    const name = this.playlistName.trim() || `批量导入歌单 (${tracks.length}首)`;
+    const name = this.playlistName.trim() || i18n.format($r('app.string.importwizard_004'), tracks.length);
     this.playlistName = name;
     this.parsedMeta = {
       platform: this.platform,
@@ -111,11 +112,11 @@ export struct ImportWizardSheet {
         tracks: this.parsedMeta.tracks,
       };
       const built = await buildMatchedPlaylist(metaToUse, this.settings, (done: number, total: number) => {
-        this.progressText = `正在以 MSCD 优先匹配 ${done} / ${total}...`;
+        this.progressText = i18n.format($r('app.string.importwizard_005'), done, total);
       });
       this.onImported(built);
     } catch (err) {
-      this.notice = err instanceof Error ? err.message : '匹配导入失败';
+      this.notice = err instanceof Error ? err.message : i18n.str($r('app.string.importwizard_006'));
     } finally {
       this.busy = false;
       this.matching = false;
@@ -129,7 +130,7 @@ export struct ImportWizardSheet {
         Row() {
           Row({ space: 4 }) {
             AppIcon({ iconResource: $r('app.media.ic_back'), iconSize: 18, iconColor: this.theme.primary })
-            Text('返回')
+            Text(i18n.str($r('app.string.common_003')))
               .fontSize(14)
               .fontColor(this.theme.primary)
           }
@@ -142,7 +143,7 @@ export struct ImportWizardSheet {
           Blank()
         }
         .width('100%')
-        Text('导入歌单（MSCD 优先匹配）')
+        Text(i18n.str($r('app.string.importwizard_007')))
           .fontSize(15.5)
           .fontWeight(FontWeight.Bold)
           .fontColor(this.theme.textPrimary)
@@ -153,7 +154,7 @@ export struct ImportWizardSheet {
       Scroll() {
         Column({ space: 12 }) {
           Row({ space: 8 }) {
-            Button('链接 / ID 解析')
+            Button(i18n.str($r('app.string.importwizard_008')))
               .layoutWeight(1)
               .height(38)
               .backgroundColor(this.mode === 'url' ? this.theme.primary : this.theme.surfaceSoft)
@@ -161,7 +162,7 @@ export struct ImportWizardSheet {
               .onClick(() => {
                 this.mode = 'url';
               })
-            Button('文本批量导入')
+            Button(i18n.str($r('app.string.importwizard_009')))
               .layoutWeight(1)
               .height(38)
               .backgroundColor(this.mode === 'text' ? this.theme.primary : this.theme.surfaceSoft)
@@ -186,7 +187,7 @@ export struct ImportWizardSheet {
             Column({ space: 10 }) {
               Row({ space: 8 }) {
                 ForEach(['netease', 'qq'] as PlaylistPlatform[], (p: PlaylistPlatform) => {
-                  Text(p === 'netease' ? '网易云音乐' : 'QQ 音乐')
+                  Text(p === 'netease' ? i18n.str($r('app.string.common_004')) : i18n.str($r('app.string.importwizard_010')))
                     .fontSize(12)
                     .fontColor(this.platform === p ? this.theme.textOnPrimary : this.theme.textSecondary)
                     .backgroundColor(this.platform === p ? this.theme.primary : this.theme.surfaceSoft)
@@ -199,7 +200,7 @@ export struct ImportWizardSheet {
               }
               .width('100%')
 
-              TextInput({ placeholder: '粘贴网易云/QQ 音乐歌单链接或纯数字 ID...', text: this.urlInput })
+              TextInput({ placeholder: i18n.str($r('app.string.importwizard_011')), text: this.urlInput })
                 .height(44)
                 .fontSize(13.5)
                 .fontColor(this.theme.textPrimary)
@@ -210,7 +211,7 @@ export struct ImportWizardSheet {
                   this.urlInput = v;
                 })
 
-              Button(this.parsing ? '正在解析...' : '解析歌单曲目')
+              Button(this.parsing ? i18n.str($r('app.string.importwizard_012')) : i18n.str($r('app.string.importwizard_013')))
                 .width('100%')
                 .height(42)
                 .enabled(!this.busy)
@@ -227,7 +228,7 @@ export struct ImportWizardSheet {
             .border({ width: 1, color: this.theme.border })
           } else {
             Column({ space: 10 }) {
-              TextArea({ placeholder: '每行一首，例如：\n晴天 - 周杰伦\n夜曲 - 周杰伦', text: this.textInput })
+              TextArea({ placeholder: i18n.str($r('app.string.importwizard_014')), text: this.textInput })
                 .height(140)
                 .fontSize(13)
                 .fontColor(this.theme.textPrimary)
@@ -238,7 +239,7 @@ export struct ImportWizardSheet {
                   this.textInput = v;
                 })
 
-              Button('识别曲目')
+              Button(i18n.str($r('app.string.importwizard_015')))
                 .width('100%')
                 .height(42)
                 .backgroundColor(this.theme.primary)
@@ -253,13 +254,13 @@ export struct ImportWizardSheet {
 
           if (this.parsedMeta && this.parsedMeta.tracks.length > 0) {
             Column({ space: 10 }) {
-              Text(`已识别 ${this.parsedMeta.tracks.length} 首曲目`)
+              Text(i18n.format($r('app.string.importwizard_016'), this.parsedMeta.tracks.length))
                 .fontSize(15)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.theme.textPrimary)
                 .width('100%')
 
-              TextInput({ placeholder: '歌单名称', text: this.playlistName })
+              TextInput({ placeholder: i18n.str($r('app.string.importwizard_017')), text: this.playlistName })
                 .height(42)
                 .fontSize(13.5)
                 .fontColor(this.theme.textPrimary)
@@ -276,7 +277,7 @@ export struct ImportWizardSheet {
                   .width('100%')
               }
 
-              Button(this.matching ? '匹配导入中...' : '开始 MSCD 优先匹配并导入')
+              Button(this.matching ? i18n.str($r('app.string.importwizard_018')) : i18n.str($r('app.string.importwizard_019')))
                 .width('100%')
                 .height(44)
                 .enabled(!this.busy)

@@ -1,0 +1,100 @@
+{
+  "string": [
+    {
+      "name": "builtin_001",
+      "value": "Creative Commons royalty-free independent music platform (works out of the box)"
+    },
+    {
+      "name": "builtin_002",
+      "value": "Open-source public-domain and free audio archive (no API key required)"
+    },
+    {
+      "name": "jsbox_001",
+      "value": "Failed to parse JS bridge result"
+    },
+    {
+      "name": "jsbox_002",
+      "value": "WebView is not ready yet"
+    },
+    {
+      "name": "jsbox_003",
+      "value": "Self-test timed out (JS bridge did not call back)"
+    },
+    {
+      "name": "jsbox_004",
+      "value": "finish({httpOk:false,httpStatus:0,httpPreview:\"\",error:\"JS HTTP callback timed out\"});"
+    },
+    {
+      "name": "jsbox_005",
+      "value": "runJavaScript execution failed"
+    },
+    {
+      "name": "lx_001",
+      "value": "LX engine not initialized (missing context)"
+    },
+    {
+      "name": "lx_002",
+      "value": "WebView not mounted"
+    },
+    {
+      "name": "lx_003",
+      "value": "Script did not return a valid URL"
+    },
+    {
+      "name": "plugin_001",
+      "value": "Doubao Custom [LX]"
+    },
+    {
+      "name": "plugin_002",
+      "value": "Exclusive Sources [LX]"
+    },
+    {
+      "name": "plugin_003",
+      "value": "Changqing SVIP [LX]"
+    },
+    {
+      "name": "plugin_004",
+      "value": "MSCD Source (Meting)"
+    },
+    {
+      "name": "plugin_005",
+      "value": "Custom Source"
+    },
+    {
+      "name": "plugin_006",
+      "value": "NetEase Cloud search with multi-candidate resolution (Meting / wwoyun)"
+    },
+    {
+      "name": "plugin_007",
+      "value": "LX Music custom source (script-based stream resolution)"
+    },
+    {
+      "name": "plugin_008",
+      "value": "Preset"
+    },
+    {
+      "name": "plugin_009",
+      "value": "Source not found"
+    },
+    {
+      "name": "plugin_010",
+      "value": "Built-in sources do not need script updates"
+    },
+    {
+      "name": "plugin_011",
+      "value": "No remote update URL configured"
+    },
+    {
+      "name": "plugin_012",
+      "value": "Updated to "
+    },
+    {
+      "name": "plugin_013",
+      "value": "Download failed"
+    },
+    {
+      "name": "plugin_014",
+      "value": "Update failed: {0}"
+    }
+  ]
+}

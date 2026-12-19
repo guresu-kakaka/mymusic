@@ -1,0 +1,84 @@
+{
+  "string": [
+    {
+      "name": "cache_001",
+      "value": "Cache service not initialized"
+    },
+    {
+      "name": "cache_002",
+      "value": "Audio download failed ({0})"
+    },
+    {
+      "name": "cache_003",
+      "value": "Audio file is empty"
+    },
+    {
+      "name": "cache_004",
+      "value": "Failed to open save picker: {0}"
+    },
+    {
+      "name": "intent_001",
+      "value": "No matching song found"
+    },
+    {
+      "name": "intent_002",
+      "value": "Playlist unavailable or empty"
+    },
+    {
+      "name": "intent_003",
+      "value": "Nothing playable"
+    },
+    {
+      "name": "recommend_003",
+      "value": "Playlist \"{0}\""
+    },
+    {
+      "name": "recommend_004",
+      "value": "Popular Chinese Pop"
+    },
+    {
+      "name": "recommend_005",
+      "value": "Beginner's picks · Popular Chinese Pop"
+    },
+    {
+      "name": "recommend_006",
+      "value": "Light Music & Instrumentals"
+    },
+    {
+      "name": "recommend_007",
+      "value": "Beginner's picks · Relaxing instrumentals"
+    },
+    {
+      "name": "recommend_008",
+      "value": "Late-Night Folk"
+    },
+    {
+      "name": "recommend_009",
+      "value": "Beginner's picks · Late-night folk stories"
+    },
+    {
+      "name": "recommend_010",
+      "value": "Ambient Electronic"
+    },
+    {
+      "name": "recommend_011",
+      "value": "Beginner's picks · Ambient electronic beats"
+    },
+    {
+      "name": "recommend_012",
+      "value": "Similar to \"{0}\" from your listening"
+    },
+    {
+      "name": "recommend_013",
+      "value": "From playlist \"{0}\" · Similar style"
+    },
+    {
+      "name": "recommend_014",
+      "value": "Because you often listen to \"{0}\""
+    },
+    {
+      "name": "recommend_015",
+      "value": "Expanded from playlist \"{0}\""
+    }
+  ]
+}

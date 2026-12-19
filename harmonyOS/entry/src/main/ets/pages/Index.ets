@@ -1,3 +1,4 @@
+import { i18n } from '../service/I18n';
 import {
   AppSettings,
   BilingualSubtitleLine,
@@ -56,7 +57,26 @@ interface CatRect {
   w: number;
 }
 
-const HOME_CATEGORIES: string[] = ['推荐', '播客', '华语', '欧美', '日语', '动漫'];
+const HOME_CATEGORIES: string[] = ['recommend', 'podcast', 'mandarin', 'western', 'japanese', 'anime'];
+
+function categoryLabel(cat: string): string {
+  if (cat === 'podcast') {
+    return i18n.str($r('app.string.common_001'));
+  }
+  if (cat === 'mandarin') {
+    return i18n.str($r('app.string.home_001'));
+  }
+  if (cat === 'western') {
+    return i18n.str($r('app.string.home_002'));
+  }
+  if (cat === 'japanese') {
+    return i18n.str($r('app.string.common_013'));
+  }
+  if (cat === 'anime') {
+    return i18n.str($r('app.string.home_003'));
+  }
+  return i18n.str($r('app.string.home_004'));
+}
 
 const SEARCH_PAGE_SIZE: number = 20;
 
@@ -93,11 +113,11 @@ function fadeTransition(): TransitionEffect {
 
 // 对齐安卓 discoveryFeed：每个分类维护一组轮转关键词，每页取两个词。
 const CATEGORY_SEEDS: Record<string, string[]> = {
-  '推荐': ['热门流行', '周杰伦', 'YOASOBI', '陈奕迅', 'Vaundy', 'Coldplay', '林俊杰', 'Adele', '毛不易', '米津玄师', '陶喆', 'Taylor Swift', '告五人', '中岛美雪'],
-  '华语': ['周杰伦', '林俊杰', '陈奕迅', '邓紫棋', '陶喆', '方大同', '毛不易', '告五人', '王菲', '孙燕姿', '薛之谦', '李荣浩', '五月天', '许嵩'],
-  '欧美': ['Coldplay', 'Taylor Swift', 'Adele', 'The Weeknd', 'Bruno Mars', 'Lana Del Rey', 'Ed Sheeran', 'Billie Eilish', 'Imagine Dragons', 'Maroon 5', 'Charlie Puth', 'Dua Lipa'],
-  '日语': ['米津玄师', 'Vaundy', 'YOASOBI', '宇多田光', '中岛美雪', 'Aimer', 'Official髭男dism', 'King Gnu', '藤井风', 'RADWIMPS', '滨崎步', '坂井泉水'],
-  '动漫': ['动漫主题曲', '泽野弘之', 'LiSA', 'YOASOBI', 'Aimer', '林友树', '梶浦由记', 'RADWIMPS', '鹭巢诗郎', '进击的巨人', '鬼灭之刃', '新海诚'],
+  'recommend': [i18n.str($r('app.string.home_005')), i18n.str($r('app.string.home_006')), 'YOASOBI', i18n.str($r('app.string.home_007')), 'Vaundy', 'Coldplay', i18n.str($r('app.string.home_008')), 'Adele', i18n.str($r('app.string.home_009')), i18n.str($r('app.string.home_010')), i18n.str($r('app.string.home_011')), 'Taylor Swift', i18n.str($r('app.string.home_012')), i18n.str($r('app.string.home_013'))],
+  'mandarin': [i18n.str($r('app.string.home_006')), i18n.str($r('app.string.home_008')), i18n.str($r('app.string.home_007')), i18n.str($r('app.string.home_014')), i18n.str($r('app.string.home_011')), i18n.str($r('app.string.home_015')), i18n.str($r('app.string.home_009')), i18n.str($r('app.string.home_012')), i18n.str($r('app.string.home_016')), i18n.str($r('app.string.home_017')), i18n.str($r('app.string.home_018')), i18n.str($r('app.string.home_019')), i18n.str($r('app.string.home_020')), i18n.str($r('app.string.home_021'))],
+  'western': ['Coldplay', 'Taylor Swift', 'Adele', 'The Weeknd', 'Bruno Mars', 'Lana Del Rey', 'Ed Sheeran', 'Billie Eilish', 'Imagine Dragons', 'Maroon 5', 'Charlie Puth', 'Dua Lipa'],
+  'japanese': [i18n.str($r('app.string.home_010')), 'Vaundy', 'YOASOBI', i18n.str($r('app.string.home_022')), i18n.str($r('app.string.home_013')), 'Aimer', i18n.str($r('app.string.home_023')), 'King Gnu', i18n.str($r('app.string.home_024')), 'RADWIMPS', i18n.str($r('app.string.home_025')), i18n.str($r('app.string.home_026'))],
+  'anime': [i18n.str($r('app.string.home_027')), i18n.str($r('app.string.home_028')), 'LiSA', 'YOASOBI', 'Aimer', i18n.str($r('app.string.home_029')), i18n.str($r('app.string.home_030')), 'RADWIMPS', i18n.str($r('app.string.home_031')), i18n.str($r('app.string.home_032')), i18n.str($r('app.string.home_033')), i18n.str($r('app.string.home_034'))],
 };
 const FEED_PAGE_SIZE = 12;
 const FEED_MAX_PAGES = 15;
@@ -126,30 +146,30 @@ interface CategoryCopy {
 }
 
 const CATEGORY_COPY: Record<string, CategoryCopy> = {
-  '推荐': {
-    taglines: ['今日循环率飙升的宝藏单曲', '戴上耳机，瞬间切换心情', '旋律一响就忍不住单曲循环', '适合通勤与放空的惬意节拍', '被无数乐迷私藏的耐听之选'],
-    trios: ['今日私藏精选', '乐迷私藏三曲', '午后循环歌单', '夜色微醺必听'],
-    collections: ['宝藏旋律 · 每日精选合集', '耳机里的微风 · 治愈系歌单', '高分耐听 · 私人珍藏歌单', '节奏漫游 · 城市晚风曲集'],
+  'recommend': {
+    taglines: [i18n.str($r('app.string.home_035')), i18n.str($r('app.string.home_036')), i18n.str($r('app.string.home_037')), i18n.str($r('app.string.home_038')), i18n.str($r('app.string.home_039'))],
+    trios: [i18n.str($r('app.string.home_040')), i18n.str($r('app.string.home_041')), i18n.str($r('app.string.home_042')), i18n.str($r('app.string.home_043'))],
+    collections: [i18n.str($r('app.string.home_044')), i18n.str($r('app.string.home_045')), i18n.str($r('app.string.home_046')), i18n.str($r('app.string.home_047'))],
   },
-  '华语': {
-    taglines: ['词曲皆入心，越听越有味道', '华语流行不可替代的经典声线', '每一句副歌都是青春的注脚', '温柔而有力量的人声演绎'],
-    trios: ['华语私藏三曲', '深夜情歌循环', '华语金曲速听', '宝藏华语精选'],
-    collections: ['华语精选 · 耳机里的故事感', '温柔人声 · 华语高分流行集', '千禧至今 · 必听华语旋律', '城市夜归 · 华语氛围歌单'],
+  'mandarin': {
+    taglines: [i18n.str($r('app.string.home_048')), i18n.str($r('app.string.home_049')), i18n.str($r('app.string.home_050')), i18n.str($r('app.string.home_051'))],
+    trios: [i18n.str($r('app.string.home_052')), i18n.str($r('app.string.home_053')), i18n.str($r('app.string.home_054')), i18n.str($r('app.string.home_055'))],
+    collections: [i18n.str($r('app.string.home_056')), i18n.str($r('app.string.home_057')), i18n.str($r('app.string.home_058')), i18n.str($r('app.string.home_059'))],
   },
-  '欧美': {
-    taglines: ['节奏与编曲质感双在线', '律动满分的欧美热门单曲', '极具画面感的电影级声场', '一秒点燃状态的欧美佳作'],
-    trios: ['欧美热歌私藏', '公路兜风三曲', '氛围欧美精选', '律动流行速听'],
-    collections: ['欧美流行 · 质感旋律精选', '日落公路 · 欧美松弛感合集', '高能节拍 · 欧美热榜歌单', '微醺爵士与复古流行合集'],
+  'western': {
+    taglines: [i18n.str($r('app.string.home_060')), i18n.str($r('app.string.home_061')), i18n.str($r('app.string.home_062')), i18n.str($r('app.string.home_063'))],
+    trios: [i18n.str($r('app.string.home_064')), i18n.str($r('app.string.home_065')), i18n.str($r('app.string.home_066')), i18n.str($r('app.string.home_067'))],
+    collections: [i18n.str($r('app.string.home_068')), i18n.str($r('app.string.home_069')), i18n.str($r('app.string.home_070')), i18n.str($r('app.string.home_071'))],
   },
-  '日语': {
-    taglines: ['日系通透编曲与情绪张力', '像日剧片尾曲一样治愈人心', '精致细腻的东京都市旋律', '听一遍就能记住的抓耳副歌'],
-    trios: ['日音私藏三曲', '东京晚风循环', '日系神曲速听', '温柔日音推荐'],
-    collections: ['日音回响 · 温柔与力量并存', 'City Pop 与现代日系精选', '日剧感满满 · 治愈日语曲集', '高分日音 · 单曲循环合集'],
+  'japanese': {
+    taglines: [i18n.str($r('app.string.home_072')), i18n.str($r('app.string.home_073')), i18n.str($r('app.string.home_074')), i18n.str($r('app.string.home_075'))],
+    trios: [i18n.str($r('app.string.home_076')), i18n.str($r('app.string.home_077')), i18n.str($r('app.string.home_078')), i18n.str($r('app.string.home_079'))],
+    collections: [i18n.str($r('app.string.home_080')), i18n.str($r('app.string.home_081')), i18n.str($r('app.string.home_082')), i18n.str($r('app.string.home_083'))],
   },
-  '动漫': {
-    taglines: ['前奏一响，名场面瞬间浮现', '燃到起鸡皮疙瘩的史诗配乐', '二次元乐迷公认的殿堂级神曲', '热血与感动交织的动漫旋律'],
-    trios: ['燃向动漫私藏', '经典番剧三曲', '二次元神曲集', '史诗原声速听'],
-    collections: ['00-20年代 · 经典动漫神曲集', '热血燃魂 · 动漫原声精选', '治愈番剧 · 温柔片尾曲合集', '神级配乐 · 动画电影原声集'],
+  'anime': {
+    taglines: [i18n.str($r('app.string.home_084')), i18n.str($r('app.string.home_085')), i18n.str($r('app.string.home_086')), i18n.str($r('app.string.home_087'))],
+    trios: [i18n.str($r('app.string.home_088')), i18n.str($r('app.string.home_089')), i18n.str($r('app.string.home_090')), i18n.str($r('app.string.home_091'))],
+    collections: [i18n.str($r('app.string.home_092')), i18n.str($r('app.string.home_093')), i18n.str($r('app.string.home_094')), i18n.str($r('app.string.home_095'))],
   },
 };
 
@@ -168,18 +188,18 @@ function pseudoLikes(seed: string): string {
 }
 
 function pseudoPlays(seed: string): string {
-  return `${((feedHash(seed) % 480) + 45).toFixed(1)}W 播放`;
+  return i18n.format($r('app.string.home_096'), ((feedHash(seed) % 480) + 45).toFixed(1));
 }
 
 /** 真实播放量格式化：万 / 亿。 */
 function formatPlayCount(n: number): string {
   if (n >= 100000000) {
-    return `${(n / 100000000).toFixed(1)}亿 播放`;
+    return i18n.format($r('app.string.home_097'), (n / 100000000).toFixed(1));
   }
   if (n >= 10000) {
-    return `${(n / 10000).toFixed(1)}W 播放`;
+    return i18n.format($r('app.string.home_096'), (n / 10000).toFixed(1));
   }
-  return `${n} 播放`;
+  return i18n.format($r('app.string.home_098'), n);
 }
 
 /** 卡片副标题优先展示个性化推荐理由，无理由时回退到分类文案。 */
@@ -206,7 +226,7 @@ function buildFeedCards(
   reasons?: Map<string, string>,
   recommend?: NeteaseRecommendPlaylist[]
 ): FeedCard[] {
-  const copy: CategoryCopy = CATEGORY_COPY[cat] ?? CATEGORY_COPY['推荐'];
+  const copy: CategoryCopy = CATEGORY_COPY[cat] ?? CATEGORY_COPY['recommend'];
   const cards: FeedCard[] = [];
   let cursor = 0;
   const prefix = `${cat}_p${page}_s${seedOffset}`;
@@ -233,7 +253,7 @@ function buildFeedCards(
     cursor += Math.min(3, colTracks.length);
     const lead = colTracks[0] as TrackItem;
     // 推荐分类优先用真实网易云歌单填充合集卡；其他分类或接口失败时回退本地切片。
-    const rp = cat === '推荐' && recommend && recommend.length > page ? recommend[page] : null;
+    const rp = cat === 'recommend' && recommend && recommend.length > page ? recommend[page] : null;
     const card: FeedCard = {
       id: rp ? `${prefix}_col_real_${rp.id}` : `${prefix}_col_${lead.id}`,
       kind: 'collection',
@@ -241,13 +261,13 @@ function buildFeedCards(
       subtitle: rp
         ? (rp.description && rp.description.trim().length > 0
           ? rp.description
-          : `网易云音乐 · ${rp.trackCount} 首`)
+          : i18n.format($r('app.string.home_099'), rp.trackCount))
         : pickReason(
           reasons,
           lead.id,
-          `包含「${lead.title}」等 ${colTracks.length} 首精选`
+          i18n.format($r('app.string.home_100'), lead.title, colTracks.length)
         ),
-      badge: '歌单',
+      badge: i18n.str($r('app.string.home_101')),
       coverUrl: rp && rp.coverUrl.length > 0 ? rp.coverUrl : lead.coverUrl,
       playsLabel: rp ? formatPlayCount(rp.playCount) : pseudoPlays(lead.title),
       likesLabel: '',
@@ -267,7 +287,7 @@ function buildFeedCards(
       id: `${prefix}_trio_${lead.id}`,
       kind: 'trio',
       title: copy.trios[(page + seedOffset) % copy.trios.length],
-      subtitle: pickReason(reasons, lead.id, `${cat}精选 · 点击即播`),
+      subtitle: pickReason(reasons, lead.id, i18n.format($r('app.string.home_102'), categoryLabel(cat))),
       badge: '',
       coverUrl: '',
       playsLabel: '',
@@ -280,11 +300,11 @@ function buildFeedCards(
 
   let remainIdx = 0;
   // 推荐分类放宽单曲卡数量，避免一页很快到底；其他分类保持原有节奏。
-  const maxRemain = cat === '推荐' ? 14 : 6;
+  const maxRemain = cat === 'recommend' ? 14 : 6;
   while (cursor < fresh.length && remainIdx < maxRemain) {
     const t = fresh[cursor++];
     const fallbackTagline = t.album && t.album !== t.title
-      ? `收录于《${t.album}》`
+      ? i18n.format($r('app.string.home_103'), t.album)
       : copy.taglines[(page + remainIdx + 1) % copy.taglines.length];
     const tagline = pickReason(reasons, t.id, fallbackTagline);
     const card: FeedCard = {
@@ -305,7 +325,7 @@ function buildFeedCards(
 
   // 推荐分类：把其余真实歌单按“每 3 张歌曲卡”穿插进瀑布流（最多 8 个），
   // 避免全部堆在列表末尾导致首屏只有一个歌单；穿插后仍有剩余的追加到末尾。
-  if (cat === '推荐' && page === 0 && recommend && recommend.length > 1) {
+  if (cat === 'recommend' && page === 0 && recommend && recommend.length > 1) {
     const recQueue = recommend.slice(1, 9);
     const merged: FeedCard[] = [];
     let recIdx = 0;
@@ -317,8 +337,8 @@ function buildFeedCards(
         title: rp.name,
         subtitle: rp.description && rp.description.trim().length > 0
           ? rp.description
-          : `网易云音乐 · ${rp.trackCount} 首`,
-        badge: '歌单',
+          : i18n.format($r('app.string.home_099'), rp.trackCount),
+        badge: i18n.str($r('app.string.home_101')),
         coverUrl: rp.coverUrl,
         playsLabel: formatPlayCount(rp.playCount),
         likesLabel: '',
@@ -519,7 +539,7 @@ struct Index {
     PluginManager.getInstance().setContext(abilityCtx);
     void PluginManager.getInstance().seedBundledLx(abilityCtx);
 
-    void this.loadHomeCategory('推荐');
+    void this.loadHomeCategory('recommend');
   }
 
   aboutToDisappear(): void {
@@ -582,7 +602,7 @@ struct Index {
   }
 
   private async loadHomeCategory(cat: string): Promise<void> {
-    if (cat === '播客') {
+    if (cat === 'podcast') {
       return;
     }
     const isFirstLoad = this.feedTracks.length === 0;
@@ -596,7 +616,7 @@ struct Index {
     this.feedEmptyStreak = 0;
     // 推荐分类首次进入时拉真实歌单（失败返回空数组，不阻塞歌曲流）；
     // 之后切回该分类直接用缓存，避免重复网络请求拖慢切换。
-    if (cat === '推荐' && this.recommendPlaylists.length === 0) {
+    if (cat === 'recommend' && this.recommendPlaylists.length === 0) {
       this.recommendPlaylists = await this.loadRecommendPlaylists();
     }
     // 切换分类时保留旧列表，先淡出；新数据到达后再淡入，避免清空 + 转圈的硬切。
@@ -605,7 +625,7 @@ struct Index {
         this.feedFade = 0;
       });
     }
-    if (cat === '推荐') {
+    if (cat === 'recommend') {
       await this.fetchPersonalFeed(true);
     } else {
       await this.fetchFeedPage(cat, true);
@@ -637,7 +657,7 @@ struct Index {
       });
     }
     const cat = HOME_CATEGORIES[idx];
-    if (cat === '播客') {
+    if (cat === 'podcast') {
       // 播客为本地内容：旧视图先淡出，再切换并淡入上移，避免硬切。
       animateTo({ duration: 170, curve: Curve.EaseIn }, () => {
         this.feedFade = 0;
@@ -659,7 +679,7 @@ struct Index {
       return;
     }
     const cat = HOME_CATEGORIES[this.homeCatIndex];
-    if (cat === '播客') {
+    if (cat === 'podcast') {
       // 播客为本地内容，不做在线分页。
       return;
     }
@@ -671,7 +691,7 @@ struct Index {
   // 对齐安卓 discoveryFeed：每页轮转两个关键词、各取 12 首，交错后按「歌名|歌手」去重。
   private async fetchFeedPage(cat: string, isReset: boolean): Promise<void> {
     const requestId = ++this.feedRequestId;
-    const seeds = CATEGORY_SEEDS[cat] ?? ['周杰伦'];
+    const seeds = CATEGORY_SEEDS[cat] ?? [i18n.str($r('app.string.home_006'))];
     const page = this.feedPage;
     const qIdx1 = (this.feedSeedOffset + page * 2) % seeds.length;
     const qIdx2 = (this.feedSeedOffset + page * 2 + 1) % seeds.length;
@@ -715,7 +735,7 @@ struct Index {
     }
 
     // 真实歌单只在推荐首屏（reset）穿插；触底追加页不再重复插入同一批歌单。
-    const playlistArg = cat === '推荐' && isReset ? this.recommendPlaylists : undefined;
+    const playlistArg = cat === 'recommend' && isReset ? this.recommendPlaylists : undefined;
     const newCards = buildFeedCards(cat, page, this.feedSeedOffset, fresh, undefined, playlistArg);
     if (isReset) {
       this.feedTracks = fresh;
@@ -732,7 +752,7 @@ struct Index {
     } else {
       this.feedEmptyStreak = 0;
     }
-    if (cat === '推荐') {
+    if (cat === 'recommend') {
       // 推荐不设固定页数上限：只要还有去重后的新歌就继续；连续 3 页无新增才停止。
       this.feedHasMore = this.feedEmptyStreak < 3;
     } else {
@@ -778,7 +798,7 @@ struct Index {
       }
 
       const cards = buildFeedCards(
-        '推荐',
+        'recommend',
         0,
         this.feedSeedOffset,
         fresh,
@@ -800,7 +820,7 @@ struct Index {
     } catch (e) {
       // 个性化生成失败时回退到原关键词推荐，保证首页不空白。
       if (requestId === this.feedRequestId) {
-        await this.fetchFeedPage('推荐', true);
+        await this.fetchFeedPage('recommend', true);
       }
     }
   }
@@ -823,11 +843,11 @@ struct Index {
       return;
     }
     this.openingOnlinePlaylist = true;
-    promptAction.showToast({ message: '正在加载歌单…', duration: 1500 });
+    promptAction.showToast({ message: i18n.str($r('app.string.home_104')), duration: 1500 });
     try {
       const meta = await fetchExternalPlaylist(playlistId, 'netease');
       if (!meta.tracks || meta.tracks.length === 0) {
-        promptAction.showToast({ message: '歌单为空或暂时无法读取', duration: 2000 });
+        promptAction.showToast({ message: i18n.str($r('app.string.home_105')), duration: 2000 });
         return;
       }
       const built = buildNeteaseDirectPlaylist(meta);
@@ -856,7 +876,7 @@ struct Index {
       this.setActivePlaylist(built.id);
     } catch (e) {
       console.error(`[NeteaseRec] open playlist failed: ${(e as Error)?.message ?? e}`);
-      promptAction.showToast({ message: '歌单加载失败，请稍后重试', duration: 2000 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_106')), duration: 2000 });
     } finally {
       this.openingOnlinePlaylist = false;
     }
@@ -955,13 +975,13 @@ struct Index {
   private addTrackToPlaylist(track: TrackItem, playlistId: string): void {
     const idx = this.playlists.findIndex((p: UserPlaylist) => p.id === playlistId);
     if (idx < 0) {
-      promptAction.showToast({ message: '歌单不存在', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_107')), duration: 1800 });
       return;
     }
     const target = this.playlists[idx];
     const already = target.items.some((r: PlaylistTrackRow) => r.track && r.track.id === track.id);
     if (already) {
-      promptAction.showToast({ message: '已在该歌单中', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_108')), duration: 1800 });
       return;
     }
     const row: PlaylistTrackRow = {
@@ -989,7 +1009,7 @@ struct Index {
     };
     this.playlists = next;
     StorageService.getInstance().savePlaylists(next);
-    promptAction.showToast({ message: `已加入「${target.name}」`, duration: 1800 });
+    promptAction.showToast({ message: i18n.format($r('app.string.home_109'), target.name), duration: 1800 });
   }
 
   private buildTrackRow(track: TrackItem): PlaylistTrackRow {
@@ -1023,14 +1043,14 @@ struct Index {
     if (this.activePlaylistId === 'virtual_fav') {
       this.refreshVirtualFavorites();
     }
-    promptAction.showToast({ message: added > 0 ? `已收藏 ${added} 首` : '已在我喜欢中', duration: 1800 });
+    promptAction.showToast({ message: added > 0 ? i18n.format($r('app.string.home_110'), added) : i18n.str($r('app.string.home_111')), duration: 1800 });
   }
 
   // 批量加入指定自建歌单：已存在的曲目去重跳过。
   private addTracksToPlaylist(tracks: TrackItem[], playlistId: string): void {
     const idx = this.playlists.findIndex((p: UserPlaylist) => p.id === playlistId);
     if (idx < 0) {
-      promptAction.showToast({ message: '歌单不存在', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_107')), duration: 1800 });
       return;
     }
     const target = this.playlists[idx];
@@ -1043,7 +1063,7 @@ struct Index {
       }
     }
     if (newRows.length === 0) {
-      promptAction.showToast({ message: '已在该歌单中', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_108')), duration: 1800 });
       return;
     }
     const newItems = target.items.slice();
@@ -1065,7 +1085,7 @@ struct Index {
     };
     this.playlists = next;
     StorageService.getInstance().savePlaylists(next);
-    promptAction.showToast({ message: `已加入「${target.name}」（${newRows.length} 首）`, duration: 1800 });
+    promptAction.showToast({ message: i18n.format($r('app.string.home_112'), target.name, newRows.length), duration: 1800 });
   }
 
   // 按卡片高度权重贪心分到左右两列，还原安卓错落瀑布流。
@@ -1265,14 +1285,14 @@ struct Index {
     const tracks = this.favorites;
     if (tracks.length === 0) {
       this.setActivePlaylist('');
-      promptAction.showToast({ message: '已取消收藏', duration: 1500 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_113')), duration: 1500 });
       return;
     }
     const createdAt = this.virtualPlaylist ? this.virtualPlaylist.createdAt : Date.now();
     this.virtualPlaylist = this.buildVirtualPlaylist(
       'fav',
-      '我喜欢的音乐',
-      `${tracks.length} 首`,
+      i18n.str($r('app.string.common_014')),
+      i18n.format($r('app.string.common_007'), tracks.length),
       tracks[0].coverUrl,
       tracks,
       createdAt
@@ -1356,7 +1376,7 @@ struct Index {
     this.autoTriedPodcastId = track.id;
     this.translatingPodcast = true;
     this.translateError = '';
-    this.translateStatus = '正在准备双语字幕...';
+    this.translateStatus = i18n.str($r('app.string.home_114'));
     try {
       const lines = await generatePodcastBilingualSubtitles(
         track,
@@ -1366,13 +1386,13 @@ struct Index {
         }
       );
       if (!lines || lines.length === 0) {
-        this.translateError = '未能生成字幕：节目简介为空且无可用字幕源，可稍后重试。';
+        this.translateError = i18n.str($r('app.string.home_115'));
       } else {
         this.bilingualSubtitles = lines;
         StorageService.getInstance().saveTranscript(track.id, lines);
       }
     } catch {
-      this.translateError = '字幕生成失败：网络或翻译服务暂时不可用，可点击重试。';
+      this.translateError = i18n.str($r('app.string.home_116'));
     } finally {
       this.translatingPodcast = false;
       this.translateStatus = '';
@@ -1387,13 +1407,13 @@ struct Index {
     }
     const apiKey = (this.settings.asrApiKey || '').trim();
     if (!apiKey) {
-      this.asrError = '请先在「设置 → 语音转写」选择服务商并填写 API Key';
+      this.asrError = i18n.str($r('app.string.home_117'));
       return;
     }
 
     this.asrBusy = true;
     this.asrError = '';
-    this.asrStatus = '正在准备音频...';
+    this.asrStatus = i18n.str($r('app.string.home_118'));
     const targetId = track.id;
     try {
       const lines = await transcribePodcastAudio(track, this.settings, (msg: string) => {
@@ -1406,7 +1426,7 @@ struct Index {
       }
     } catch (e) {
       if (this.currentTrack?.id === targetId) {
-        this.asrError = e instanceof Error ? e.message : 'AI 转写失败，请稍后重试';
+        this.asrError = e instanceof Error ? e.message : i18n.str($r('app.string.home_119'));
       }
     } finally {
       this.asrBusy = false;
@@ -1714,7 +1734,7 @@ struct Index {
             Blank()
             Row({ space: 3 }) {
               AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 11, iconColor: this.theme.primary })
-              Text(`${card.realTrackCount ?? card.tracks.length}首`)
+              Text(i18n.format($r('app.string.home_120'), card.realTrackCount ?? card.tracks.length))
                 .fontSize(10.5)
                 .fontColor(this.theme.textMuted)
             }
@@ -1986,23 +2006,23 @@ struct Index {
         return;
       }
       if (result.exported > 0 && result.failed === 0 && result.missing === 0) {
-        promptAction.showToast({ message: `已导出 ${result.exported} 首到所选位置`, duration: 2000 });
+        promptAction.showToast({ message: i18n.format($r('app.string.home_121'), result.exported), duration: 2000 });
       } else if (result.exported > 0) {
-        let message = `成功导出 ${result.exported} 首`;
+        let message = i18n.format($r('app.string.home_122'), result.exported);
         if (result.failed > 0) {
-          message += `，${result.failed} 首失败`;
+          message += i18n.format($r('app.string.home_123'), result.failed);
         }
         if (result.missing > 0) {
-          message += `，${result.missing} 首文件缺失`;
+          message += i18n.format($r('app.string.home_124'), result.missing);
         }
         promptAction.showToast({ message, duration: 2400 });
       } else if (result.missing > 0) {
-        promptAction.showToast({ message: '缓存文件已缺失，无法导出', duration: 2200 });
+        promptAction.showToast({ message: i18n.str($r('app.string.home_125')), duration: 2200 });
       } else {
-        promptAction.showToast({ message: '导出失败，请稍后重试', duration: 2200 });
+        promptAction.showToast({ message: i18n.str($r('app.string.home_126')), duration: 2200 });
       }
     } catch (e) {
-      const message = (e as Error)?.message || '导出失败';
+      const message = (e as Error)?.message || i18n.str($r('app.string.home_127'));
       promptAction.showToast({ message, duration: 2400 });
     } finally {
       this.exportingCache = false;
@@ -2011,7 +2031,7 @@ struct Index {
 
   private exportAllCached(): void {
     if (this.cachedTracks.length === 0) {
-      promptAction.showToast({ message: '暂无缓存可导出', duration: 1600 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_128')), duration: 1600 });
       return;
     }
     const ids = this.cachedTracks.map((c: CachedTrack) => c.id);
@@ -2030,17 +2050,17 @@ struct Index {
     if (CacheService.getInstance().isCached(track.id)) {
       try {
         const res = await promptAction.showDialog({
-          title: '删除离线缓存？',
-          message: `将删除《${track.title}》的本地音频文件。`,
+          title: i18n.str($r('app.string.home_129')),
+          message: i18n.format($r('app.string.home_130'), track.title),
           buttons: [
-            { text: '取消', color: this.theme.textSecondary },
-            { text: '删除', color: '#E5484D' },
+            { text: i18n.str($r('app.string.common_009')), color: this.theme.textSecondary },
+            { text: i18n.str($r('app.string.home_131')), color: '#E5484D' },
           ],
         });
         if (res.index === 1) {
           CacheService.getInstance().removeTrack(track.id);
           this.cachedTracks = StorageService.getInstance().loadCachedTracks();
-          promptAction.showToast({ message: '已删除缓存', duration: 1600 });
+          promptAction.showToast({ message: i18n.str($r('app.string.home_132')), duration: 1600 });
         }
       } catch {
         // 用户取消
@@ -2068,9 +2088,9 @@ struct Index {
         this.cacheProgress = ratio;
       });
       this.cachedTracks = StorageService.getInstance().loadCachedTracks();
-      promptAction.showToast({ message: `已缓存《${track.title}》`, duration: 1800 });
+      promptAction.showToast({ message: i18n.format($r('app.string.home_133'), track.title), duration: 1800 });
     } catch {
-      promptAction.showToast({ message: '缓存失败，请稍后重试', duration: 2000 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_134')), duration: 2000 });
     } finally {
       this.cachingId = '';
       this.cacheProgress = 0;
@@ -2087,17 +2107,17 @@ struct Index {
       return;
     }
     promptAction.showDialog({
-      title: '清空全部缓存？',
-      message: `将删除 ${this.cachedTracks.length} 首离线音频。`,
+      title: i18n.str($r('app.string.home_135')),
+      message: i18n.format($r('app.string.home_136'), this.cachedTracks.length),
       buttons: [
-        { text: '取消', color: this.theme.textSecondary },
-        { text: '清空', color: '#E5484D' },
+        { text: i18n.str($r('app.string.common_009')), color: this.theme.textSecondary },
+        { text: i18n.str($r('app.string.common_008')), color: '#E5484D' },
       ],
     }).then((res) => {
       if (res.index === 1) {
         CacheService.getInstance().clearAll();
         this.cachedTracks = [];
-        promptAction.showToast({ message: '已清空缓存', duration: 1600 });
+        promptAction.showToast({ message: i18n.str($r('app.string.home_137')), duration: 1600 });
       }
     });
   }
@@ -2148,24 +2168,24 @@ struct Index {
     let cover = '';
     let tracks: TrackItem[] = [];
     if (key === 'fav') {
-      title = '我喜欢的音乐';
+      title = i18n.str($r('app.string.common_014'));
       tracks = this.favorites;
-      subtitle = `${tracks.length} 首`;
+      subtitle = i18n.format($r('app.string.common_007'), tracks.length);
       cover = tracks.length > 0 ? tracks[0].coverUrl : '';
     } else if (key === 'recent') {
-      title = '最近播放';
+      title = i18n.str($r('app.string.common_015'));
       tracks = this.recentTracks;
-      subtitle = `${tracks.length} 首`;
+      subtitle = i18n.format($r('app.string.common_007'), tracks.length);
       cover = tracks.length > 0 ? tracks[0].coverUrl : '';
     } else {
-      title = '离线缓存';
+      title = i18n.str($r('app.string.home_138'));
       tracks = this.cachedTracks.map((c: CachedTrack) => this.cachedToTrack(c));
-      subtitle = `${tracks.length} 首 · ${this.formatCacheSize(this.cachedBytes())}`;
+      subtitle = i18n.format($r('app.string.home_139'), tracks.length, this.formatCacheSize(this.cachedBytes()));
       cover = tracks.length > 0 ? tracks[0].coverUrl : '';
     }
 
     if (tracks.length === 0 && key !== 'cache') {
-      const emptyMsg = key === 'fav' ? '还没有收藏歌曲' : '还没有播放记录';
+      const emptyMsg = key === 'fav' ? i18n.str($r('app.string.home_140')) : i18n.str($r('app.string.home_141'));
       promptAction.showToast({
         message: emptyMsg,
         duration: 2000,
@@ -2184,7 +2204,7 @@ struct Index {
   private openPodcastEpisodeList(title: string, subtitle: string, cover: string, tracks: TrackItem[]): void {
     if (tracks.length === 0) {
       promptAction.showToast({
-        message: '暂无可播放的单集',
+        message: i18n.str($r('app.string.home_142')),
         duration: 1800,
         bottom: this.currentTrack ? 218 : 120,
       });
@@ -2228,8 +2248,8 @@ struct Index {
     const createdAt = this.virtualPlaylist ? this.virtualPlaylist.createdAt : Date.now();
     this.virtualPlaylist = this.buildVirtualPlaylist(
       'cache',
-      '离线缓存',
-      `${tracks.length} 首 · ${this.formatCacheSize(this.cachedBytes())}`,
+      i18n.str($r('app.string.home_138')),
+      i18n.format($r('app.string.home_139'), tracks.length, this.formatCacheSize(this.cachedBytes())),
       tracks.length > 0 ? tracks[0].coverUrl : '',
       tracks,
       createdAt
@@ -2242,7 +2262,7 @@ struct Index {
     if (this.cachedTracks.length === 0) {
       this.virtualPlaylist = null;
       this.setActivePlaylist('');
-      promptAction.showToast({ message: '已删除缓存', duration: 1600 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_132')), duration: 1600 });
     } else {
       this.refreshVirtualCache();
     }
@@ -2253,11 +2273,11 @@ struct Index {
       return;
     }
     promptAction.showDialog({
-      title: '清空全部缓存？',
-      message: `将删除 ${this.cachedTracks.length} 首离线音频。`,
+      title: i18n.str($r('app.string.home_135')),
+      message: i18n.format($r('app.string.home_136'), this.cachedTracks.length),
       buttons: [
-        { text: '取消', color: this.theme.textSecondary },
-        { text: '清空', color: '#E5484D' },
+        { text: i18n.str($r('app.string.common_009')), color: this.theme.textSecondary },
+        { text: i18n.str($r('app.string.common_008')), color: '#E5484D' },
       ],
     }).then((res) => {
       if (res.index === 1) {
@@ -2265,7 +2285,7 @@ struct Index {
         this.cachedTracks = [];
         this.virtualPlaylist = null;
         this.setActivePlaylist('');
-        promptAction.showToast({ message: '已清空缓存', duration: 1600 });
+        promptAction.showToast({ message: i18n.str($r('app.string.home_137')), duration: 1600 });
       }
     });
   }
@@ -2273,7 +2293,7 @@ struct Index {
   private createPlaylist(): void {
     const name = this.newPlaylistName.trim();
     if (!name) {
-      promptAction.showToast({ message: '请输入歌单名称', duration: 1800 });
+      promptAction.showToast({ message: i18n.str($r('app.string.home_143')), duration: 1800 });
       return;
     }
     const now = Date.now();
@@ -2296,16 +2316,16 @@ struct Index {
 
   private requestDeletePlaylist(pl: UserPlaylist): void {
     AlertDialog.show({
-      title: '删除歌单',
-      message: `确定删除「${pl.name}」吗？此操作不可恢复。`,
+      title: i18n.str($r('app.string.home_144')),
+      message: i18n.format($r('app.string.home_145'), pl.name),
       autoCancel: true,
       alignment: DialogAlignment.Center,
       primaryButton: {
-        value: '取消',
+        value: i18n.str($r('app.string.common_009')),
         action: () => {},
       },
       secondaryButton: {
-        value: '删除',
+        value: i18n.str($r('app.string.home_131')),
         fontColor: this.theme.danger,
         action: () => {
           const next = this.playlists.filter((p) => p.id !== pl.id);
@@ -2318,18 +2338,18 @@ struct Index {
 
   private playlistPlatformLabel(platform: string): string {
     if (platform === 'netease') {
-      return '网易云';
+      return i18n.str($r('app.string.home_146'));
     }
     if (platform === 'qq') {
-      return 'QQ音乐';
+      return i18n.str($r('app.string.common_006'));
     }
     if (platform === 'kugou') {
-      return '酷狗';
+      return i18n.str($r('app.string.home_147'));
     }
     if (platform === 'apple') {
       return 'Apple Music';
     }
-    return '本地';
+    return i18n.str($r('app.string.home_148'));
   }
 
   private quickEntryCount(key: string): number {
@@ -2442,12 +2462,12 @@ struct Index {
     Column({ space: 0 }) {
       if (this.searchHistory.length > 0) {
         Row() {
-          Text('最近搜索')
+          Text(i18n.str($r('app.string.home_149')))
             .fontSize(13)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textSecondary)
           Blank()
-          Text('清空')
+          Text(i18n.str($r('app.string.common_008')))
             .fontSize(12)
             .fontColor(this.theme.textMuted)
             .padding({ left: 8, top: 4, bottom: 4 })
@@ -2476,11 +2496,11 @@ struct Index {
       } else {
         Column({ space: 10 }) {
           AppIcon({ iconResource: $r('app.media.ic_search'), iconSize: 34, iconColor: this.theme.textMuted })
-          Text('输入歌名、歌手或专辑')
+          Text(i18n.str($r('app.string.home_150')))
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
-          Text('支持网易云曲库，回车或点「搜索」')
+          Text(i18n.str($r('app.string.home_151')))
             .fontSize(12)
             .fontColor(this.theme.textSecondary)
         }
@@ -2516,7 +2536,7 @@ struct Index {
           .margin({ top: 10, bottom: 2 })
 
         Row() {
-          Text(`离线缓存 · ${this.cachedTracks.length} 首`)
+          Text(i18n.format($r('app.string.home_152'), this.cachedTracks.length))
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
             .fontColor(this.theme.textPrimary)
@@ -2524,13 +2544,13 @@ struct Index {
           if (this.cachedTracks.length > 0) {
             Row({ space: 3 }) {
               AppIcon({ iconResource: $r('app.media.ic_upload'), iconSize: 13, iconColor: this.theme.primary })
-              Text(this.exportingCache ? '导出中' : '导出')
+              Text(this.exportingCache ? i18n.str($r('app.string.home_153')) : i18n.str($r('app.string.common_005')))
                 .fontSize(12)
                 .fontColor(this.theme.primary)
             }
             .padding({ left: 8, right: 8, top: 4, bottom: 4 })
             .onClick(() => this.exportAllCached())
-            Text('清空')
+            Text(i18n.str($r('app.string.common_008')))
               .fontSize(12.5)
               .fontColor('#E5484D')
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
@@ -2548,14 +2568,14 @@ struct Index {
         if (this.cachedTracks.length === 0) {
           Column({ space: 10 }) {
             AppIcon({ iconResource: $r('app.media.ic_download'), iconSize: 32, iconColor: this.theme.textMuted })
-            Text('暂无离线缓存')
+            Text(i18n.str($r('app.string.home_154')))
               .fontSize(13.5)
               .fontWeight(FontWeight.Medium)
               .fontColor(this.theme.textSecondary)
-            Text('在播放页点击「缓存」即可离线收听')
+            Text(i18n.str($r('app.string.home_155')))
               .fontSize(11.5)
               .fontColor(this.theme.textMuted)
-            Text('缓存保存在应用内，可点右上角「导出」保存到文件')
+            Text(i18n.str($r('app.string.home_156')))
               .fontSize(11)
               .fontColor(this.theme.textMuted)
               .textAlign(TextAlign.Center)
@@ -2737,11 +2757,11 @@ struct Index {
                   Row({ space: 8 }) {
                     if (this.searchLoadingMore) {
                       LoadingProgress().width(18).height(18).color(this.theme.primary)
-                      Text('正在加载更多...')
+                      Text(i18n.str($r('app.string.home_157')))
                         .fontSize(12)
                         .fontColor(this.theme.textMuted)
                     } else if (!this.searchHasMore) {
-                      Text('没有更多结果了')
+                      Text(i18n.str($r('app.string.home_158')))
                         .fontSize(12)
                         .fontColor(this.theme.textMuted)
                     }
@@ -2771,7 +2791,7 @@ struct Index {
           }
         } else if (this.rootTab === 'home') {
           Column({ space: 10 }) {
-            if (HOME_CATEGORIES[this.homeCatIndex] === '播客') {
+            if (HOME_CATEGORIES[this.homeCatIndex] === 'podcast') {
               PodcastView({
                 theme: this.theme,
                 feeds: this.podcastFeeds,
@@ -2800,7 +2820,7 @@ struct Index {
             } else if (this.loadingFeed && this.feedTracks.length === 0) {
               Column({ space: 8 }) {
                 LoadingProgress().width(30).height(30).color(this.theme.primary)
-                Text('正在刷新精选曲库...')
+                Text(i18n.str($r('app.string.home_159')))
                   .fontSize(12.5)
                   .fontColor(this.theme.textSecondary)
               }
@@ -2833,7 +2853,7 @@ struct Index {
                   if (this.loadingMoreFeed) {
                     Row({ space: 8 }) {
                       LoadingProgress().width(20).height(20).color(this.theme.primary)
-                      Text('正在加载更多...')
+                      Text(i18n.str($r('app.string.home_157')))
                         .fontSize(12)
                         .fontColor(this.theme.textSecondary)
                     }
@@ -2841,7 +2861,7 @@ struct Index {
                     .justifyContent(FlexAlign.Center)
                     .padding({ top: 6, bottom: 10 })
                   } else if (!this.feedHasMore && this.feedTracks.length > 0) {
-                    Text('已经到底啦')
+                    Text(i18n.str($r('app.string.home_160')))
                       .fontSize(12)
                       .fontColor(this.theme.textMuted)
                       .width('100%')
@@ -2905,11 +2925,11 @@ struct Index {
                 .height(52)
 
                 Column({ space: 3 }) {
-                  Text('音響再生装置 〇一')
+                  Text(i18n.str($r('app.string.home_161')))
                     .fontSize(16.5)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.theme.textPrimary)
-                  Text(`当前风格：${this.theme.name} · 离线缓存 ${this.formatCacheSize(this.cachedBytes())}`)
+                  Text(i18n.format($r('app.string.home_162'), this.theme.name, this.formatCacheSize(this.cachedBytes())))
                     .fontSize(11.5)
                     .fontColor(this.theme.textSecondary)
                 }
@@ -2927,14 +2947,14 @@ struct Index {
 
               // 四宫格：收藏 / 本地 / 最近 / 导入（整体一张卡片）
               Row() {
-                this.mineQuickEntry($r('app.media.ic_heart'), this.theme.accent, '收藏',
+                this.mineQuickEntry($r('app.media.ic_heart'), this.theme.accent, i18n.str($r('app.string.common_002')),
                   'fav', () => this.openVirtualList('fav'))
-                this.mineQuickEntry($r('app.media.ic_download'), this.theme.success, '本地',
+                this.mineQuickEntry($r('app.media.ic_download'), this.theme.success, i18n.str($r('app.string.home_148')),
                   'cache', () => this.openVirtualList('cache'))
-                this.mineQuickEntry($r('app.media.ic_history'), this.theme.primary, '最近',
+                this.mineQuickEntry($r('app.media.ic_history'), this.theme.primary, i18n.str($r('app.string.home_163')),
                   'recent', () => this.openVirtualList('recent'))
                 this.mineQuickEntry($r('app.media.ic_upload'),
-                  this.theme.isDark ? '#5B9DFF' : '#2F7FE0', '导入', 'import',
+                  this.theme.isDark ? '#5B9DFF' : '#2F7FE0', i18n.str($r('app.string.home_164')), 'import',
                   () => this.setImportVisible(true))
               }
               .width('100%')
@@ -2948,7 +2968,7 @@ struct Index {
 
               // 我的歌单：标题 + 新建（导入入口保留在上方四宫格）
               Row() {
-                Text(`我的歌单 ${this.playlists.length}`)
+                Text(i18n.format($r('app.string.home_165'), this.playlists.length))
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.theme.textPrimary)
@@ -2971,16 +2991,16 @@ struct Index {
               if (this.playlists.length === 0) {
                 Column({ space: 10 }) {
                   AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 34, iconColor: this.theme.textMuted })
-                  Text('还没有歌单')
+                  Text(i18n.str($r('app.string.home_166')))
                     .fontSize(14.5)
                     .fontWeight(FontWeight.Bold)
                     .fontColor(this.theme.textPrimary)
-                  Text('点击右上角「+」新建本地歌单，或导入网易云 / Apple Music / QQ / 酷狗歌单')
+                  Text(i18n.str($r('app.string.home_167')))
                     .fontSize(12)
                     .fontColor(this.theme.textSecondary)
                     .textAlign(TextAlign.Center)
                     .lineHeight(18)
-                  Text('立即导入歌单')
+                  Text(i18n.str($r('app.string.home_168')))
                     .fontSize(13)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.theme.textOnPrimary)
@@ -3027,7 +3047,7 @@ struct Index {
                             .fontWeight(FontWeight.Bold)
                             .fontColor(this.theme.textPrimary)
                             .maxLines(1)
-                          Text(`${pl.items.length} 首 · ${this.playlistPlatformLabel(pl.originPlatform)}`)
+                          Text(i18n.format($r('app.string.home_139'), pl.items.length, this.playlistPlatformLabel(pl.originPlatform)))
                             .fontSize(11.5)
                             .fontColor(this.theme.textSecondary)
                             .maxLines(1)
@@ -3076,7 +3096,7 @@ struct Index {
 
               // 最近歌单：标题常驻（空态保留分区，不隐藏功能），最多 5 条，同一歌单只保留一条；右侧一键清空。
               Row() {
-                Text('最近歌单')
+                Text(i18n.str($r('app.string.home_169')))
                   .fontSize(15)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.theme.textPrimary)
@@ -3107,7 +3127,7 @@ struct Index {
               if (this.recentPlaylists.length === 0) {
                 Column({ space: 8 }) {
                   AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 26, iconColor: this.theme.textMuted })
-                  Text('暂无最近播放的歌单')
+                  Text(i18n.str($r('app.string.home_170')))
                     .fontSize(12.5)
                     .fontColor(this.theme.textSecondary)
                 }
@@ -3192,7 +3212,7 @@ struct Index {
           Column() {
           Row({ space: 10 }) {
             if (this.searchMode) {
-              TextInput({ placeholder: '搜索歌曲、歌手或专辑...', text: this.searchQuery })
+              TextInput({ placeholder: i18n.str($r('app.string.home_171')), text: this.searchQuery })
                 .layoutWeight(1)
                 .height(38)
                 .fontSize(13.5)
@@ -3213,7 +3233,7 @@ struct Index {
                   void this.runSearch();
                 })
 
-              Text('搜索')
+              Text(i18n.str($r('app.string.common_010')))
                 .fontSize(13.5)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(this.theme.primary)
@@ -3221,7 +3241,7 @@ struct Index {
                   void this.runSearch();
                 })
 
-              Text('取消')
+              Text(i18n.str($r('app.string.common_009')))
                 .fontSize(13)
                 .fontColor(this.theme.textSecondary)
                 .onClick(() => {
@@ -3230,7 +3250,7 @@ struct Index {
             } else {
               Row({ space: 8 }) {
                 AppIcon({ iconResource: $r('app.media.ic_search'), iconSize: 16, iconColor: this.theme.textMuted })
-                Text('搜索歌曲、歌手或专辑...')
+                Text(i18n.str($r('app.string.home_171')))
                   .fontSize(13)
                   .fontColor(this.theme.textSecondary)
               }
@@ -3290,7 +3310,7 @@ struct Index {
 
                   Row({ space: 8 }) {
                     ForEach(HOME_CATEGORIES, (cat: string, idx: number) => {
-                      Text(cat)
+                      Text(categoryLabel(cat))
                         .fontSize(13.5)
                         .fontWeight(this.homeCatIndex === idx ? FontWeight.Bold : FontWeight.Normal)
                         .fontColor(this.homeCatIndex === idx ? this.theme.textOnPrimary : this.theme.textSecondary)
@@ -3328,7 +3348,7 @@ struct Index {
               .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.32 : 0.6))
               .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.6) })
 
-              Text('换一批')
+              Text(i18n.str($r('app.string.home_172')))
                 .fontSize(12)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.primary)
@@ -3342,7 +3362,7 @@ struct Index {
                 .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.32 : 0.55))
                 .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.6) })
                 .onClick(() => {
-                  if (HOME_CATEGORIES[this.homeCatIndex] === '推荐') {
+                  if (HOME_CATEGORIES[this.homeCatIndex] === 'recommend') {
                     this.recForceNext = true;
                   }
                   void this.loadHomeCategory(HOME_CATEGORIES[this.homeCatIndex]);
@@ -3376,13 +3396,13 @@ struct Index {
                 .backgroundColor(this.theme.surfaceSoft)
 
               Column({ space: 2 }) {
-                Text(this.currentTrack ? this.currentTrack.title : '音響再生装置 〇一')
+                Text(this.currentTrack ? this.currentTrack.title : i18n.str($r('app.string.home_161')))
                   .fontSize(13.5)
                   .fontWeight(FontWeight.Bold)
                   .fontColor(this.theme.textPrimary)
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.currentTrack ? this.currentTrack.artist : '下滑首页发现喜欢的旋律')
+                Text(this.currentTrack ? this.currentTrack.artist : i18n.str($r('app.string.home_173')))
                   .fontSize(11)
                   .fontColor(this.theme.textSecondary)
                   .maxLines(1)
@@ -3447,8 +3467,8 @@ struct Index {
           // 自定义透明底部 Tab：独立胶囊，不使用系统悬浮材质与 mask 渐变（浅色下会形成白色矩形）。
           Column() {
             Row() {
-              this.dockTabItem('首页', $r('app.media.ic_home'), 'home')
-              this.dockTabItem('我的', $r('app.media.ic_user'), 'mine')
+              this.dockTabItem(i18n.str($r('app.string.home_174')), $r('app.media.ic_home'), 'home')
+              this.dockTabItem(i18n.str($r('app.string.home_175')), $r('app.media.ic_user'), 'mine')
             }
             .width('100%')
             .height(58)
@@ -3522,7 +3542,7 @@ struct Index {
           showRemove: this.activePlaylistId === 'virtual_cache',
           showClear: this.activePlaylistId === 'virtual_cache',
           showExportAll: this.activePlaylistId === 'virtual_cache',
-          exportLabel: '导出',
+          exportLabel: i18n.str($r('app.string.common_005')),
           onRemoveTrack: (t: TrackItem) => this.removeCachedFromList(t),
           onClearAll: () => this.clearCachedFromList(),
           onExportAll: () => {
@@ -3544,13 +3564,13 @@ struct Index {
             .onClick(() => this.setCreatePlaylistVisible(false))
 
           Column({ space: 16 }) {
-            Text('新建本地歌单')
+            Text(i18n.str($r('app.string.home_176')))
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(this.theme.textPrimary)
               .width('100%')
 
-            TextInput({ placeholder: '输入歌单名称...', text: this.newPlaylistName })
+            TextInput({ placeholder: i18n.str($r('app.string.home_177')), text: this.newPlaylistName })
               .width('100%')
               .height(44)
               .fontSize(14)
@@ -3567,7 +3587,7 @@ struct Index {
               .onSubmit(() => this.createPlaylist())
 
             Row({ space: 12 }) {
-              Text('取消')
+              Text(i18n.str($r('app.string.common_009')))
                 .layoutWeight(1)
                 .height(42)
                 .textAlign(TextAlign.Center)
@@ -3576,7 +3596,7 @@ struct Index {
                 .backgroundColor(this.theme.surfaceSoft)
                 .borderRadius(this.theme.radiusPill)
                 .onClick(() => this.setCreatePlaylistVisible(false))
-              Text('创建')
+              Text(i18n.str($r('app.string.home_178')))
                 .layoutWeight(1)
                 .height(42)
                 .textAlign(TextAlign.Center)

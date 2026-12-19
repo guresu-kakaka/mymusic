@@ -1,0 +1,100 @@
+{
+  "string": [
+    {
+      "name": "builtin_001",
+      "value": "Creative Commons 免版税独立音乐平台（开箱可用）"
+    },
+    {
+      "name": "builtin_002",
+      "value": "开源公共领域与免费音频档案库（免 Key）"
+    },
+    {
+      "name": "jsbox_001",
+      "value": "JS 回传结果解析失败"
+    },
+    {
+      "name": "jsbox_002",
+      "value": "WebView 尚未加载完成"
+    },
+    {
+      "name": "jsbox_003",
+      "value": "自检超时（JS 桥未回调）"
+    },
+    {
+      "name": "jsbox_004",
+      "value": "finish({httpOk:false,httpStatus:0,httpPreview:\"\",error:\"JS HTTP 回调超时\"});"
+    },
+    {
+      "name": "jsbox_005",
+      "value": "runJavaScript 执行失败"
+    },
+    {
+      "name": "lx_001",
+      "value": "LX 引擎未初始化（缺少 context）"
+    },
+    {
+      "name": "lx_002",
+      "value": "WebView 未挂载"
+    },
+    {
+      "name": "lx_003",
+      "value": "脚本未返回有效地址"
+    },
+    {
+      "name": "plugin_001",
+      "value": "豆包定制 [LX]"
+    },
+    {
+      "name": "plugin_002",
+      "value": "独家音源 [LX]"
+    },
+    {
+      "name": "plugin_003",
+      "value": "长青SVIP [LX]"
+    },
+    {
+      "name": "plugin_004",
+      "value": "MSCD 音源 (Meting)"
+    },
+    {
+      "name": "plugin_005",
+      "value": "自定义音源"
+    },
+    {
+      "name": "plugin_006",
+      "value": "网易云搜索与多候选解析（Meting / wwoyun）"
+    },
+    {
+      "name": "plugin_007",
+      "value": "LX Music 自定义音源（脚本取流）"
+    },
+    {
+      "name": "plugin_008",
+      "value": "预置"
+    },
+    {
+      "name": "plugin_009",
+      "value": "未找到该音源"
+    },
+    {
+      "name": "plugin_010",
+      "value": "内置音源无需脚本更新"
+    },
+    {
+      "name": "plugin_011",
+      "value": "未配置远程更新地址"
+    },
+    {
+      "name": "plugin_012",
+      "value": "已更新到 "
+    },
+    {
+      "name": "plugin_013",
+      "value": "下载失败"
+    },
+    {
+      "name": "plugin_014",
+      "value": "更新失败：{0}"
+    }
+  ]
+}

@@ -1,10 +1,11 @@
+import { i18n } from '../service/I18n';
 import { ThemeId, ThemePalette } from '../model/Types';
 
 export const THEME_LIST: ThemePalette[] = [
   {
     id: 'eva01',
-    name: '初号机音响 · EVA-01',
-    subtitle: '黑金特务机关战术仪表盘（默认）',
+    name: i18n.str($r('app.string.theme_001')),
+    subtitle: i18n.str($r('app.string.theme_002')),
     isDark: true,
     isEndfield: false,
     bgBase: '#121316',
@@ -28,8 +29,8 @@ export const THEME_LIST: ThemePalette[] = [
   },
   {
     id: 'lavender',
-    name: '柔雾薰衣草 · Clay',
-    subtitle: '轻盈浅紫立体黏土与玻璃质感',
+    name: i18n.str($r('app.string.theme_003')),
+    subtitle: i18n.str($r('app.string.theme_004')),
     isDark: false,
     isEndfield: false,
     bgBase: '#F4F1FC',
@@ -53,8 +54,8 @@ export const THEME_LIST: ThemePalette[] = [
   },
   {
     id: 'ivoryGold',
-    name: '象牙鎏金 · Ivory',
-    subtitle: '温暖米白画廊与香槟金点缀',
+    name: i18n.str($r('app.string.theme_005')),
+    subtitle: i18n.str($r('app.string.theme_006')),
     isDark: false,
     isEndfield: false,
     bgBase: '#FAF7F0',
@@ -78,8 +79,8 @@ export const THEME_LIST: ThemePalette[] = [
   },
   {
     id: 'obsidianGold',
-    name: '曜石黑金 · Obsidian',
-    subtitle: '深邃黑曜石与沉稳暖金高对比',
+    name: i18n.str($r('app.string.theme_007')),
+    subtitle: i18n.str($r('app.string.theme_008')),
     isDark: true,
     isEndfield: false,
     bgBase: '#0C0D10',
@@ -103,8 +104,8 @@ export const THEME_LIST: ThemePalette[] = [
   },
   {
     id: 'endfieldLight',
-    name: '终末地工业 · 浅色',
-    subtitle: '高对比工业白底与警戒黄点缀',
+    name: i18n.str($r('app.string.theme_009')),
+    subtitle: i18n.str($r('app.string.theme_010')),
     isDark: false,
     isEndfield: true,
     bgBase: '#ECEEEF',
@@ -128,8 +129,8 @@ export const THEME_LIST: ThemePalette[] = [
   },
   {
     id: 'endfieldDark',
-    name: '终末地工业 · 暗色',
-    subtitle: '深灰工业面板与荧光黄战术标线',
+    name: i18n.str($r('app.string.theme_011')),
+    subtitle: i18n.str($r('app.string.theme_012')),
     isDark: true,
     isEndfield: true,
     bgBase: '#111214',

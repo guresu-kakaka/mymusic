@@ -1,3 +1,4 @@
+import { i18n } from './I18n';
 import { request } from '@kit.BasicServicesKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
@@ -215,7 +216,7 @@ export class CacheService {
     onProgress?: (ratio: number) => void
   ): Promise<CachedTrack> {
     if (!this.context) {
-      throw new Error('缓存服务未初始化');
+      throw new Error(i18n.str($r('app.string.cache_001')));
     }
     this.ensureDir();
 
@@ -255,7 +256,7 @@ export class CacheService {
       });
       task.on('fail', (code: number) => {
         this.tasks.delete(track.id);
-        reject(new Error(`音频下载失败（${code}）`));
+        reject(new Error(i18n.format($r('app.string.cache_002'), code)));
       });
     });
   }
@@ -274,7 +275,7 @@ export class CacheService {
       size = 0;
     }
     if (size <= 0) {
-      reject(new Error('音频文件为空'));
+      reject(new Error(i18n.str($r('app.string.cache_003'))));
       return;
     }
 
@@ -368,7 +369,7 @@ export class CacheService {
         return cancelledResult(missing);
       }
       logError('export save picker failed', e);
-      throw new Error(`打开保存选择器失败：${msg}`);
+      throw new Error(i18n.format($r('app.string.cache_004'), msg));
     }
     if (!uris || uris.length === 0) {
       return cancelledResult(missing);
