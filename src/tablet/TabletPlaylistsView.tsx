@@ -17,6 +17,7 @@ import { PlaylistRepo } from '@/db/repositories';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 interface TabletPlaylistsViewProps {
@@ -27,6 +28,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
   onOpenImport,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
   const endfield = isEndfieldTheme(theme);
 
@@ -78,21 +80,25 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
   };
 
   const handleDeletePlaylist = (pl: Playlist) => {
-    Alert.alert('删除歌单', `确定删除歌单「${pl.name}」吗？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          await PlaylistRepo.remove(pl.id);
-          await refreshLibrary();
-          if (selectedPlaylist?.id === pl.id) {
-            setSelectedPlaylist(null);
-            setTracks([]);
-          }
+    Alert.alert(
+      t('lib.deletePlaylistTitle'),
+      t('lib.deletePlaylistConfirm', { name: pl.name }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            await PlaylistRepo.remove(pl.id);
+            await refreshLibrary();
+            if (selectedPlaylist?.id === pl.id) {
+              setSelectedPlaylist(null);
+              setTracks([]);
+            }
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const handleRemoveTrack = async (trackId: string) => {
@@ -133,7 +139,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             >
               <Ionicons name="chevron-back" size={16} color={theme.primary} />
               <Text style={[styles.colTitle, { color: theme.textPrimary }]}>
-                我的歌单
+                {t('lib.myPlaylists')}
               </Text>
             </Pressable>
             <Pressable onPress={() => setCreateVisible(true)} hitSlop={8}>
@@ -187,7 +193,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                       {pl.name}
                     </Text>
                     <Text style={[styles.sidePlMeta, { color: theme.textMuted }]}>
-                      {pl.trackCount ?? 0} 首
+                      {t('common.songsCount', { count: pl.trackCount ?? 0 })}
                     </Text>
                   </View>
                 </Pressable>
@@ -235,7 +241,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                 {selectedPlaylist.name}
               </Text>
               <Text style={[styles.plBannerSub, { color: theme.textSecondary }]}>
-                {tracks.length} 首曲目 · 点击歌曲立即播放
+                {t('lib.clickToPlay', { count: tracks.length })}
               </Text>
             </View>
             <Pressable
@@ -258,7 +264,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                   fontWeight: '800',
                 }}
               >
-                播放全部
+                {t('common.playAll')}
               </Text>
             </Pressable>
             <Pressable
@@ -278,7 +284,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             ) : tracks.length === 0 ? (
               <View style={styles.centerBox}>
                 <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
-                  该歌单暂无歌曲，可通过顶部「导入外部歌单」批量导入
+                  {t('lib.playlistEmptyTracks')}
                 </Text>
               </View>
             ) : (
@@ -368,10 +374,10 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
         >
           <View style={styles.colHeader}>
             <Text style={[styles.colTitle, { color: theme.textPrimary }]}>
-              播放队列
+              {t('tablet.queueTitle')}
             </Text>
             <Text style={{ color: theme.textMuted, fontSize: 11.5 }}>
-              {queue.length} 首
+              {t('common.songsCount', { count: queue.length })}
             </Text>
           </View>
           <ScrollView
@@ -388,7 +394,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                   marginTop: 28,
                 }}
               >
-                队列为空
+                {t('tablet.queueEmptyShort')}
               </Text>
             ) : (
               queue.map((q, i) => {
@@ -453,10 +459,10 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
               { color: theme.textPrimary, fontFamily: theme.fontHeading },
             ]}
           >
-            我的歌单
+            {t('lib.myPlaylists')}
           </Text>
           <Text style={{ color: theme.textSecondary, fontSize: 12.5, marginTop: 2 }}>
-            共 {playlists.length} 个歌单 · 点击进入三栏歌单编辑器
+            {t('lib.playlistSubHint', { count: playlists.length })}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -474,7 +480,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
           >
             <Ionicons name="cloud-download-outline" size={15} color={theme.primary} />
             <Text style={{ color: theme.textPrimary, fontSize: 12.5, fontWeight: '700' }}>
-              导入外部歌单
+              {t('lib.importExternal')}
             </Text>
           </Pressable>
           <Pressable
@@ -495,7 +501,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                 fontWeight: '800',
               }}
             >
-              新建歌单
+              {t('lib.createPlaylist')}
             </Text>
           </Pressable>
         </View>
@@ -514,10 +520,10 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
         >
           <Ionicons name="albums-outline" size={36} color={theme.primary} />
           <Text style={{ color: theme.textPrimary, fontSize: 15, fontWeight: '700' }}>
-            还没有歌单
+            {t('lib.noPlaylists')}
           </Text>
           <Text style={{ color: theme.textSecondary, fontSize: 12.5 }}>
-            点击右上角「新建歌单」或「导入外部歌单」（支持网易云 / QQ 音乐 / Apple Music）
+            {t('lib.noPlaylistsHint')}
           </Text>
         </View>
       ) : (
@@ -560,7 +566,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                   {pl.name}
                 </Text>
                 <Text style={[styles.plCardMeta, { color: theme.textSecondary }]}>
-                  {pl.trackCount ?? 0} 首曲目
+                  {t('common.tracksCount', { count: pl.trackCount ?? 0 })}
                 </Text>
               </View>
             </Pressable>
@@ -591,7 +597,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             ]}
           >
             <Text style={[styles.modalTitle, { color: theme.textPrimary }]}>
-              新建本地歌单
+              {t('lib.newLocalPlaylist')}
             </Text>
             <TextInput
               style={[
@@ -604,7 +610,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
               ]}
               value={newName}
               onChangeText={setNewName}
-              placeholder="输入歌单名称..."
+              placeholder={t('lib.playlistNamePlaceholder')}
               placeholderTextColor={theme.textMuted}
               autoFocus
             />
@@ -617,7 +623,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                 ]}
               >
                 <Text style={{ color: theme.textSecondary, fontWeight: '700' }}>
-                  取消
+                  {t('common.cancel')}
                 </Text>
               </Pressable>
               <Pressable
@@ -628,7 +634,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                 ]}
               >
                 <Text style={{ color: theme.textOnPrimary, fontWeight: '800' }}>
-                  创建
+                  {t('common.create')}
                 </Text>
               </Pressable>
             </View>

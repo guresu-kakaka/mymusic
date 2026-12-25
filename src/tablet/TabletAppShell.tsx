@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { I18nKey, useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { PodcastTabView } from '@/components/PodcastTabView';
 import { PlayerQueueDrawer } from '@/components/PlayerQueueDrawer';
@@ -29,17 +30,18 @@ import { RepeatMode } from '@/types';
 
 type TabletTabKey = 'home' | 'search' | 'playlists' | 'podcasts' | 'cache' | 'favorites';
 
-const TABLET_TABS: Array<{ key: TabletTabKey; label: string }> = [
-  { key: 'home', label: '首页' },
-  { key: 'search', label: '搜索' },
-  { key: 'playlists', label: '歌单' },
-  { key: 'podcasts', label: '播客' },
-  { key: 'cache', label: '缓存' },
-  { key: 'favorites', label: '收藏' },
+const TABLET_TABS: Array<{ key: TabletTabKey; labelKey: I18nKey }> = [
+  { key: 'home', labelKey: 'nav.home' },
+  { key: 'search', labelKey: 'nav.search' },
+  { key: 'playlists', labelKey: 'nav.playlists' },
+  { key: 'podcasts', labelKey: 'nav.podcasts' },
+  { key: 'cache', labelKey: 'nav.cache' },
+  { key: 'favorites', labelKey: 'nav.favorites' },
 ];
 
 export const TabletAppShell: React.FC = () => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
   const glassTransparency = useAppStore(
@@ -183,7 +185,7 @@ export const TabletAppShell: React.FC = () => {
                 style={[styles.leftSearchText, { color: theme.textSecondary }]}
                 numberOfLines={1}
               >
-                搜索歌曲或播客
+                {t('tablet.searchPill')}
               </Text>
             </Pressable>
           </View>
@@ -259,7 +261,7 @@ export const TabletAppShell: React.FC = () => {
               style={[styles.leftArtist, { color: theme.textSecondary }]}
               numberOfLines={1}
             >
-              {currentTrack ? currentTrack.artist : '选择右侧歌曲开始高解析播放'}
+              {currentTrack ? currentTrack.artist : t('player.tabletIdleSubtitle')}
             </Text>
 
             <View
@@ -306,9 +308,9 @@ export const TabletAppShell: React.FC = () => {
               <Text style={[styles.miniLyricPlaceholder, { color: theme.textMuted }]}>
                 {currentTrack
                   ? isPodcast
-                    ? '点击此处进入双页书双语字幕精读 ›'
-                    : '点击此处展开全屏水彩黑胶与大屏歌词 ›'
-                  : '点击歌词区域可随时进入全屏播放页'}
+                    ? t('player.tapPodcastHint')
+                    : t('player.tapMusicHint')
+                  : t('player.tapLyricsHint')}
               </Text>
             )}
           </Pressable>
@@ -423,7 +425,7 @@ export const TabletAppShell: React.FC = () => {
                         },
                       ]}
                     >
-                      {tab.label}
+                      {t(tab.labelKey)}
                     </Text>
                   </Pressable>
                 );
@@ -527,7 +529,7 @@ export const TabletAppShell: React.FC = () => {
                   fontWeight: '800',
                 }}
               >
-                设置与风格 · HD 版
+                {t('settings.hdHeaderTitle')}
               </Text>
             </Pressable>
           </View>
@@ -560,7 +562,7 @@ export const TabletAppShell: React.FC = () => {
                   fontWeight: '800',
                 }}
               >
-                导入外部歌单
+                {t('lib.importExternal')}
               </Text>
             </Pressable>
           </View>

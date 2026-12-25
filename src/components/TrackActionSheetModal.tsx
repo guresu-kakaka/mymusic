@@ -17,6 +17,7 @@ import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { cacheTrackOffline } from '@/services/player/playerController';
 import { useAppStore } from '@/store/useAppStore';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 
 export interface TrackActionSheetModalProps {
   visible: boolean;
@@ -51,6 +52,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
 
   const playlists = useAppStore((s) => s.playlists);
@@ -96,12 +98,14 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
       const local = await ensureLocalTrack(track);
       await toggleFavoriteTrack(local);
       Alert.alert(
-        isFav ? '已取消喜欢' : '已加入「我喜欢」',
-        `「${track.title}」${isFav ? '已从我的收藏移除' : '已加入我喜欢的音乐'}`
+        isFav ? t('action.removedFavTitle') : t('action.addedFavTitle'),
+        isFav
+          ? t('action.removedFavMsg', { title: track.title })
+          : t('action.addedFavMsg', { title: track.title })
       );
       onClose();
     } catch (err) {
-      Alert.alert('操作失败', err instanceof Error ? err.message : '无法更新收藏状态');
+      Alert.alert(t('common.failed'), err instanceof Error ? err.message : t('common.failed'));
     } finally {
       setBusyAction(null);
     }
@@ -116,12 +120,12 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
         setDownloadPct(Math.round(ratio * 100));
       });
       await refreshLibrary();
-      Alert.alert('下载完成', `「${track.title}」已保存到离线缓存，可随时无网收听。`);
+      Alert.alert(t('action.downloadDone'), t('action.downloadDoneMsg', { title: track.title }));
       onClose();
     } catch (err) {
       Alert.alert(
-        '下载失败',
-        err instanceof Error ? err.message : '当前音源暂不支持缓存该歌曲'
+        t('action.downloadFail'),
+        err instanceof Error ? err.message : t('action.downloadFail')
       );
     } finally {
       setBusyAction(null);
@@ -139,7 +143,10 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
           (it.rawTitle === local.title && it.rawArtist === local.artist)
       );
       if (already) {
-        Alert.alert('已在歌单中', `「${track.title}」已在歌单「${playlistName}」里啦。`);
+        Alert.alert(
+          t('action.alreadyInPlaylist'),
+          t('action.alreadyInPlaylistMsg', { title: track.title, playlist: playlistName })
+        );
         onClose();
         return;
       }
@@ -153,10 +160,13 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
         rawDurationMs: local.durationMs ?? 0,
       });
       await refreshLibrary();
-      Alert.alert('已加入歌单', `已将「${track.title}」添加到「${playlistName}」。`);
+      Alert.alert(
+        t('action.addedPlaylist'),
+        t('action.addedPlaylistMsg', { title: track.title, playlist: playlistName })
+      );
       onClose();
     } catch (err) {
-      Alert.alert('添加失败', err instanceof Error ? err.message : '无法添加到歌单');
+      Alert.alert(t('common.failed'), err instanceof Error ? err.message : t('common.failed'));
     } finally {
       setBusyAction(null);
     }
@@ -267,10 +277,10 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-                    {isFav ? '取消加入「我喜欢」' : '加入歌单（我喜欢）'}
+                    {isFav ? t('action.removeFav') : t('action.addFav')}
                   </Text>
                   <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
-                    {isFav ? '已收藏在我的喜欢列表中' : '同步收藏到「我的收藏 / 我喜欢」'}
+                    {isFav ? t('action.inFavSub') : t('action.addFavSub')}
                   </Text>
                 </View>
               </Pressable>
@@ -301,10 +311,10 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
-                    添加到指定歌单
+                    {t('action.addToPlaylist')}
                   </Text>
                   <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
-                    选择现有歌单（{playlists.length} 个）或新建歌单加入
+                    {t('action.addToPlaylistSub', { count: playlists.length })}
                   </Text>
                 </View>
                 <Ionicons
@@ -345,13 +355,13 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.actionTitle, { color: theme.textPrimary }]}>
                     {busyAction === 'download'
-                      ? `正在下载离线缓存... ${downloadPct}%`
+                      ? t('action.downloading', { pct: downloadPct })
                       : isCached
-                        ? '已下载（离线缓存可用）'
-                        : '下载歌曲（离线缓存）'}
+                        ? t('action.downloaded')
+                        : t('action.download')}
                   </Text>
                   <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
-                    保存到本地缓存，断网也能畅听
+                    {t('action.downloadSub')}
                   </Text>
                 </View>
               </Pressable>
@@ -365,7 +375,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
               >
                 <Ionicons name="chevron-back" size={16} color={theme.primary} />
                 <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '700' }}>
-                  返回操作菜单
+                  {t('action.backMenu')}
                 </Text>
               </Pressable>
 
@@ -383,7 +393,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                   ]}
                   value={newPlaylistName}
                   onChangeText={setNewPlaylistName}
-                  placeholder="新建歌单名并直接加入..."
+                  placeholder={t('action.createPlaceholder')}
                   placeholderTextColor={theme.textMuted}
                   returnKeyType="done"
                   onSubmitEditing={() => void handleCreateAndAdd()}
@@ -407,7 +417,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                       fontWeight: '800',
                     }}
                   >
-                    新建并加入
+                    {t('action.createAndAdd')}
                   </Text>
                 </Pressable>
               </View>
@@ -426,7 +436,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                       paddingVertical: 20,
                     }}
                   >
-                    暂无本地歌单，可在上方输入框直接新建
+                    {t('action.noLocalPlaylists')}
                   </Text>
                 ) : (
                   playlists.map((pl) => (
@@ -471,7 +481,7 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                           {pl.name}
                         </Text>
                         <Text style={[styles.plMeta, { color: theme.textMuted }]}>
-                          {pl.trackCount ?? 0} 首曲目
+                          {t('common.tracksCount', { count: pl.trackCount ?? 0 })}
                         </Text>
                       </View>
                       {busyAction === `pl_${pl.id}` ? (

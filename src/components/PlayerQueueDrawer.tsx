@@ -17,6 +17,7 @@ import { LocalTrack, Playlist } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { StaticSegmented } from './StaticTabs';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 
@@ -34,6 +35,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   onModeToast,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const { width: screenWidth } = useWindowDimensions();
   const drawerPageWidth = Math.max(260, screenWidth - 36);
   const pagerRef = useRef<ScrollView>(null);
@@ -76,22 +78,22 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   if (!visible) return null;
 
   const modeMeta = {
-    queue: { label: '顺序播放', icon: 'repeat-outline' as const },
-    track: { label: '单曲播放', icon: 'sync-outline' as const },
-    shuffle: { label: '随机播放（真随机）', icon: 'shuffle-outline' as const },
-    off: { label: '顺序播放', icon: 'repeat-outline' as const },
+    queue: { label: t('player.modeQueue'), icon: 'repeat-outline' as const },
+    track: { label: t('player.modeTrack'), icon: 'sync-outline' as const },
+    shuffle: { label: t('player.modeShuffleTrue'), icon: 'shuffle-outline' as const },
+    off: { label: t('player.modeQueue'), icon: 'repeat-outline' as const },
   }[repeatMode];
 
   const handleCycleMode = async () => {
     await cycleRepeatMode();
     const next = useAppStore.getState().settings.repeatMode;
-    const msg =
+    const modeStr =
       next === 'shuffle'
-        ? '已切换：随机播放（真随机）'
+        ? t('player.modeShuffleTrue')
         : next === 'track'
-          ? '已切换：单曲播放'
-          : '已切换：顺序播放';
-    onModeToast?.(msg);
+          ? t('player.modeTrack')
+          : t('player.modeQueue');
+    onModeToast?.(t('player.switchedMode', { mode: modeStr }));
   };
 
   const openPlaylistTracks = async (pl: Playlist) => {
@@ -141,13 +143,13 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
         {/* Clean Static 3-Tab Switcher */}
         <StaticSegmented<DrawerTab>
           options={[
-            { id: 'queue', label: '正在播放', badge: queue.length },
+            { id: 'queue', label: t('player.nowPlaying'), badge: queue.length },
             {
               id: 'playlists',
-              label: '我的歌单',
+              label: t('lib.myPlaylists'),
               badge: playlists.length + (favorites.length > 0 ? 1 : 0),
             },
-            { id: 'recent', label: '最近播放', badge: recentTracks.length },
+            { id: 'recent', label: t('player.recentTab'), badge: recentTracks.length },
           ]}
           activeId={activeTab}
           onChange={(tabKey) => {
@@ -208,7 +210,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
               ListEmptyComponent={
                 <View style={styles.emptyBox}>
                   <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-                    当前播放队列为空
+                    {t('player.queueEmpty')}
                   </Text>
                 </View>
               }
@@ -317,7 +319,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       <Text
                         style={[styles.playAllText, { color: theme.textOnPrimary }]}
                       >
-                        播放全部
+                        {t('common.playAll')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -330,7 +332,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                   ListEmptyComponent={
                     <View style={styles.emptyBox}>
                       <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-                        该歌单暂无可播放曲目
+                        {t('lib.playlistNoPlayable')}
                       </Text>
                     </View>
                   }
@@ -404,7 +406,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       onPress={() =>
                         setOpenedPlaylist({
                           id: '__favorites__',
-                          name: '我喜欢的音乐',
+                          name: t('lib.myFavoritesTitle'),
                           tracks: favorites,
                         })
                       }
@@ -419,10 +421,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={[styles.plName, { color: theme.textPrimary }]}>
-                          我喜欢的音乐
+                          {t('lib.myFavoritesTitle')}
                         </Text>
                         <Text style={[styles.plMeta, { color: theme.textSecondary }]}>
-                          {favorites.length} 首收藏曲目
+                          {t('lib.favTracksCount', { count: favorites.length })}
                         </Text>
                       </View>
                       <Pressable
@@ -445,7 +447,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                   favorites.length === 0 ? (
                     <View style={styles.emptyBox}>
                       <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-                        暂无歌单，可在「我的」页面创建或导入歌单
+                        {t('lib.noPlaylistsInMine')}
                       </Text>
                     </View>
                   ) : null
@@ -477,7 +479,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                         {item.name}
                       </Text>
                       <Text style={[styles.plMeta, { color: theme.textSecondary }]}>
-                        {item.trackCount ?? 0} 首 ·{' '}
+                        {t('common.songsCount', { count: item.trackCount ?? 0 })} ·{' '}
                         {formatOriginPlatformLabel(item.originPlatform, 'import')}
                       </Text>
                     </View>
@@ -513,7 +515,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 ListEmptyComponent={
                   <View style={styles.emptyBox}>
                     <Text style={[styles.emptyText, { color: theme.textMuted }]}>
-                      还没有播放记录
+                      {t('player.noRecentHistory')}
                     </Text>
                   </View>
                 }

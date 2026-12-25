@@ -19,6 +19,7 @@ import { PlayHistoryRepo, PlaylistRepo } from '@/db/repositories';
 import { formatBytes } from '@/theme/tokens';
 import { formatOriginPlatformLabel } from '@/services/importer/urlParser';
 import { getCardShadow, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { EndfieldSectionHeader } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { LocalTrack } from '@/types';
@@ -34,6 +35,7 @@ export const LibraryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const isFocused = useIsFocused();
   const theme = useTheme();
+  const { t, themeName } = useI18n();
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
@@ -80,17 +82,21 @@ export const LibraryScreen: React.FC = () => {
   };
 
   const handleDeletePlaylist = (id: string, name: string) => {
-    Alert.alert('删除歌单', `确定删除歌单「${name}」吗？`, [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除',
-        style: 'destructive',
-        onPress: async () => {
-          await PlaylistRepo.remove(id);
-          await refreshLibrary();
+    Alert.alert(
+      t('lib.deletePlaylistTitle'),
+      t('lib.deletePlaylistConfirm', { name }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            await PlaylistRepo.remove(id);
+            await refreshLibrary();
+          },
         },
-      },
-    ]);
+      ]
+    );
   };
 
   const playAndOpen = (list: LocalTrack[]) => {
@@ -158,7 +164,7 @@ export const LibraryScreen: React.FC = () => {
             style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
             numberOfLines={1}
           >
-            搜索我的收藏或在线曲库...
+            {t('lib.searchPlaceholder')}
           </Text>
         </Pressable>
 
@@ -216,7 +222,10 @@ export const LibraryScreen: React.FC = () => {
               音響再生装置 〇一
             </Text>
             <Text style={[styles.profileSub, { color: theme.textSecondary }]}>
-              当前风格：{theme.name} · 离线缓存 {formatBytes(totalCacheBytes)}
+              {t('lib.currentTheme', {
+                name: themeName(theme.id),
+                size: formatBytes(totalCacheBytes),
+              })}
             </Text>
           </View>
           <Pressable
@@ -229,7 +238,7 @@ export const LibraryScreen: React.FC = () => {
                 { color: isEndfieldTheme(theme) ? theme.textPrimary : theme.primary },
               ]}
             >
-              换肤
+              {t('lib.switchTheme')}
             </Text>
           </Pressable>
         </View>
@@ -237,8 +246,11 @@ export const LibraryScreen: React.FC = () => {
         {isEndfieldTheme(theme) ? (
           <EndfieldSectionHeader
             eyebrow="ARCHIVE"
-            title="个人曲库"
-            meta={`${playlists.length} 歌单 │ ${favorites.length} 收藏`}
+            title={t('lib.personalArchive')}
+            meta={t('lib.archiveMeta', {
+              playlists: playlists.length,
+              favs: favorites.length,
+            })}
             theme={theme}
             style={{ marginBottom: 4 }}
           />
@@ -262,7 +274,7 @@ export const LibraryScreen: React.FC = () => {
               if (favorites.length > 0) {
                 playAndOpen(favorites);
               } else {
-                Alert.alert('红心收藏', '还没有收藏歌曲，去首页挑几首喜欢的吧。');
+                Alert.alert(t('lib.myFavorites'), t('search.emptyFavorites'));
               }
             }}
           >
@@ -270,7 +282,7 @@ export const LibraryScreen: React.FC = () => {
               <Ionicons name="heart" size={24} color={isEndfieldTheme(theme) ? theme.textPrimary : theme.coral} />
             </View>
             <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              收藏 {favorites.length}
+              {t('lib.quickFav', { count: favorites.length })}
             </Text>
           </Pressable>
 
@@ -280,7 +292,7 @@ export const LibraryScreen: React.FC = () => {
               if (cachedTracks.length > 0) {
                 playAndOpen(cachedTracks);
               } else {
-                Alert.alert('本地缓存', '暂无离线缓存曲目，可在播放页点击「缓存」。');
+                Alert.alert(t('lib.offlineCache'), t('search.emptyCache'));
               }
             }}
           >
@@ -288,7 +300,7 @@ export const LibraryScreen: React.FC = () => {
               <Ionicons name="arrow-down-circle" size={24} color={isEndfieldTheme(theme) ? theme.textPrimary : theme.success} />
             </View>
             <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              本地 {cachedTracks.length}
+              {t('lib.quickLocal', { count: cachedTracks.length })}
             </Text>
           </Pressable>
 
@@ -306,7 +318,7 @@ export const LibraryScreen: React.FC = () => {
               <Ionicons name="time" size={24} color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary} />
             </View>
             <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              最近 {recentTracks.length}
+              {t('lib.quickRecent', { count: recentTracks.length })}
             </Text>
           </Pressable>
 
@@ -318,7 +330,7 @@ export const LibraryScreen: React.FC = () => {
               <Ionicons name="cloud-upload" size={24} color={theme.secondary} />
             </View>
             <Text style={[styles.quickLabel, { color: theme.textPrimary }]}>
-              导入歌单
+              {t('nav.importPlaylist')}
             </Text>
           </Pressable>
         </View>
@@ -331,7 +343,7 @@ export const LibraryScreen: React.FC = () => {
               { color: theme.textPrimary, fontFamily: theme.fontHeading },
             ]}
           >
-            最近播放
+            {t('player.recentTab')}
           </Text>
           <Pressable onPress={() => setQueueDrawerVisible(true)} hitSlop={8}>
             <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
@@ -386,10 +398,10 @@ export const LibraryScreen: React.FC = () => {
               style={[styles.recentTitle, { color: theme.textPrimary }]}
               numberOfLines={1}
             >
-              已播歌曲
+              {t('lib.playedSongs')}
             </Text>
             <Text style={[styles.recentMeta, { color: theme.textMuted }]}>
-              {recentTracks.length} 首
+              {t('common.songsCount', { count: recentTracks.length })}
             </Text>
           </Pressable>
 
@@ -426,10 +438,10 @@ export const LibraryScreen: React.FC = () => {
               style={[styles.recentTitle, { color: theme.textPrimary }]}
               numberOfLines={1}
             >
-              我喜欢的音乐
+              {t('lib.myFavoritesTitle')}
             </Text>
             <Text style={[styles.recentMeta, { color: theme.textMuted }]}>
-              {favorites.length} 首
+              {t('common.songsCount', { count: favorites.length })}
             </Text>
           </Pressable>
 
@@ -489,7 +501,7 @@ export const LibraryScreen: React.FC = () => {
               { color: theme.textPrimary, fontFamily: theme.fontHeading },
             ]}
           >
-            我的歌单 {playlists.length}
+            {t('lib.myPlaylists')} {playlists.length}
           </Text>
           <View style={styles.sectionActions}>
             <Pressable
@@ -523,10 +535,10 @@ export const LibraryScreen: React.FC = () => {
           >
             <Ionicons name="albums-outline" size={32} color={theme.textMuted} />
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
-              还没有歌单
+              {t('lib.noPlaylists')}
             </Text>
             <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-              点击右上角「+」新建本地歌单，或导入网易云 / Apple Music / QQ / 酷狗歌单
+              {t('lib.emptyPlSub')}
             </Text>
             <Pressable
               style={[
@@ -536,7 +548,7 @@ export const LibraryScreen: React.FC = () => {
               onPress={() => navigation.navigate('ImportWizard')}
             >
               <Text style={[styles.emptyBtnText, { color: theme.textOnPrimary }]}>
-                立即导入歌单
+                {t('lib.importNowBtn')}
               </Text>
             </Pressable>
           </View>
@@ -587,7 +599,7 @@ export const LibraryScreen: React.FC = () => {
                     style={[styles.plMeta, { color: theme.textSecondary }]}
                     numberOfLines={1}
                   >
-                    {item.trackCount ?? 0} 首 ·{' '}
+                    {t('common.songsCount', { count: item.trackCount ?? 0 })} ·{' '}
                     {formatOriginPlatformLabel(item.originPlatform, 'short')}
                   </Text>
                 </View>
@@ -634,7 +646,7 @@ export const LibraryScreen: React.FC = () => {
                 { color: theme.textPrimary, fontFamily: theme.fontHeading },
               ]}
             >
-              新建本地歌单
+              {t('lib.newLocalPlaylist')}
             </Text>
             <TextInput
               style={[
@@ -647,7 +659,7 @@ export const LibraryScreen: React.FC = () => {
               ]}
               value={newPlaylistName}
               onChangeText={setNewPlaylistName}
-              placeholder="输入歌单名称..."
+              placeholder={t('lib.playlistNamePlaceholder')}
               placeholderTextColor={theme.textMuted}
               autoFocus
             />
@@ -660,7 +672,7 @@ export const LibraryScreen: React.FC = () => {
                 onPress={() => setCreateVisible(false)}
               >
                 <Text style={[styles.modalBtnText, { color: theme.textSecondary }]}>
-                  取消
+                  {t('common.cancel')}
                 </Text>
               </Pressable>
               <Pressable
@@ -671,7 +683,7 @@ export const LibraryScreen: React.FC = () => {
                 onPress={() => void handleCreatePlaylist()}
               >
                 <Text style={[styles.modalBtnText, { color: theme.textOnPrimary }]}>
-                  创建
+                  {t('common.create')}
                 </Text>
               </Pressable>
             </View>

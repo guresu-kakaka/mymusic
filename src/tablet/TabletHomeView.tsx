@@ -20,6 +20,7 @@ import { DEFAULT_PODCAST_FEEDS } from '@/services/podcast/podcastCatalog';
 import { TrackMeta } from '@/types';
 import { useAppStore } from '@/store/useAppStore';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ForYouSwipeModal } from '@/components/ForYouSwipeModal';
 import {
   RecommendCollectionData,
@@ -34,6 +35,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
   onGoPodcasts,
 }) => {
   const theme = useTheme();
+  const { t, categoryLabel } = useI18n();
   const cardShadow = getCardShadow(theme);
   const endfield = isEndfieldTheme(theme);
   const playTrack = useAppStore((s) => s.playTrack);
@@ -92,20 +94,20 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
   ) => {
     const meta = {
       daily30: {
-        title: 'Daily 30 · 每日30首',
-        subtitle: '结合热门口味与收藏习惯精选 30 首好歌',
+        title: t('home.daily30Title'),
+        subtitle: t('home.daily30Sub'),
         badge: 'DAILY 30',
         cats: ['recommend', 'chinese', 'western'] as DiscoveryCategoryId[],
       },
       artist_drift: {
-        title: '歌手漫游',
-        subtitle: '顺着同风格口碑歌手漫游发现',
+        title: t('home.artistDriftTitle'),
+        subtitle: t('home.artistDriftSub'),
         badge: 'ARTIST DRIFT',
         cats: ['chinese', 'japanese', 'western'] as DiscoveryCategoryId[],
       },
       new_releases: {
-        title: '新歌推荐',
-        subtitle: '近期热播与口碑新作速递',
+        title: t('home.newReleasesTitle'),
+        subtitle: t('home.newReleasesSub'),
         badge: 'NEW RELEASES',
         cats: ['recommend', 'anime', 'japanese'] as DiscoveryCategoryId[],
       },
@@ -209,7 +211,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                     },
                   ]}
                 >
-                  {cat.label}
+                  {categoryLabel(cat.id)}
                 </Text>
               </Pressable>
             );
@@ -229,7 +231,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
         >
           <Ionicons name="refresh" size={14} color={theme.primary} />
           <Text style={[styles.refreshText, { color: theme.textSecondary }]}>
-            换一批
+            {t('common.refresh')}
           </Text>
         </Pressable>
       </View>
@@ -238,7 +240,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color={theme.primary} />
           <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-            正在加载平板精选推荐...
+            {t('home.loadingTablet')}
           </Text>
         </View>
       ) : (
@@ -270,17 +272,17 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.heroBadge}>
-                <Text style={styles.heroBadgeText}>FOR YOU · 猜你喜欢</Text>
+                <Text style={styles.heroBadgeText}>{t('tablet.forYouBadge')}</Text>
               </View>
               <View style={styles.heroBottom}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.heroTitle} numberOfLines={1}>
-                    今日热听 · 随心漫游
+                    {t('home.heroTodayTitle')}
                   </Text>
                   <Text style={styles.heroSub} numberOfLines={1}>
                     {heroTrack
                       ? `${heroTrack.title} - ${heroTrack.artist}`
-                      : '点击进入上下滑随机好歌'}
+                      : t('home.heroTodayFallback')}
                   </Text>
                 </View>
                 <View
@@ -321,7 +323,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                     style={StyleSheet.absoluteFill}
                   />
                   <Text style={styles.miniHeroTitle}>Daily 30</Text>
-                  <Text style={styles.miniHeroSub}>每日 30 首</Text>
+                  <Text style={styles.miniHeroSub}>{t('home.daily30Short')}</Text>
                 </Pressable>
 
                 <Pressable
@@ -343,12 +345,12 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                   <Text
                     style={[styles.miniHeroTitle, { color: theme.textPrimary }]}
                   >
-                    歌手漫游
+                    {t('home.artistDriftTitle')}
                   </Text>
                   <Text
                     style={[styles.miniHeroSub, { color: theme.textSecondary }]}
                   >
-                    同风格发现
+                    {t('home.artistDriftShort')}
                   </Text>
                 </Pressable>
 
@@ -371,12 +373,12 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                   <Text
                     style={[styles.miniHeroTitle, { color: theme.textPrimary }]}
                   >
-                    新歌速递
+                    {t('home.newReleasesTitle')}
                   </Text>
                   <Text
                     style={[styles.miniHeroSub, { color: theme.textSecondary }]}
                   >
-                    口碑热播
+                    {t('home.newReleasesShort')}
                   </Text>
                 </Pressable>
               </View>
@@ -401,10 +403,10 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
                       { color: theme.textPrimary, fontFamily: theme.fontHeading },
                     ]}
                   >
-                    播客精选 · 双语精听
+                    {t('home.podcastQuickTitle')}
                   </Text>
                   <Text style={[styles.stripLink, { color: theme.primary }]}>
-                    查看全部 ›
+                    {t('home.viewAll')}
                   </Text>
                 </View>
                 <View style={styles.podMiniRow}>
@@ -435,7 +437,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
               { color: theme.textPrimary, fontFamily: theme.fontHeading },
             ]}
           >
-            热门好歌
+            {t('home.hotPicks')}
           </Text>
           <View style={styles.hotGrid}>
             {quickHot.map((t, idx) => (
@@ -486,7 +488,7 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
               { color: theme.textPrimary, fontFamily: theme.fontHeading },
             ]}
           >
-            精选推荐曲目
+            {t('home.curatedPicks')}
           </Text>
           <View style={styles.cardGrid}>
             {gridTracks.map((t, idx) => (

@@ -56,7 +56,10 @@ import {
 } from '@/services/player/playerController';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
-import { generateBilingualPodcastTranscript } from '@/services/podcast/podcastTranslator';
+import {
+  generateBilingualPodcastTranscript,
+  getPodcastTranscriptCacheKey,
+} from '@/services/podcast/podcastTranslator';
 
 /**
  * True uniform random index selector (excludes current index when length > 1).
@@ -368,8 +371,31 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   updateSettings: (partial) => {
+    const prevLang = get().settings.appLanguage;
     const next = saveSettings(partial);
     set({ settings: next });
+
+    // If display language changed while a podcast is loaded, switch cached bilingual subtitles accordingly
+    if (partial.appLanguage && partial.appLanguage !== prevLang) {
+      const track = get().currentTrack;
+      if (track && track.pluginId === 'builtin_podcast') {
+        const cacheKey = getPodcastTranscriptCacheKey(track.id, next.appLanguage);
+        void PodcastRepo.getTranscript(cacheKey).then((cached) => {
+          if (get().currentTrack?.id !== track.id) return;
+          if (cached && cached.lines.length > 0) {
+            set({
+              bilingualSubtitles: cached.lines,
+              podcastTranscriptKind: cached.sourceKind,
+            });
+          } else {
+            set({
+              bilingualSubtitles: [],
+              podcastTranscriptKind: null,
+            });
+          }
+        });
+      }
+    }
   },
 
   addSearchHistory: (query) => {
@@ -495,9 +521,13 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         []
       );
 
-      // Load cached bilingual transcript automatically for podcasts
+      // Load cached bilingual transcript automatically for podcasts (keyed by appLanguage)
       if (target.pluginId === 'builtin_podcast') {
-        void PodcastRepo.getTranscript(target.id).then((cached) => {
+        const cacheKey = getPodcastTranscriptCacheKey(
+          target.id,
+          get().settings.appLanguage || 'zh'
+        );
+        void PodcastRepo.getTranscript(cacheKey).then((cached) => {
           if (cached && get().currentTrack?.id === target.id) {
             set({
               bilingualSubtitles: cached.lines,

@@ -14,6 +14,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { isInAppApkInstallSupported } from '@/services/updater/appUpdater';
 import { formatBytes } from '@/theme/tokens';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { EndfieldTriStrip } from './EndfieldPrimitives';
 
 /**
@@ -24,6 +25,7 @@ import { EndfieldTriStrip } from './EndfieldPrimitives';
  */
 export const AppUpdateModal: React.FC = () => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
 
   const visible = useAppStore((s) => s.updateModalVisible);
@@ -104,7 +106,7 @@ export const AppUpdateModal: React.FC = () => {
                   { color: theme.textPrimary, fontFamily: theme.fontHeading },
                 ]}
               >
-                {info.hasUpdate ? '发现新版本' : '已是最新版本'}
+                {info.hasUpdate ? t('update.foundTitle') : t('update.latestAlready')}
               </Text>
               <View style={styles.versionRow}>
                 <View
@@ -208,7 +210,9 @@ export const AppUpdateModal: React.FC = () => {
               </View>
               <View style={styles.progressMetaRow}>
                 <Text style={[styles.progressMeta, { color: theme.textSecondary }]}>
-                  {progress.usingMirror ? '高速镜像下载中' : '直连下载中'}
+                  {progress.usingMirror
+                    ? t('update.usingMirror')
+                    : t('update.directDownload')}
                 </Text>
                 <Text
                   style={[
@@ -242,7 +246,7 @@ export const AppUpdateModal: React.FC = () => {
             >
               <Ionicons name="shield-checkmark-outline" size={16} color={theme.primary} />
               <Text style={[styles.hintText, { color: theme.textPrimary }]}>
-                安装包已就绪。请在系统设置允许「音響再生装置 〇一」安装未知应用，返回后点击下方「立即安装」。
+                {t('update.readyPermHint')}
               </Text>
             </View>
           ) : null}
@@ -275,7 +279,7 @@ export const AppUpdateModal: React.FC = () => {
               ]}
             >
               <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
-                知道了
+                {t('update.gotIt')}
               </Text>
             </Pressable>
           ) : downloading ? (
@@ -291,7 +295,7 @@ export const AppUpdateModal: React.FC = () => {
               ]}
             >
               <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
-                后台下载（可继续听歌）
+                {t('update.bgDownloadKeepListening')}
               </Text>
             </Pressable>
           ) : downloadedApkUri ? (
@@ -304,7 +308,7 @@ export const AppUpdateModal: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
-                  立即安装 v{info.latestVersion}
+                  {t('update.installNowVer', { ver: info.latestVersion })}
                 </Text>
               </Pressable>
               <Pressable
@@ -319,7 +323,7 @@ export const AppUpdateModal: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.secondaryBtnText, { color: theme.textSecondary }]}>
-                  稍后安装
+                  {t('update.installLater')}
                 </Text>
               </Pressable>
             </View>
@@ -334,10 +338,10 @@ export const AppUpdateModal: React.FC = () => {
               >
                 <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
                   {errorText
-                    ? '重试下载更新'
+                    ? t('update.retryDownload')
                     : canInAppInstall
-                      ? `立即更新至 v${info.latestVersion}`
-                      : `前往下载 v${info.latestVersion}`}
+                      ? t('update.updateNowVer', { ver: info.latestVersion })
+                      : t('update.openDownloadVer', { ver: info.latestVersion })}
                 </Text>
               </Pressable>
 
@@ -354,7 +358,7 @@ export const AppUpdateModal: React.FC = () => {
                   ]}
                 >
                   <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
-                    稍后提醒
+                    {t('update.later')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -369,7 +373,7 @@ export const AppUpdateModal: React.FC = () => {
                   ]}
                 >
                   <Text style={[styles.secondaryBtnText, { color: theme.textSecondary }]}>
-                    忽略此版本
+                    {t('update.ignore')}
                   </Text>
                 </Pressable>
               </View>

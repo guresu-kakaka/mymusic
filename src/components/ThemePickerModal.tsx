@@ -19,6 +19,8 @@ import {
 import { ThemeId } from '@/types';
 import { EndfieldTriStrip } from './EndfieldPrimitives';
 import { GlassOpacitySlider } from './GlassOpacitySlider';
+import { LanguageSwitcherBar } from './LanguageSwitcherBar';
+import { useI18n } from '@/i18n';
 
 interface ThemePickerModalProps {
   visible: boolean;
@@ -30,6 +32,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const { t, themeName, themeSubtitle } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const glassEffectEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
@@ -72,10 +75,10 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
                   { color: theme.textPrimary, fontFamily: theme.fontHeading },
                 ]}
               >
-                切换界面风格
+                {t('theme.pickerTitle')}
               </Text>
               <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-                即时生效，全页面与黑胶唱片同步换肤
+                {t('theme.pickerSub')}
               </Text>
             </View>
             <Pressable
@@ -86,6 +89,9 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
               <Ionicons name="close" size={20} color={theme.textSecondary} />
             </Pressable>
           </View>
+
+          {/* One-click App Display Language Switcher (zh / ja / en) */}
+          <LanguageSwitcherBar theme={theme} compact />
 
           {/* Glass Effect Toggle & Adjustable Transparency */}
           <View
@@ -101,10 +107,10 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
             <View style={styles.glassToggleRow}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.glassToggleTitle, { color: theme.textPrimary }]}>
-                  上下悬浮毛玻璃效果
+                  {t('theme.glassTitle')}
                 </Text>
                 <Text style={[styles.glassToggleSub, { color: theme.textSecondary }]}>
-                  顶栏与底栏自适应当前主题色系的半透明毛玻璃胶囊
+                  {t('theme.glassSub')}
                 </Text>
               </View>
               <Switch
@@ -179,7 +185,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
                         },
                       ]}
                     >
-                      {item.name}
+                      {themeName(item.id)}
                     </Text>
                     <Text
                       style={[
@@ -190,7 +196,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
                         },
                       ]}
                     >
-                      {item.subtitle}
+                      {themeSubtitle(item.id)}
                     </Text>
                   </View>
 

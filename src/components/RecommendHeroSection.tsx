@@ -11,6 +11,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { TrackMeta } from '@/types';
 
 export type RecommendHeroKind = 'for_you' | 'daily30' | 'artist_drift' | 'new_releases';
@@ -36,6 +37,7 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
   onLockParentPager,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const cardShadow = getCardShadow(theme);
   const { width: screenWidth } = useWindowDimensions();
@@ -53,9 +55,9 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
       {
         kind: 'for_you' as RecommendHeroKind,
         title: 'For You',
-        badge: '猜你喜欢',
-        subtitle: '热门好歌立刻追随 ›',
-        caption: t0 ? `${t0.title} - ${t0.artist}` : '上下滑动随机切歌',
+        badge: t('home.guessYouLike'),
+        subtitle: t('home.forYouSubtitle'),
+        caption: t0 ? `${t0.title} - ${t0.artist}` : t('home.forYouCaptionFallback'),
         coverUrl: t0?.coverUrl,
         gradient: (theme.isDark
           ? ['#2A2538', '#171520']
@@ -64,9 +66,9 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
       {
         kind: 'daily30' as RecommendHeroKind,
         title: 'Daily 30',
-        badge: '每日30首',
-        subtitle: '解读你的今日歌单 ›',
-        caption: t1 ? `${t1.title} - ${t1.artist}` : '精选 30 首高匹配好歌',
+        badge: t('home.daily30Short'),
+        subtitle: t('home.daily30CardSub'),
+        caption: t1 ? `${t1.title} - ${t1.artist}` : t('home.daily30CaptionFallback'),
         coverUrl: t1?.coverUrl,
         gradient: (theme.isDark
           ? ['#2E241C', '#161310']
@@ -74,10 +76,10 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
       },
       {
         kind: 'artist_drift' as RecommendHeroKind,
-        title: '歌手漫游',
-        badge: '同风格',
-        subtitle: '漫游发现宝藏艺人 ›',
-        caption: t2 ? `${t2.artist} · 精选` : '按偏好延伸同风格歌手',
+        title: t('home.artistDriftTitle'),
+        badge: t('home.artistDriftShort'),
+        subtitle: t('home.artistDriftCardSub'),
+        caption: t2 ? `${t2.artist}` : t('home.artistDriftCaptionFallback'),
         coverUrl: t2?.coverUrl,
         gradient: (theme.isDark
           ? ['#1B2B2D', '#10181A']
@@ -85,17 +87,17 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
       },
       {
         kind: 'new_releases' as RecommendHeroKind,
-        title: '新歌推荐',
-        badge: '新歌速递',
-        subtitle: '近期热门新作精选 ›',
-        caption: t3 ? `${t3.title} - ${t3.artist}` : '新鲜上线旋律速听',
+        title: t('home.newReleasesTitle'),
+        badge: t('home.newReleasesShort'),
+        subtitle: t('home.newReleasesCardSub'),
+        caption: t3 ? `${t3.title} - ${t3.artist}` : t('home.newReleasesCaptionFallback'),
         coverUrl: t3?.coverUrl,
         gradient: (theme.isDark
           ? ['#2E1E24', '#171114']
           : ['#FAE2E8', '#F2C9D4']) as [string, string],
       },
     ];
-  }, [poolTracks, theme.isDark]);
+  }, [poolTracks, theme.isDark, t]);
 
   // Group into columns of 3 tracks for the "听「XXX」的也在听" shelf
   const groupedColumns = useMemo(() => {
@@ -107,7 +109,7 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
     return cols;
   }, [poolTracks]);
 
-  const seedAnchorTitle = poolTracks[0]?.title || '今日精选';
+  const seedAnchorTitle = poolTracks[0]?.title || t('home.todayPicks');
 
   return (
     <View style={styles.container}>
@@ -208,7 +210,7 @@ export const RecommendHeroSection: React.FC<RecommendHeroSectionProps> = ({
                 ]}
                 numberOfLines={1}
               >
-                听「{seedAnchorTitle}」的也在听
+                {t('home.alsoListening', { title: seedAnchorTitle })}
               </Text>
               <Ionicons name="play" size={14} color={theme.primary} />
             </Pressable>

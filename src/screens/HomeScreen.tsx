@@ -25,6 +25,7 @@ import Animated, {
 import type { SharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { getCardShadow, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { TrackMeta } from '@/types';
 import {
@@ -48,13 +49,12 @@ import {
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
-const HOME_TABS: Array<{ id: HomeTopTabId; label: string }> = [
-  { id: 'recommend', label: '推荐' },
-  { id: 'podcast', label: '播客' },
-  ...DISCOVERY_CATEGORIES.filter((c) => c.id !== 'recommend').map((c) => ({
-    id: c.id as HomeTopTabId,
-    label: c.label,
-  })),
+const HOME_TAB_IDS: HomeTopTabId[] = [
+  'recommend',
+  'podcast',
+  ...DISCOVERY_CATEGORIES.filter((c) => c.id !== 'recommend').map(
+    (c) => c.id as HomeTopTabId
+  ),
 ];
 
 /**
@@ -118,6 +118,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
     onOpenRecommendHero,
   }) => {
     const theme = useTheme();
+    const { t, categoryLabel } = useI18n();
     const cardShadow = getCardShadow(theme);
     const playTrack = useAppStore((s) => s.playTrack);
     const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
@@ -425,7 +426,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
                     color={isEndfieldTheme(theme) ? theme.textPrimary : theme.primary}
                   />
                   <Text style={[styles.likeText, { color: theme.textMuted }]}>
-                    {card.tracks.length}首
+                    {t('common.songsCount', { count: card.tracks.length })}
                   </Text>
                 </View>
               </View>
@@ -532,9 +533,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
         <View style={[styles.loadingStage, { width: pageWidth }]}>
           <ActivityIndicator size="large" color={theme.primary} />
           <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-            正在加载「
-            {DISCOVERY_CATEGORIES.find((c) => c.id === categoryId)?.label}
-            」精选曲目...
+            {t('home.loadingCategory', { cat: categoryLabel(categoryId) })}
           </Text>
         </View>
       );
@@ -576,7 +575,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
           <View style={styles.loadingStage}>
             <Ionicons name="cloud-offline-outline" size={38} color={theme.textMuted} />
             <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              暂时没有拉取到歌曲，下拉重试或切换音源
+              {t('home.emptyFeed')}
             </Text>
             <Pressable
               style={[
@@ -586,7 +585,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
               onPress={() => void loadCategory(true)}
             >
               <Text style={[styles.retryBtnText, { color: theme.textOnPrimary }]}>
-                重新加载
+                {t('common.retry')}
               </Text>
             </Pressable>
           </View>
@@ -602,7 +601,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
                 <View style={styles.footerLoadingRow}>
                   <ActivityIndicator size="small" color={theme.primary} />
                   <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                    正在发现更多好歌...
+                    {t('home.loadingMore')}
                   </Text>
                 </View>
               ) : hasMore ? (
@@ -617,12 +616,12 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
                   ]}
                 >
                   <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                    继续下滑或点此加载更多卡片
+                    {t('home.loadMoreTap')}
                   </Text>
                 </Pressable>
               ) : (
                 <Text style={[styles.footerText, { color: theme.textMuted }]}>
-                  已浏览完本批精选，下拉可换一批新卡片
+                  {t('home.feedEnd')}
                 </Text>
               )}
             </View>
@@ -636,6 +635,11 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const theme = useTheme();
+  const { t, categoryLabel } = useI18n();
+  const homeTabs = useMemo(
+    () => HOME_TAB_IDS.map((id) => ({ id, label: categoryLabel(id) })),
+    [categoryLabel]
+  );
   const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
@@ -679,22 +683,22 @@ export const HomeScreen: React.FC = () => {
       setCollectionLoading(true);
       const metaMap = {
         daily30: {
-          title: 'Daily 30 · 每日30首',
-          subtitle: '结合你的曲库与热门口味每日精选 30 首好歌',
+          title: t('home.daily30Title'),
+          subtitle: t('home.daily30Sub'),
           badge: 'DAILY 30',
           cats: ['recommend', 'chinese', 'western'] as DiscoveryCategoryId[],
           targetCount: 30,
         },
         artist_drift: {
-          title: '歌手漫游',
-          subtitle: '顺着同风格与口碑歌手继续漫游发现',
+          title: t('home.artistDriftTitle'),
+          subtitle: t('home.artistDriftSub'),
           badge: 'ARTIST DRIFT',
           cats: ['chinese', 'japanese', 'western'] as DiscoveryCategoryId[],
           targetCount: 24,
         },
         new_releases: {
-          title: '新歌推荐',
-          subtitle: '近期口碑与热播新作速递',
+          title: t('home.newReleasesTitle'),
+          subtitle: t('home.newReleasesSub'),
           badge: 'NEW RELEASES',
           cats: ['recommend', 'anime', 'japanese'] as DiscoveryCategoryId[],
           targetCount: 24,
@@ -810,7 +814,7 @@ export const HomeScreen: React.FC = () => {
 
       const nearest = Math.max(
         0,
-        Math.min(HOME_TABS.length - 1, Math.round(offset / width))
+        Math.min(HOME_TAB_IDS.length - 1, Math.round(offset / width))
       );
       if (nearest !== lastPageSV.value) {
         lastPageSV.value = nearest;
@@ -952,7 +956,7 @@ export const HomeScreen: React.FC = () => {
               style={[styles.searchPlaceholder, { color: theme.textSecondary }]}
               numberOfLines={1}
             >
-              搜索歌曲、歌手或专辑...
+              {t('home.searchPlaceholder')}
             </Text>
           </Pressable>
 
@@ -979,7 +983,7 @@ export const HomeScreen: React.FC = () => {
 
         {/* Category strip with a liquid, animated active pill */}
         <StaticTabStrip
-          options={HOME_TABS}
+          options={homeTabs}
           activeIndex={activeIndex}
           onSelectIndex={handleSelectTabIndex}
           theme={theme}
@@ -1023,7 +1027,7 @@ export const HomeScreen: React.FC = () => {
           scrollEventThrottle={16}
           style={styles.pager}
         >
-          {HOME_TABS.map((tab, idx) => (
+          {homeTabs.map((tab, idx) => (
             <PagerPage
               key={tab.id}
               index={idx}

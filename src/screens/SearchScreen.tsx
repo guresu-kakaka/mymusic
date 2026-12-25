@@ -17,12 +17,14 @@ import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 export const SearchScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
 
   const plugins = useAppStore((s) => s.plugins);
@@ -113,7 +115,7 @@ export const SearchScreen: React.FC = () => {
               style={[styles.input, { color: theme.textPrimary }]}
               value={query}
               onChangeText={setQuery}
-              placeholder="输入歌名、歌手或专辑..."
+              placeholder={t('search.mobilePlaceholder')}
               placeholderTextColor={theme.textMuted}
               returnKeyType="search"
               autoFocus
@@ -134,7 +136,7 @@ export const SearchScreen: React.FC = () => {
             ]}
           >
             <Text style={[styles.searchSubmitText, { color: theme.textOnPrimary }]}>
-              搜索
+              {t('common.search')}
             </Text>
           </Pressable>
         </View>
@@ -173,7 +175,7 @@ export const SearchScreen: React.FC = () => {
                   },
                 ]}
               >
-                全部音源 ({enabledPlugins.length})
+                {t('search.allSources', { count: enabledPlugins.length })}
               </Text>
             </Pressable>
 
@@ -215,7 +217,7 @@ export const SearchScreen: React.FC = () => {
         {results.length === 0 && !loading && searchHistory.length > 0 ? (
           <View style={styles.historyBlock}>
             <Text style={[styles.historyTitle, { color: theme.textSecondary }]}>
-              最近搜索
+              {t('search.recent')}
             </Text>
             <View style={styles.historyWrap}>
               {searchHistory.map((h) => (
@@ -263,7 +265,7 @@ export const SearchScreen: React.FC = () => {
 
         {stillScanning && results.length > 0 ? (
           <Text style={[styles.scanningHint, { color: theme.textMuted }]}>
-            正在补充检索更多音源...
+            {t('search.scanningMore')}
           </Text>
         ) : null}
 
@@ -272,7 +274,7 @@ export const SearchScreen: React.FC = () => {
           <View style={styles.loadingWrap}>
             <ActivityIndicator color={theme.primary} size="large" />
             <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              正在检索可用音源...
+              {t('search.loadingSources')}
             </Text>
           </View>
         ) : (
@@ -285,10 +287,10 @@ export const SearchScreen: React.FC = () => {
               <View style={styles.emptyWrap}>
                 <Ionicons name="musical-notes-outline" size={34} color={theme.textMuted} />
                 <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
-                  输入关键词搜索全网曲库
+                  {t('search.emptyTitle')}
                 </Text>
                 <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
-                  已内置 Fish、HelloWorld 与 MSCD 音源，可在设置中调整优先级或导入更多插件
+                  {t('search.emptySub')}
                 </Text>
               </View>
             }

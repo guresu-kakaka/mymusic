@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { formatDurationMs } from '@/theme/tokens';
 import { TrackMeta } from '@/types';
@@ -38,6 +39,7 @@ export const ForYouSwipeModal: React.FC<ForYouSwipeModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const { height: winHeight } = useWindowDimensions();
   const [pageHeight, setPageHeight] = useState(Math.max(540, winHeight - 40));
 
@@ -179,7 +181,7 @@ export const ForYouSwipeModal: React.FC<ForYouSwipeModalProps> = ({
           >
             <Ionicons name="sparkles" size={13} color={theme.primary} />
             <Text style={[styles.forYouPillText, { color: theme.playerTextPrimary }]}>
-              For You · 上下滑动切歌
+              {t('home.forYouSwipePill')}
             </Text>
           </View>
 
@@ -209,7 +211,7 @@ export const ForYouSwipeModal: React.FC<ForYouSwipeModalProps> = ({
             <View style={styles.centerEmpty}>
               <ActivityIndicator size="large" color={theme.primary} />
               <Text style={[styles.emptyText, { color: theme.playerTextSecondary }]}>
-                正在为你挑选随机推荐曲目...
+                {t('home.forYouLoading')}
               </Text>
             </View>
           ) : (
@@ -389,8 +391,8 @@ export const ForYouSwipeModal: React.FC<ForYouSwipeModalProps> = ({
 
                       <Text style={[styles.swipeHint, { color: theme.playerTextMuted }]}>
                         {loadingMore
-                          ? '正在加载更多推荐...'
-                          : `第 ${index + 1} 首推荐 · 上滑下一首 / 下滑上一首`}
+                          ? t('home.forYouLoadingMore')
+                          : t('home.forYouSwipeHint', { index: index + 1 })}
                       </Text>
                     </View>
                   </View>

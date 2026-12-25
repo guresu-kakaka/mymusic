@@ -4,7 +4,7 @@ import { HD_APP_VERSION, IS_TABLET_HD } from '@/config/appVariant';
 
 export const APP_REPO_OWNER = 'guresu-kakaka';
 export const APP_REPO_NAME = 'mymusic';
-export const PHONE_APP_VERSION = '1.2.13';
+export const PHONE_APP_VERSION = '1.2.14';
 export const CURRENT_APP_VERSION = IS_TABLET_HD ? HD_APP_VERSION : PHONE_APP_VERSION;
 
 export interface AppUpdateCheckResult {

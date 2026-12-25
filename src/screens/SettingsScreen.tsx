@@ -34,9 +34,12 @@ import { formatBytes } from '@/theme/tokens';
 import { getCardShadow, THEME_LIST, useTheme } from '@/theme/themes';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { GlassOpacitySlider } from '@/components/GlassOpacitySlider';
+import { LanguageSwitcherBar } from '@/components/LanguageSwitcherBar';
+import { useI18n } from '@/i18n';
 
 export const SettingsScreen: React.FC = () => {
   const theme = useTheme();
+  const { t, themeName, themeSubtitle } = useI18n();
   const cardShadow = getCardShadow(theme);
 
   const plugins = useAppStore((s) => s.plugins);
@@ -246,14 +249,14 @@ export const SettingsScreen: React.FC = () => {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* 1. Theme Style Gallery */}
+        {/* 1. Appearance & Language Switcher */}
         <Text
           style={[
             styles.sectionHeading,
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          界面风格切换
+          {t('settings.secAppearance')}
         </Text>
         <View
           style={[
@@ -266,13 +269,15 @@ export const SettingsScreen: React.FC = () => {
             cardShadow,
           ]}
         >
+          <LanguageSwitcherBar theme={theme} />
+
           <View style={styles.switchRow}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
-                上下悬浮毛玻璃效果
+                {t('theme.glassTitle')}
               </Text>
               <Text style={[styles.themeSub, { color: theme.textSecondary }]}>
-                开启后顶栏与底栏呈主题色系半透明悬浮毛玻璃胶囊
+                {t('theme.glassSub')}
               </Text>
             </View>
             <Switch
@@ -325,10 +330,10 @@ export const SettingsScreen: React.FC = () => {
                       { color: theme.textPrimary, fontFamily: item.fontHeading },
                     ]}
                   >
-                    {item.name}
+                    {themeName(item.id)}
                   </Text>
                   <Text style={[styles.themeSub, { color: theme.textSecondary }]}>
-                    {item.subtitle}
+                    {themeSubtitle(item.id)}
                   </Text>
                 </View>
                 <Ionicons
@@ -348,7 +353,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          歌词与系统控制
+          {t('settings.secLyricsSystem')}
         </Text>
         <View
           style={[
@@ -365,7 +370,7 @@ export const SettingsScreen: React.FC = () => {
             <>
               <View style={styles.switchRow}>
                 <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
-                  开启桌面悬浮歌词
+                  {t('settings.desktopLyricsToggle')}
                 </Text>
                 <Switch
                   value={settings.desktopLyricsEnabled}
@@ -379,7 +384,7 @@ export const SettingsScreen: React.FC = () => {
               {settings.desktopLyricsEnabled ? (
                 <View style={styles.switchRow}>
                   <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
-                    锁定悬浮窗（不遮挡其他应用操作）
+                    {t('settings.desktopLyricsLock')}
                   </Text>
                   <Switch
                     value={settings.desktopLyricsLocked}
@@ -403,7 +408,7 @@ export const SettingsScreen: React.FC = () => {
                 onPress={() => void DesktopLyricsBridge.requestPermission()}
               >
                 <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                  前往系统悬浮窗权限设置
+                  {t('settings.overlayPermBtn')}
                 </Text>
               </Pressable>
               {Platform.OS === 'android' ? (
@@ -434,7 +439,7 @@ export const SettingsScreen: React.FC = () => {
                   }}
                 >
                   <Text style={[styles.outlineBtnText, { color: theme.primary }]}>
-                    开启后台锁屏保活（忽略电池优化 / 小米防杀后台）
+                    {t('settings.batteryKeepAlive')}
                   </Text>
                 </Pressable>
               ) : null}
@@ -458,7 +463,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          播客语音转写与双语翻译配置
+          {t('settings.secPodcastAsr')}
         </Text>
         <View
           style={[
@@ -472,7 +477,7 @@ export const SettingsScreen: React.FC = () => {
           ]}
         >
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            AI 语音转写引擎（选填，用于将无原生字幕的英文/日语播客逐句转写为中英/中日双语）
+            {t('settings.asrLabel')}
           </Text>
           <View style={styles.qualityRow}>
             {(
@@ -491,7 +496,7 @@ export const SettingsScreen: React.FC = () => {
                 },
                 {
                   id: 'custom' as AsrProvider,
-                  label: '自定义兼容',
+                  label: t('settings.asrCustom'),
                   url: asrBaseUrl,
                   model: asrModel,
                 },
@@ -638,7 +643,7 @@ export const SettingsScreen: React.FC = () => {
             }}
           >
             <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
-              保存播客与翻译设置
+              {t('settings.savePodcastBtn')}
             </Text>
           </Pressable>
         </View>
@@ -650,7 +655,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          MSCD 音源站点设置
+          {t('settings.secMscd')}
         </Text>
         <View
           style={[
@@ -664,7 +669,7 @@ export const SettingsScreen: React.FC = () => {
           ]}
         >
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            音源站点地址（自动解析站点 config.js）
+            {t('settings.mscdSiteLabel')}
           </Text>
           <View style={styles.row}>
             <TextInput
@@ -692,13 +697,13 @@ export const SettingsScreen: React.FC = () => {
               ]}
             >
               <Text style={[styles.primaryChipText, { color: theme.textOnPrimary }]}>
-                {syncingMscd ? '同步中' : '同步'}
+                {syncingMscd ? t('settings.syncingBtn') : t('settings.syncBtn')}
               </Text>
             </Pressable>
           </View>
 
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            Meting 音频 / 歌词接口
+            {t('settings.metingLabel')}
           </Text>
           <TextInput
             style={[
@@ -717,7 +722,7 @@ export const SettingsScreen: React.FC = () => {
           />
 
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            搜索接口（Netease API）
+            {t('settings.neteaseLabel')}
           </Text>
           <TextInput
             style={[
@@ -736,7 +741,7 @@ export const SettingsScreen: React.FC = () => {
           />
 
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            首选音质
+            {t('settings.qualityLabel')}
           </Text>
           <View style={styles.qualityRow}>
             {(
@@ -744,7 +749,7 @@ export const SettingsScreen: React.FC = () => {
                 { br: 128, label: '128k' },
                 { br: 192, label: '192k' },
                 { br: 320, label: '320k HQ' },
-                { br: 2000, label: '无损' },
+                { br: 2000, label: t('settings.lossless') },
               ] as Array<{ br: MscdBitrate; label: string }>
             ).map((opt) => {
               const active = mscdQuality === opt.br;
@@ -786,7 +791,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={handleSaveMscdConfig}
             >
               <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
-                保存音源设置
+                {t('settings.saveMscdBtn')}
               </Text>
             </Pressable>
             <Pressable
@@ -803,7 +808,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={() => void handleTestMscd()}
             >
               <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                {testingMscd ? '测试中...' : '测试连通性'}
+                {testingMscd ? t('settings.testingBtn') : t('settings.testMscdBtn')}
               </Text>
             </Pressable>
           </View>
@@ -816,7 +821,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          音源插件管理（兼容洛雪 LX Music）
+          {t('settings.secPlugins')}
         </Text>
         <View
           style={[
@@ -842,7 +847,7 @@ export const SettingsScreen: React.FC = () => {
               ]}
               value={pluginUrl}
               onChangeText={setPluginUrl}
-              placeholder="粘贴 .js 插件或 LX Music 洛雪音源 URL"
+              placeholder={t('settings.pluginUrlPh')}
               placeholderTextColor={theme.textMuted}
               autoCapitalize="none"
             />
@@ -855,7 +860,7 @@ export const SettingsScreen: React.FC = () => {
               ]}
             >
               <Text style={[styles.primaryChipText, { color: theme.textOnPrimary }]}>
-                {installing ? '导入中' : '导入'}
+                {installing ? t('settings.importingBtn') : t('settings.importBtn')}
               </Text>
             </Pressable>
           </View>
@@ -874,7 +879,7 @@ export const SettingsScreen: React.FC = () => {
               onPress={() => void handleInstallLocalFile()}
             >
               <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                本地导入 .js
+                {t('settings.importLocalJs')}
               </Text>
             </Pressable>
             <Pressable
@@ -892,7 +897,9 @@ export const SettingsScreen: React.FC = () => {
               onPress={() => void handleUpdateAllPlugins()}
             >
               <Text style={[styles.outlineBtnText, { color: theme.primary }]}>
-                {updatingPlugins ? '检查更新中...' : '更新全部音源'}
+                {updatingPlugins
+                  ? t('settings.checkingPlugins')
+                  : t('settings.updateAllPlugins')}
               </Text>
             </Pressable>
           </View>
@@ -929,8 +936,13 @@ export const SettingsScreen: React.FC = () => {
                     </Text>
                   </View>
                   <Text style={[styles.pluginMeta, { color: theme.textMuted }]}>
-                    v{plugin.version} · 优先级 {index + 1} ·{' '}
-                    {record.isBuiltin ? '内置' : '扩展'}
+                    {t('settings.pluginMeta', {
+                      ver: plugin.version,
+                      priority: index + 1,
+                      kind: record.isBuiltin
+                        ? t('settings.builtin')
+                        : t('settings.extension'),
+                    })}
                   </Text>
                 </View>
 
@@ -1014,7 +1026,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          推荐与本地缓存
+          {t('settings.secCache')}
         </Text>
         <View
           style={[
@@ -1028,7 +1040,7 @@ export const SettingsScreen: React.FC = () => {
           ]}
         >
           <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-            Last.fm API Key（可选，用于增强相似曲目图谱）
+            {t('settings.lastFmLabel')}
           </Text>
           <View style={styles.row}>
             <TextInput
@@ -1055,7 +1067,7 @@ export const SettingsScreen: React.FC = () => {
               style={[styles.primaryChipBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={[styles.primaryChipText, { color: theme.textOnPrimary }]}>
-                保存
+                {t('common.save')}
               </Text>
             </Pressable>
           </View>
@@ -1063,10 +1075,13 @@ export const SettingsScreen: React.FC = () => {
           <View style={styles.cacheRow}>
             <View>
               <Text style={[styles.cacheTitle, { color: theme.textPrimary }]}>
-                离线音频缓存
+                {t('lib.offlineCache')}
               </Text>
               <Text style={[styles.cacheMeta, { color: theme.textSecondary }]}>
-                已缓存 {cacheStats.count} 首 · 占用 {formatBytes(cacheStats.totalBytes)}
+                {t('settings.cacheStats', {
+                  count: cacheStats.count,
+                  size: formatBytes(cacheStats.totalBytes),
+                })}
               </Text>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -1074,7 +1089,7 @@ export const SettingsScreen: React.FC = () => {
                 onPress={async () => {
                   await RecommendationRepo.clearAll();
                   setRecommendations([]);
-                  Alert.alert('已重置', '每日推荐记录已清空。');
+                  Alert.alert(t('common.success'), t('settings.resetRec'));
                 }}
                 style={[
                   styles.smallBtn,
@@ -1082,7 +1097,7 @@ export const SettingsScreen: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.smallBtnText, { color: theme.textSecondary }]}>
-                  重置推荐
+                  {t('settings.resetRec')}
                 </Text>
               </Pressable>
               <Pressable
@@ -1093,7 +1108,7 @@ export const SettingsScreen: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.smallBtnText, { color: theme.danger }]}>
-                  清空缓存
+                  {t('settings.clearCacheShort')}
                 </Text>
               </Pressable>
             </View>
@@ -1107,7 +1122,7 @@ export const SettingsScreen: React.FC = () => {
             { color: theme.textPrimary, fontFamily: theme.fontHeading },
           ]}
         >
-          应用版本与更新
+          {t('settings.secUpdate')}
         </Text>
         <View
           style={[
@@ -1127,15 +1142,15 @@ export const SettingsScreen: React.FC = () => {
               </Text>
               <Text style={[styles.cacheMeta, { color: theme.textSecondary }]}>
                 {Platform.OS === 'ios'
-                  ? 'iOS IPA 构建 · GitHub 在线检查更新'
-                  : 'Android APK 构建 · 支持 App 内直接下载与安装'}
+                  ? t('settings.iosBuildSub')
+                  : t('settings.androidBuildSub')}
               </Text>
             </View>
           </View>
 
           <View style={styles.switchRow}>
             <Text style={[styles.switchLabel, { color: theme.textPrimary }]}>
-              启动时每日自动检查更新
+              {t('settings.autoCheckUpdate')}
             </Text>
             <Switch
               value={settings.autoCheckUpdate}
@@ -1162,14 +1177,18 @@ export const SettingsScreen: React.FC = () => {
             >
               <Text style={[styles.outlineBtnText, { color: theme.textOnPrimary }]}>
                 {checkingAppUpdate
-                  ? '检查中...'
+                  ? t('settings.checkingBtn')
                   : downloadingUpdate
-                    ? `后台下载中 ${downloadProgress?.percent ?? 0}% · 查看进度`
+                    ? t('settings.bgDownloadingBtn', {
+                        pct: downloadProgress?.percent ?? 0,
+                      })
                     : downloadedApkUri
-                      ? `安装包已就绪 · 立即安装`
+                      ? t('settings.apkReadyBtn')
                       : availableUpdate?.hasUpdate
-                        ? `发现新版本 v${availableUpdate.latestVersion} · 查看更新`
-                        : '检查 App 更新'}
+                        ? t('settings.newVerFoundBtn', {
+                            ver: availableUpdate.latestVersion,
+                          })
+                        : t('settings.checkUpdateBtn')}
               </Text>
             </Pressable>
 
@@ -1191,7 +1210,7 @@ export const SettingsScreen: React.FC = () => {
                 ]}
               >
                 <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                  查看 IPA 构建
+                  {t('settings.viewIpaBuilds')}
                 </Text>
               </Pressable>
             ) : null}

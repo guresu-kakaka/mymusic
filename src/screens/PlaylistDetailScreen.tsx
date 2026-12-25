@@ -30,6 +30,7 @@ import {
   SECONDARY_PLAYLIST_PLUGIN_ID,
 } from '@/services/importer/trackMatcher';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { EndfieldTriStrip } from '@/components/EndfieldPrimitives';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
@@ -38,6 +39,7 @@ export const PlaylistDetailScreen: React.FC = () => {
   const route = useRoute<any>();
   const playlistId = route.params?.playlistId as string;
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
 
   const playTrack = useAppStore((s) => s.playTrack);
@@ -246,7 +248,11 @@ export const PlaylistDetailScreen: React.FC = () => {
                   </Text>
                 </View>
                 <Text style={[styles.matchRateText, { color: theme.textSecondary }]}>
-                  匹配率 {matchRate}%（{playableTracks.length}/{items.length}）
+                  {t('playlist.matchRate', {
+                    rate: matchRate,
+                    matched: playableTracks.length,
+                    total: items.length,
+                  })}
                 </Text>
               </View>
 
@@ -256,7 +262,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   { color: theme.textPrimary, fontFamily: theme.fontHeading },
                 ]}
               >
-                {playlist?.name ?? '歌单详情'}
+                {playlist?.name ?? t('nav.playlistDetail')}
               </Text>
               {isEndfieldTheme(theme) ? (
                 <EndfieldTriStrip style={{ marginTop: 8, marginBottom: 4 }} />
@@ -288,7 +294,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 >
                   <Ionicons name="play" size={16} color={theme.textOnPrimary} />
                   <Text style={[styles.playAllText, { color: theme.textOnPrimary }]}>
-                    播放全部可播曲目（{playableTracks.length}）
+                    {t('lib.playAllPlayable', { count: playableTracks.length })}
                   </Text>
                 </LinearGradient>
               </Pressable>
@@ -309,7 +315,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                     >
                       <Ionicons name="refresh" size={14} color={theme.primary} />
                       <Text style={[styles.headerSecondaryText, { color: theme.primary }]}>
-                        {syncing ? '更新中...' : '更新歌单'}
+                        {syncing ? t('lib.syncing') : t('lib.syncPlaylist')}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -328,7 +334,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                     >
                       <Ionicons name="sparkles-outline" size={14} color={theme.primary} />
                       <Text style={[styles.headerSecondaryText, { color: theme.primary }]}>
-                        补匹配（{unmatchedCount}）
+                        {t('playlist.rematchBtn', { count: unmatchedCount })}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -414,10 +420,10 @@ export const PlaylistDetailScreen: React.FC = () => {
                   <View style={[styles.statusBadge, { backgroundColor: badgeBg }]}>
                     <Text style={[styles.statusBadgeText, { color: badgeColor }]}>
                       {item.matchStatus === 'manual'
-                        ? '已换源'
+                        ? t('lib.switched')
                         : matched
-                          ? '已匹配'
-                          : '未匹配'}
+                          ? t('lib.matched')
+                          : t('lib.unmatched')}
                     </Text>
                   </View>
                   <Pressable
@@ -433,7 +439,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                     <Text
                       style={[styles.switchBtnText, { color: theme.textSecondary }]}
                     >
-                      换源
+                      {t('lib.switchSource')}
                     </Text>
                   </Pressable>
                   {item.track ? (
@@ -491,7 +497,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   { color: theme.textPrimary, fontFamily: theme.fontHeading },
                 ]}
               >
-                手动搜索换源
+                {t('playlist.manualRematchTitle')}
               </Text>
               <Pressable onPress={() => setRematchItem(null)} hitSlop={8}>
                 <Ionicons name="close" size={22} color={theme.textPrimary} />
@@ -510,7 +516,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 ]}
                 value={rematchQuery}
                 onChangeText={setRematchQuery}
-                placeholder="输入关键词重新匹配..."
+                placeholder={t('playlist.rematchPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 onSubmitEditing={() => void runRematchSearch()}
               />
@@ -522,7 +528,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                 ]}
               >
                 <Text style={{ color: theme.textOnPrimary, fontWeight: '700' }}>
-                  搜索
+                  {t('common.search')}
                 </Text>
               </Pressable>
             </View>
@@ -560,7 +566,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                       </Text>
                     </View>
                     <Text style={[styles.candBind, { color: theme.primary }]}>
-                      绑定
+                      {t('playlist.bindBtn')}
                     </Text>
                   </Pressable>
                 )}

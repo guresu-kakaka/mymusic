@@ -15,6 +15,7 @@ import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { TrackActionSheetModal } from '@/components/TrackActionSheetModal';
 
 interface TabletTrackTableViewProps {
@@ -25,6 +26,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
   mode,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
 
   const favorites = useAppStore((s) => s.favorites);
@@ -52,10 +54,10 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
       const res = await PluginManager.searchAll(q, { page: 1 });
       setSearchResults(res.items);
       if (res.items.length === 0) {
-        setSearchNote('未检索到匹配曲目，请尝试更换关键词或检查音源设置。');
+        setSearchNote(t('search.noMatch'));
       }
     } catch (err) {
-      setSearchNote(err instanceof Error ? err.message : '搜索失败');
+      setSearchNote(err instanceof Error ? err.message : t('common.failed'));
     } finally {
       setSearching(false);
     }
@@ -70,10 +72,10 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
 
   const title =
     mode === 'search'
-      ? '多源音乐检索'
+      ? t('search.title')
       : mode === 'favorites'
-        ? '我的收藏'
-        : '离线缓存';
+        ? t('lib.myFavorites')
+        : t('lib.offlineCache');
 
   const handlePlayRow = (item: TrackMeta | LocalTrack) => {
     void playTrack(item, rows.length > 0 ? rows : [item]);
@@ -111,7 +113,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
                   fontWeight: '800',
                 }}
               >
-                播放全部 ({rows.length})
+                {t('common.playAll')} ({rows.length})
               </Text>
             </Pressable>
           ) : null}
@@ -135,7 +137,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
               style={[styles.searchInput, { color: theme.textPrimary }]}
               value={query}
               onChangeText={setQuery}
-              placeholder="输入歌名、歌手或专辑名，按回车全源搜索..."
+              placeholder={t('search.placeholder')}
               placeholderTextColor={theme.textMuted}
               returnKeyType="search"
               onSubmitEditing={() => void runSearch()}
@@ -162,7 +164,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
                   fontWeight: '800',
                 }}
               >
-                搜索
+                {t('common.search')}
               </Text>
             </Pressable>
           </View>
@@ -213,7 +215,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
           <View style={styles.centerBox}>
             <ActivityIndicator size="large" color={theme.primary} />
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              正在并发检索多源曲库...
+              {t('search.scanning')}
             </Text>
           </View>
         ) : rows.length === 0 ? (
@@ -226,10 +228,10 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
               {searchNote ||
                 (mode === 'search'
-                  ? '输入关键词开始检索全球免费音源'
+                  ? t('tablet.searchEmptyHint')
                   : mode === 'favorites'
-                    ? '暂无收藏歌曲，播放时点击红心即可收藏'
-                    : '暂无离线缓存歌曲，在播放页点击缓存即可离线收听')}
+                    ? t('search.emptyFavorites')
+                    : t('search.emptyCache'))}
             </Text>
           </View>
         ) : (

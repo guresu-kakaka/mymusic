@@ -23,6 +23,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { formatDurationMs } from '@/theme/tokens';
 import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { VinylTurntable } from '@/components/VinylTurntable';
 import { BilingualSubtitleLine, RepeatMode, SubtitleDisplayMode } from '@/types';
 
@@ -112,6 +113,7 @@ function paginateBookSpreads(
 
 export const TabletFullPlayerModal: React.FC = () => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
@@ -276,10 +278,10 @@ export const TabletFullPlayerModal: React.FC = () => {
 
   const subModeLabel =
     settings.subtitleDisplayMode === 'bilingual'
-      ? '双语'
+      ? t('pod.modeBilingual')
       : settings.subtitleDisplayMode === 'original'
-        ? '原文'
-        : '译文';
+        ? t('pod.modeOriginal')
+        : t('pod.modeTranslated');
 
   const handleSeekPress = (locationX: number) => {
     if (durationMs <= 0 || barWidth <= 0) return;
@@ -327,7 +329,7 @@ export const TabletFullPlayerModal: React.FC = () => {
           >
             <Ionicons name="chevron-down" size={20} color={theme.playerTextPrimary} />
             <Text style={{ color: theme.playerTextPrimary, fontSize: 13, fontWeight: '700' }}>
-              返回主界面
+              {t('player.backHome')}
             </Text>
           </Pressable>
 
@@ -347,12 +349,12 @@ export const TabletFullPlayerModal: React.FC = () => {
               >
                 <Ionicons name="chevron-back" size={16} color={theme.playerTextPrimary} />
                 <Text style={{ color: theme.playerTextPrimary, fontSize: 12, fontWeight: '700' }}>
-                  上一页
+                  {t('pod.prevPage')}
                 </Text>
               </Pressable>
 
               <Text style={[styles.spreadCounter, { color: theme.playerTextSecondary }]}>
-                双语精读 · 第 {currentSpread + 1} / {totalSpreads} 跨页
+                {t('pod.spreadCounter', { cur: currentSpread + 1, total: totalSpreads })}
               </Text>
 
               <Pressable
@@ -370,7 +372,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                 ]}
               >
                 <Text style={{ color: theme.playerTextPrimary, fontSize: 12, fontWeight: '700' }}>
-                  下一页
+                  {t('pod.nextPage')}
                 </Text>
                 <Ionicons name="chevron-forward" size={16} color={theme.playerTextPrimary} />
               </Pressable>
@@ -384,14 +386,14 @@ export const TabletFullPlayerModal: React.FC = () => {
                   ]}
                 >
                   <Text style={{ color: theme.primary, fontSize: 12, fontWeight: '800' }}>
-                    回到当前句
+                    {t('pod.backToCurrent')}
                   </Text>
                 </Pressable>
               ) : null}
             </View>
           ) : (
             <Text style={[styles.topSourceLabel, { color: theme.playerTextMuted }]}>
-              HD 音频控制台 · {currentTrack.pluginId.replace(/^builtin_/, '').toUpperCase()}
+              {t('player.hdConsole')} · {currentTrack.pluginId.replace(/^builtin_/, '').toUpperCase()}
             </Text>
           )}
 
@@ -418,7 +420,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                   <>
                     <ActivityIndicator size="large" color={theme.primary} />
                     <Text style={[styles.emptyTitle, { color: theme.playerTextPrimary }]}>
-                      {translateStatusText || '正在生成双语字幕...'}
+                      {translateStatusText || t('pod.generatingSub')}
                     </Text>
                   </>
                 ) : (
@@ -428,7 +430,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                       {currentTrack.title}
                     </Text>
                     <Text style={[styles.emptySub, { color: theme.playerTextSecondary }]}>
-                      点击下方按钮自动提取或 AI 转写中英 / 中日双语字幕，开启左右双页书式精读
+                      {t('pod.generateSubDesc')}
                     </Text>
                     <Pressable
                       onPress={() => void translateCurrentPodcast(false)}
@@ -449,7 +451,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                           fontWeight: '800',
                         }}
                       >
-                        生成双语精读字幕
+                        {t('pod.generateSubBtn')}
                       </Text>
                     </Pressable>
                   </>
@@ -556,7 +558,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                   {rightPageLines.length === 0 ? (
                     <View style={styles.endOfSpreadHint}>
                       <Text style={{ color: theme.playerTextMuted, fontSize: 13 }}>
-                        — 本期字幕已到末尾 —
+                        {t('pod.endOfSub')}
                       </Text>
                     </View>
                   ) : (
@@ -817,7 +819,9 @@ export const TabletFullPlayerModal: React.FC = () => {
                   </View>
                 )}
                 <Text style={[styles.visualHint, { color: theme.playerTextMuted }]}>
-                  点按切换：{showVinyl ? '水彩波光黑胶唱片' : '高清方形封面'}
+                  {t('player.tapSwitchVisual', {
+                    mode: showVinyl ? t('player.vinylMode') : t('player.coverMode'),
+                  })}
                 </Text>
               </Pressable>
 
@@ -973,7 +977,7 @@ export const TabletFullPlayerModal: React.FC = () => {
                       fontWeight: '600',
                     }}
                   >
-                    当前曲目暂未同步滚动歌词
+                    {t('player.noLyrics')}
                   </Text>
                 </View>
               ) : (

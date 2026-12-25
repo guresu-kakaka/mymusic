@@ -25,6 +25,7 @@ import {
 } from '@/services/podcast/podcastApis';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 
 export interface PodcastMasonryFeedProps {
   language: 'zh' | 'en' | 'ja';
@@ -84,8 +85,25 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
   onPlayEpisode,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
   const endfield = isEndfieldTheme(theme);
+
+  const formatPubDateLocal = (ms: number): string => {
+    if (!ms) return '';
+    const d = new Date(ms);
+    const diffDays = Math.floor((Date.now() - ms) / (24 * 3600 * 1000));
+    if (diffDays <= 0) return t('pod.today');
+    if (diffDays === 1) return t('pod.yesterday');
+    if (diffDays < 7) return t('pod.daysAgo', { n: diffDays });
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  };
+
+  const langBadgeLocal = (lang: PodcastLanguage): string => {
+    if (lang === 'zh') return t('pod.tabZh');
+    if (lang === 'ja') return t('pod.tabJa');
+    return t('pod.tabEn');
+  };
 
   const [items, setItems] = useState<DiscoveredPodcast[]>(() =>
     getCuratedForLanguage(language)
@@ -299,7 +317,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
             ]}
           >
             <Text style={styles.langBadgeText}>
-              {langBadgeText(item.language)}
+              {langBadgeLocal(item.language)}
             </Text>
           </View>
 
@@ -308,7 +326,10 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
             onPress={(e) => {
               e.stopPropagation();
               if (subscribed) {
-                Alert.alert('已订阅', `「${item.title}」已在「全部 → 我的播客频道」中`);
+                Alert.alert(
+                  t('pod.subscribed'),
+                  t('pod.alreadySubAlert', { title: item.title })
+                );
                 return;
               }
               if (!busy) {
@@ -357,7 +378,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
             style={[styles.cardAuthor, { color: theme.textSecondary }]}
             numberOfLines={1}
           >
-            {item.author || '播客频道'}
+            {item.author || t('pod.channelFallback')}
           </Text>
           <View style={styles.cardFooter}>
             <View
@@ -370,11 +391,11 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                 style={[styles.catPillText, { color: theme.textSecondary }]}
                 numberOfLines={1}
               >
-                {item.category || '精选'}
+                {item.category || t('pod.curatedFallback')}
               </Text>
             </View>
             <Text style={[styles.statusHint, { color: theme.textMuted }]}>
-              {subscribed ? '已加入' : '点 + 订阅'}
+              {subscribed ? t('pod.addedHint') : t('pod.tapAddHint')}
             </Text>
           </View>
         </View>
@@ -409,7 +430,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
             <View style={styles.footerRow}>
               <ActivityIndicator size="small" color={theme.primary} />
               <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                正在发现更多{langBadgeText(language)}播客...
+                {t('pod.loadingMoreLang', { lang: langBadgeLocal(language) })}
               </Text>
             </View>
           ) : (
@@ -424,7 +445,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
               ]}
             >
               <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                继续下滑或点此发现更多播客
+                {t('pod.loadMore')}
               </Text>
             </Pressable>
           )}
@@ -503,8 +524,8 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                 onPress={() => {
                   if (isItemSubscribed(activeShow)) {
                     Alert.alert(
-                      '已订阅',
-                      `「${activeShow.title}」已在「全部 → 我的播客频道」中`
+                      t('pod.subscribed'),
+                      t('pod.alreadySubAlert', { title: activeShow.title })
                     );
                     return;
                   }
@@ -544,10 +565,10 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                   }}
                 >
                   {subscribingId === activeShow.id
-                    ? '正在加入...'
+                    ? t('pod.adding')
                     : isItemSubscribed(activeShow)
-                      ? '已加入「全部 → 我的播客频道」'
-                      : '+ 加入「全部 → 我的播客频道」'}
+                      ? t('pod.alreadyInChannels')
+                      : t('pod.joinMyChannels')}
                 </Text>
               </Pressable>
 
@@ -561,7 +582,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                   <View style={styles.modalCenter}>
                     <ActivityIndicator color={theme.primary} />
                     <Text style={[styles.footerText, { color: theme.textSecondary }]}>
-                      正在拉取最新单集...
+                      {t('pod.loadingEpisodes')}
                     </Text>
                   </View>
                 ) : showError ? (
@@ -599,7 +620,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                           {ep.title}
                         </Text>
                         <Text style={[styles.epMeta, { color: theme.textMuted }]}>
-                          {formatPubDate(ep.pubDateMs)}
+                          {formatPubDateLocal(ep.pubDateMs)}
                           {ep.durationMs > 0
                             ? ` · ${formatDurationMs(ep.durationMs)}`
                             : ''}
@@ -629,7 +650,7 @@ export const PodcastMasonryFeed: React.FC<PodcastMasonryFeedProps> = ({
                             fontWeight: '700',
                           }}
                         >
-                          双语
+                          {t('pod.bilingualShort')}
                         </Text>
                       </Pressable>
                     </Pressable>

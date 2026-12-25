@@ -1,4 +1,5 @@
 import {
+  AppLanguage,
   AppSettings,
   BilingualSubtitleLine,
   LocalTrack,
@@ -115,24 +116,71 @@ export function mergeFragmentedCues(
   return merged;
 }
 
+export function getPodcastTranscriptCacheKey(
+  episodeId: string,
+  targetLang: AppLanguage = 'zh'
+): string {
+  return targetLang === 'zh' ? episodeId : `${episodeId}::${targetLang}`;
+}
+
+interface TargetLangConfig {
+  gtx: string;
+  myMemory: string;
+  llmPrompt: string;
+}
+
+function getTargetLangConfig(targetLang: AppLanguage): TargetLangConfig {
+  if (targetLang === 'ja') {
+    return {
+      gtx: 'ja',
+      myMemory: 'ja',
+      llmPrompt:
+        'あなたはプロのポッドキャスト二言語字幕翻訳者です。入力された id 付きの各文を自然で読みやすい日本語に1対1で翻訳してください。結合や分割は禁止です。必ず JSON オブジェクト {"translations": [{"id": 0, "text": "..."}, ...]} を返してください。',
+    };
+  }
+  if (targetLang === 'en') {
+    return {
+      gtx: 'en',
+      myMemory: 'en',
+      llmPrompt:
+        'You are a professional bilingual podcast subtitle translator. Translate each id-indexed input line 1-to-1 into natural, idiomatic English without merging or splitting lines. Strictly return a JSON object {"translations": [{"id": 0, "text": "..."}, ...]} matching every input id.',
+    };
+  }
+  return {
+    gtx: 'zh-CN',
+    myMemory: 'zh-CN',
+    llmPrompt:
+      '你是专业播客双语字幕译者。请把输入的每条带 id 的文本逐条翻译为自然流畅的简体中文，严禁合并或拆行。严格返回 JSON 对象 {"translations": [{"id": 0, "text": "..."}, ...]}，每条 id 必须与输入完全一一对应。',
+  };
+}
+
 /**
- * Translate an array of English/Japanese sentences into natural Simplified Chinese
- * using contextual LLM batching when an API key is configured, or safe-length
- * Google GTX + MyMemory fallback, guaranteeing strict 1-to-1 line alignment.
+ * Translate an array of podcast sentences into the target display language
+ * (zh / ja / en) using contextual LLM batching when an API key is configured,
+ * or safe-length Google GTX + MyMemory fallback, guaranteeing strict 1-to-1 line alignment.
  */
-export async function translateLinesToChinese(
+export async function translateLinesToTarget(
   lines: string[],
   sourceLang: PodcastLanguage,
+  targetLang: AppLanguage = 'zh',
   onProgress?: (done: number, total: number) => void,
   settings?: AppSettings
 ): Promise<string[]> {
   if (lines.length === 0) return [];
-  if (sourceLang === 'zh') {
+  if (sourceLang === targetLang) {
     onProgress?.(lines.length, lines.length);
     return lines.map((l) => l.replace(/\s+/g, ' ').trim());
   }
 
-  const sl = sourceLang === 'ja' ? 'ja' : sourceLang === 'en' ? 'en' : 'auto';
+  const sl =
+    sourceLang === 'ja'
+      ? 'ja'
+      : sourceLang === 'zh'
+        ? 'zh-CN'
+        : sourceLang === 'en'
+          ? 'en'
+          : 'auto';
+  const targetCfg = getTargetLangConfig(targetLang);
   const results: string[] = new Array(lines.length).fill('');
 
   // Path A: Contextual LLM translation via user's configured Groq / OpenAI key (most accurate!)
@@ -173,8 +221,7 @@ export async function translateLinesToChinese(
                 messages: [
                   {
                     role: 'system',
-                    content:
-                      '你是专业播客双语字幕译者。请把输入的每条带 id 的文本逐条翻译为自然流畅的简体中文，严禁合并或拆行。严格返回 JSON 对象 {"translations": [{"id": 0, "zh": "..."}, ...]}，每条 id 必须与输入完全一一对应。',
+                    content: targetCfg.llmPrompt,
                   },
                   {
                     role: 'user',
@@ -208,7 +255,7 @@ export async function translateLinesToChinese(
                 if (clean) byId.set(arrIdx, clean);
               } else if (entry && typeof entry === 'object') {
                 const id = typeof entry.id === 'number' ? entry.id : arrIdx;
-                const clean = String(entry.zh ?? entry.text ?? '').trim();
+                const clean = String(entry.text ?? entry.zh ?? '').trim();
                 if (clean) byId.set(id, clean);
               }
             });
@@ -218,7 +265,9 @@ export async function translateLinesToChinese(
           for (let k = 0; k < slice.length; k++) {
             const hit = byId.get(k);
             results[start + k] =
-              hit || (await translateSingleLinePublic(slice[k], sl)) || slice[k];
+              hit ||
+              (await translateSingleLinePublic(slice[k], sl, targetCfg)) ||
+              slice[k];
           }
           llmCompleted += slice.length;
           onProgress?.(llmCompleted, lines.length);
@@ -235,26 +284,42 @@ export async function translateLinesToChinese(
   }
 
   // Path B: Public free translation (Google GTX safe-length batches + clean MyMemory fallback)
-  return translateLinesViaPublicEndpoints(lines, sl, onProgress);
+  return translateLinesViaPublicEndpoints(lines, sl, targetCfg, onProgress);
 }
 
-async function translateSingleLinePublic(text: string, sl: string): Promise<string> {
+/**
+ * Backward-compatible wrapper targeting Simplified Chinese.
+ */
+export async function translateLinesToChinese(
+  lines: string[],
+  sourceLang: PodcastLanguage,
+  onProgress?: (done: number, total: number) => void,
+  settings?: AppSettings
+): Promise<string[]> {
+  return translateLinesToTarget(lines, sourceLang, 'zh', onProgress, settings);
+}
+
+async function translateSingleLinePublic(
+  text: string,
+  sl: string,
+  targetCfg: TargetLangConfig
+): Promise<string> {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) return '';
 
   try {
-    const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=zh-CN&dt=t&q=${encodeURIComponent(
-      clean
-    )}`;
+    const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${encodeURIComponent(
+      targetCfg.gtx
+    )}&dt=t&q=${encodeURIComponent(clean)}`;
     const gr = await fetchWithTimeout(gUrl, 9000);
     if (gr.ok) {
       const gd = (await gr.json()) as unknown[];
       if (Array.isArray(gd) && Array.isArray(gd[0])) {
-        const zh = (gd[0] as unknown[])
+        const translated = (gd[0] as unknown[])
           .map((seg) => (Array.isArray(seg) ? String(seg[0] ?? '') : ''))
           .join('')
           .trim();
-        if (zh) return zh;
+        if (translated) return translated;
       }
     }
   } catch {
@@ -262,7 +327,8 @@ async function translateSingleLinePublic(text: string, sl: string): Promise<stri
   }
 
   try {
-    const pair = `${sl === 'ja' ? 'ja' : 'en'}|zh-CN`;
+    const srcPair = sl === 'ja' ? 'ja' : sl === 'zh-CN' ? 'zh-CN' : 'en';
+    const pair = `${srcPair}|${targetCfg.myMemory}`;
     const mUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(
       clean.slice(0, 450)
     )}&langpair=${encodeURIComponent(pair)}`;
@@ -286,10 +352,11 @@ async function translateSingleLinePublic(text: string, sl: string): Promise<stri
 async function translateLinesViaPublicEndpoints(
   lines: string[],
   sl: string,
+  targetCfg: TargetLangConfig,
   onProgress?: (done: number, total: number) => void
 ): Promise<string[]> {
   const results: string[] = new Array(lines.length).fill('');
-  // Keep raw chunk <= 400 chars so Japanese UTF-8 URL-encoded length stays safely under ~3600 bytes
+  // Keep raw chunk <= 400 chars so CJK UTF-8 URL-encoded length stays safely under ~3600 bytes
   const chunks: Array<{ indices: number[]; texts: string[] }> = [];
   let curIndices: number[] = [];
   let curTexts: string[] = [];
@@ -318,9 +385,9 @@ async function translateLinesViaPublicEndpoints(
     const byLocalIdx = new Map<number, string>();
 
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=zh-CN&dt=t&q=${encodeURIComponent(
-        joined
-      )}`;
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${encodeURIComponent(
+        targetCfg.gtx
+      )}&dt=t&q=${encodeURIComponent(joined)}`;
       const res = await fetchWithTimeout(url, 10000);
       if (res.ok) {
         const data = (await res.json()) as unknown[];
@@ -346,7 +413,9 @@ async function translateLinesViaPublicEndpoints(
     for (let k = 0; k < chunk.indices.length; k++) {
       const hit = byLocalIdx.get(k);
       results[chunk.indices[k]] =
-        hit || (await translateSingleLinePublic(chunk.texts[k], sl)) || chunk.texts[k];
+        hit ||
+        (await translateSingleLinePublic(chunk.texts[k], sl, targetCfg)) ||
+        chunk.texts[k];
     }
     completed += chunk.indices.length;
     onProgress?.(completed, lines.length);
@@ -574,9 +643,11 @@ export async function generateBilingualPodcastTranscript(params: {
   const { track, settings, forceRefresh, onStatus } = params;
   const extra = extractPodcastExtra(track);
   const language: PodcastLanguage = extra?.language || 'en';
+  const targetLang: AppLanguage = settings.appLanguage || 'zh';
+  const cacheKey = getPodcastTranscriptCacheKey(track.id, targetLang);
 
   if (!forceRefresh) {
-    const cached = await PodcastRepo.getTranscript(track.id);
+    const cached = await PodcastRepo.getTranscript(cacheKey);
     if (cached && cached.lines.length > 0) {
       return cached;
     }
@@ -588,7 +659,13 @@ export async function generateBilingualPodcastTranscript(params: {
   // Tier 1: Native RSS <podcast:transcript> (SRT / VTT / JSON)
   const trLinks = extra?.transcripts ?? [];
   if (trLinks.length > 0) {
-    onStatus?.('检测到播客原生字幕轨，正在下载解析...');
+    onStatus?.(
+      targetLang === 'ja'
+        ? 'ポッドキャストの公式字幕を検出、取得中...'
+        : targetLang === 'en'
+          ? 'Detected native RSS transcript, fetching...'
+          : '检测到播客原生字幕轨，正在下载解析...'
+    );
     const sorted = [...trLinks].sort((a, b) => {
       const score = (t: string) =>
         t.includes('vtt') ? 3 : t.includes('srt') ? 2 : t.includes('json') ? 1 : 0;
@@ -628,7 +705,13 @@ export async function generateBilingualPodcastTranscript(params: {
 
   // Tier 3: Zero-key fallback — translate episode title & detailed show notes into bilingual segments
   if (rawCues.length === 0) {
-    onStatus?.('正在免费翻译本期节目标题与内容摘要...');
+    onStatus?.(
+      targetLang === 'ja'
+        ? 'タイトルと番組概要を翻訳中...'
+        : targetLang === 'en'
+          ? 'Translating episode title & show notes...'
+          : '正在免费翻译本期节目标题与内容摘要...'
+    );
     const summaryText = stripHtmlTags(extra?.description || '').trim();
     const sentences = [
       track.title,
@@ -650,13 +733,26 @@ export async function generateBilingualPodcastTranscript(params: {
     sourceKind = 'summary_fallback';
   }
 
-  // Translate all original lines to Simplified Chinese
-  onStatus?.(`正在将 ${rawCues.length} 句${language === 'ja' ? '日语' : '英语'}翻译为双语对照...`);
-  const translatedList = await translateLinesToChinese(
+  // Translate all original lines to the active app display language (zh / ja / en)
+  onStatus?.(
+    targetLang === 'ja'
+      ? `${rawCues.length} 文を日本語の二言語字幕に翻訳中...`
+      : targetLang === 'en'
+        ? `Translating ${rawCues.length} lines into bilingual English subtitles...`
+        : `正在将 ${rawCues.length} 句${language === 'ja' ? '日语' : language === 'zh' ? '中文' : '英语'}翻译为双语对照...`
+  );
+  const translatedList = await translateLinesToTarget(
     rawCues.map((c) => c.text),
     language,
+    targetLang,
     (done, total) => {
-      onStatus?.(`双语翻译中 ${done} / ${total}...`);
+      onStatus?.(
+        targetLang === 'ja'
+          ? `二言語翻訳中 ${done} / ${total}...`
+          : targetLang === 'en'
+            ? `Translating ${done} / ${total}...`
+            : `双语翻译中 ${done} / ${total}...`
+      );
     },
     settings
   );
@@ -669,7 +765,7 @@ export async function generateBilingualPodcastTranscript(params: {
   }));
 
   const record: PodcastTranscriptRecord = {
-    episodeId: track.id,
+    episodeId: cacheKey,
     language,
     sourceKind,
     lines: bilingualLines,

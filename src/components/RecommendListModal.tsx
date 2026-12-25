@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { formatDurationMs } from '@/theme/tokens';
 import { TrackMeta } from '@/types';
@@ -47,6 +48,7 @@ export const RecommendListModal: React.FC<RecommendListModalProps> = ({
   onClose,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const cardShadow = getCardShadow(theme);
   const playTrack = useAppStore((s) => s.playTrack);
@@ -100,7 +102,7 @@ export const RecommendListModal: React.FC<RecommendListModalProps> = ({
           <View style={styles.center}>
             <ActivityIndicator size="large" color={theme.primary} />
             <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
-              正在为你精选曲目...
+              {t('home.curatingTracks')}
             </Text>
           </View>
         ) : (
@@ -197,7 +199,7 @@ export const RecommendListModal: React.FC<RecommendListModalProps> = ({
                   >
                     <Ionicons name="play" size={16} color={theme.textOnPrimary} />
                     <Text style={[styles.playAllText, { color: theme.textOnPrimary }]}>
-                      播放全部（{collection.tracks.length} 首）
+                      {t('home.playAllCount', { count: collection.tracks.length })}
                     </Text>
                   </LinearGradient>
                 </Pressable>

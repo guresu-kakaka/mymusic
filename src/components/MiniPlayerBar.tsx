@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
 import { getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 
 interface MiniPlayerBarProps {
   floatingGlass?: boolean;
@@ -20,6 +21,7 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
   floatingGlass = false,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const glassTransparency = useAppStore(
     (s) => s.settings.glassTransparency ?? 62
   );
@@ -180,7 +182,7 @@ export const MiniPlayerBar: React.FC<MiniPlayerBarProps> = ({
               style={[styles.subtitle, { color: theme.textSecondary }]}
               numberOfLines={1}
             >
-              {currentTrack ? currentTrack.artist : '下滑首页发现喜欢的旋律'}
+              {currentTrack ? currentTrack.artist : t('player.idleSubtitle')}
             </Text>
           </View>
         </Pressable>

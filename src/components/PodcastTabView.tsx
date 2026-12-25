@@ -33,6 +33,7 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { getCardShadow, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { StaticSegmented } from './StaticTabs';
 import { PodcastMasonryFeed } from './PodcastMasonryFeed';
 
@@ -79,7 +80,25 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
   topInset = 0,
 }) => {
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
+
+  const formatPubDateLocal = (ms: number): string => {
+    if (!ms) return '';
+    const d = new Date(ms);
+    const diffDays = Math.floor((Date.now() - ms) / (24 * 3600 * 1000));
+    if (diffDays <= 0) return t('pod.today');
+    if (diffDays === 1) return t('pod.yesterday');
+    if (diffDays < 7) return t('pod.daysAgo', { n: diffDays });
+    return `${d.getMonth() + 1}/${d.getDate()}`;
+  };
+
+  const langLabelLocal = (lang: PodcastLanguage): string => {
+    if (lang === 'en') return `EN ${t('pod.tabEn')}`;
+    if (lang === 'ja') return `JA ${t('pod.tabJa')}`;
+    if (lang === 'zh') return `ZH ${t('pod.tabZh')}`;
+    return t('cat.podcast');
+  };
 
   const settings = useAppStore((s) => s.settings);
   const playTrack = useAppStore((s) => s.playTrack);
@@ -300,8 +319,8 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
         // Ignore immediate fetch failure
       }
       Alert.alert(
-        '订阅成功',
-        `已将「${added.title}」加入「全部 → 我的播客频道」（原顺序不变）。`
+        t('pod.subSuccessTitle'),
+        t('pod.subSuccessMsg', { title: added.title })
       );
     } catch (err) {
       Alert.alert(
@@ -459,11 +478,11 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
         <View style={styles.subBarFlexRow}>
           <StaticSegmented<SubFilter>
             options={[
-              { id: 'all', label: '全部' },
-              { id: 'zh', label: '中文' },
-              { id: 'en', label: '英语' },
-              { id: 'ja', label: '日语' },
-              { id: 'library', label: '播客库' },
+              { id: 'all', label: t('pod.tabAll') },
+              { id: 'zh', label: t('pod.tabZh') },
+              { id: 'en', label: t('pod.tabEn') },
+              { id: 'ja', label: t('pod.tabJa') },
+              { id: 'library', label: t('pod.tabLibrary') },
             ]}
             activeId={subFilter}
             onChange={(next) => {
@@ -482,7 +501,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
           >
             <Ionicons name="swap-vertical" size={16} color={theme.primary} />
             <Text style={[styles.subPillText, { color: theme.primary }]}>
-              排序
+              {t('pod.sortBtn')}
             </Text>
           </Pressable>
         </View>
@@ -508,7 +527,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
               ]}
               value={discoverQuery}
               onChangeText={setDiscoverQuery}
-              placeholder="筛选播客库，或点搜索查全球播客..."
+              placeholder={t('pod.searchPlaceholder')}
               placeholderTextColor={theme.textMuted}
               returnKeyType="search"
               onSubmitEditing={() => void handleDiscoverSearch()}
@@ -518,7 +537,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
               style={[styles.discoverSearchBtn, { backgroundColor: theme.primary }]}
             >
               <Text style={{ color: theme.textOnPrimary, fontWeight: '700', fontSize: 13 }}>
-                全网搜
+                {t('pod.globalSearch')}
               </Text>
             </Pressable>
           </View>
@@ -537,12 +556,15 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
           >
             {(
               [
-                { id: 'all_curated', label: `精选全部 (${PODCAST_LIBRARY_CATALOG.length})` },
-                { id: 'zh_tech', label: '中文 · 科技商业' },
-                { id: 'zh_ent', label: '中文 · 游戏影视' },
-                { id: 'en', label: '英语精选' },
-                { id: 'ja', label: '日语精选' },
-                { id: 'charts', label: 'Apple 实时榜' },
+                {
+                  id: 'all_curated',
+                  label: t('pod.libAllCurated', { count: PODCAST_LIBRARY_CATALOG.length }),
+                },
+                { id: 'zh_tech', label: t('pod.libZhTech') },
+                { id: 'zh_ent', label: t('pod.libZhEnt') },
+                { id: 'en', label: t('pod.libEn') },
+                { id: 'ja', label: t('pod.libJa') },
+                { id: 'charts', label: t('pod.libCharts') },
               ] as const
             ).map((cat) => {
               const active = libraryCategory === cat.id;
@@ -582,10 +604,10 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
               <View style={styles.countryRow}>
                 {(
                   [
-                    { id: 'cn', label: '中国榜' },
-                    { id: 'us', label: '美国榜' },
-                    { id: 'gb', label: '英国榜' },
-                    { id: 'jp', label: '日本榜' },
+                    { id: 'cn', label: t('pod.chartCn') },
+                    { id: 'us', label: t('pod.chartUs') },
+                    { id: 'gb', label: t('pod.chartGb') },
+                    { id: 'jp', label: t('pod.chartJp') },
                   ] as const
                 ).map((c) => {
                   const active = chartCountry === c.id;
@@ -622,7 +644,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 <View style={styles.centerBox}>
                   <ActivityIndicator color={theme.primary} size="large" />
                   <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                    正在拉取 Apple 实时播客榜单...
+                    {t('pod.loadingChart')}
                   </Text>
                 </View>
               ) : (
@@ -696,7 +718,11 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                               fontWeight: '700',
                             }}
                           >
-                            {busy ? '订阅中' : alreadySub ? '已订阅' : '+ 订阅'}
+                            {busy
+                              ? t('pod.subscribing')
+                              : alreadySub
+                                ? t('pod.subscribed')
+                                : t('pod.subscribePlus')}
                           </Text>
                         </Pressable>
                       </View>
@@ -711,7 +737,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 <View style={styles.centerBox}>
                   <Ionicons name="search-outline" size={32} color={theme.textMuted} />
                   <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                    精选库未匹配到「{discoverQuery}」，可点右上角「全网搜」查找
+                    {t('pod.libNoMatch', { q: discoverQuery })}
                   </Text>
                 </View>
               ) : (
@@ -796,7 +822,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                             fontWeight: '700',
                           }}
                         >
-                          {busy ? '...' : alreadySub ? '已订阅' : '+ 订阅'}
+                          {busy ? '...' : alreadySub ? t('pod.subscribed') : t('pod.subscribePlus')}
                         </Text>
                       </Pressable>
                     </View>
@@ -839,11 +865,11 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 { color: theme.textPrimary, fontFamily: theme.fontHeading },
               ]}
             >
-              我的播客频道（{visibleFeeds.length}）
+              {t('pod.myChannels', { count: visibleFeeds.length })}
             </Text>
             <Pressable onPress={() => setManageVisible(true)} hitSlop={8}>
               <Text style={[styles.sectionLink, { color: theme.primary }]}>
-                排序 / 添加 RSS
+                {t('pod.sortOrAddRss')}
               </Text>
             </Pressable>
           </View>
@@ -862,10 +888,10 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
             >
               <Ionicons name="library-outline" size={26} color={theme.primary} />
               <Text style={[styles.emptyChannelTitle, { color: theme.textPrimary }]}>
-                暂无已订阅播客频道
+                {t('pod.emptyChannels')}
               </Text>
               <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                可在中文 / 英语 / 日语瀑布流卡片点「+」，或进入播客库一键订阅
+                {t('pod.emptyChannelsSub')}
               </Text>
               <Pressable
                 onPress={() => {
@@ -875,7 +901,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 style={[styles.goLibraryBtn, { backgroundColor: theme.primary }]}
               >
                 <Text style={{ color: theme.textOnPrimary, fontSize: 12.5, fontWeight: '700' }}>
-                  进入播客库挑选
+                  {t('pod.goLibrary')}
                 </Text>
               </Pressable>
             </View>
@@ -967,13 +993,15 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
               ]}
             >
               {selectedFeedId
-                ? `${feeds.find((f) => f.id === selectedFeedId)?.title ?? ''} · 最新单集`
-                : '最新单集（按你的播客顺序）'}
+                ? t('pod.latestOfShow', {
+                    title: feeds.find((f) => f.id === selectedFeedId)?.title ?? '',
+                  })
+                : t('pod.latestEpisodes')}
             </Text>
             {selectedFeedId ? (
               <Pressable onPress={() => setSelectedFeedId(null)} hitSlop={8}>
                 <Text style={[styles.sectionLink, { color: theme.primary }]}>
-                  查看全部
+                  {t('home.viewAll')}
                 </Text>
               </Pressable>
             ) : null}
@@ -983,14 +1011,14 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
             <View style={styles.centerBox}>
               <ActivityIndicator color={theme.primary} size="large" />
               <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                正在拉取 BBC / NPR / NHK 等最新播客单集...
+                {t('pod.loadingDefaultShows')}
               </Text>
             </View>
           ) : displayedEpisodes.length === 0 ? (
             <View style={styles.centerBox}>
               <Ionicons name="radio-outline" size={34} color={theme.textMuted} />
               <Text style={[styles.hintText, { color: theme.textSecondary }]}>
-                暂未拉取到单集，下拉刷新或切换其他播客频道
+                {t('pod.emptyEpisodes')}
               </Text>
             </View>
           ) : (
@@ -1059,7 +1087,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                             },
                           ]}
                         >
-                          {langLabel(ep.language)}
+                          {langLabelLocal(ep.language)}
                         </Text>
                       </View>
                       <Text
@@ -1078,7 +1106,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                           <Text
                             style={[styles.epLangText, { color: theme.success }]}
                           >
-                            字幕
+                            {t('pod.subtitleChip')}
                           </Text>
                         </View>
                       ) : null}
@@ -1096,17 +1124,17 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
 
                     <View style={styles.epFooter}>
                       <Text style={[styles.epMeta, { color: theme.textMuted }]}>
-                        {formatPubDate(ep.pubDateMs)}
+                        {formatPubDateLocal(ep.pubDateMs)}
                         {ep.durationMs > 0 ? ` · ${formatDurationMs(ep.durationMs)}` : ''}
                       </Text>
                       <View style={styles.bilingualHint}>
                         <Ionicons
-                          name={ep.language === 'zh' ? 'document-text-outline' : 'language'}
+                          name="language"
                           size={12}
                           color={theme.primary}
                         />
                         <Text style={[styles.bilingualHintText, { color: theme.primary }]}>
-                          {ep.language === 'zh' ? '中文字幕' : '双语翻译'}
+                          {t('pod.bilingualBtn')}
                         </Text>
                       </View>
                     </View>
@@ -1147,7 +1175,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                   { color: theme.textPrimary, fontFamily: theme.fontHeading },
                 ]}
               >
-                自定义播客顺序与 RSS 订阅
+                {t('pod.manageTitle')}
               </Text>
               <Pressable onPress={() => setManageVisible(false)} hitSlop={8}>
                 <Ionicons name="close" size={22} color={theme.textPrimary} />
@@ -1167,7 +1195,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 ]}
                 value={customRssUrl}
                 onChangeText={setCustomRssUrl}
-                placeholder="粘贴任意播客 RSS 链接（https://...）"
+                placeholder={t('pod.rssPlaceholder')}
                 placeholderTextColor={theme.textMuted}
                 autoCapitalize="none"
               />
@@ -1183,7 +1211,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                 ]}
               >
                 <Text style={{ color: theme.textOnPrimary, fontWeight: '700', fontSize: 13 }}>
-                  {addingRss ? '解析中' : '添加'}
+                  {addingRss ? t('pod.parsingRss') : t('pod.addBtn')}
                 </Text>
               </Pressable>
             </View>
@@ -1219,7 +1247,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
                       {feed.title}
                     </Text>
                     <Text style={[styles.orderSub, { color: theme.textSecondary }]}>
-                      {langLabel(feed.language)} · {feed.author}
+                      {langLabelLocal(feed.language)} · {feed.author}
                     </Text>
                   </View>
 

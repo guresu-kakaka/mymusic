@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { State, usePlaybackState, useProgress } from 'react-native-track-player';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { SearchScreen } from '@/screens/SearchScreen';
@@ -56,6 +57,7 @@ function PlaybackProgressBridge() {
 
 export default function App() {
   const theme = useTheme();
+  const { t } = useI18n();
   const ready = useAppStore((s) => s.ready);
   const bootstrap = useAppStore((s) => s.bootstrap);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -182,17 +184,17 @@ export default function App() {
                     <Stack.Screen
                       name="PlaylistDetail"
                       component={PlaylistDetailScreen}
-                      options={{ title: '歌单详情' }}
+                      options={{ title: t('nav.playlistDetail') }}
                     />
                     <Stack.Screen
                       name="ImportWizard"
                       component={ImportWizardScreen}
-                      options={{ title: '导入歌单' }}
+                      options={{ title: t('nav.importPlaylist') }}
                     />
                     <Stack.Screen
                       name="Settings"
                       component={SettingsScreen}
-                      options={{ title: '设置与风格' }}
+                      options={{ title: t('nav.settings') }}
                     />
                   </Stack.Navigator>
                 </NavigationContainer>

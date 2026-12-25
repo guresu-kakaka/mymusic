@@ -25,6 +25,7 @@ import { importAndMatchPlaylist } from '@/services/importer/importService';
 import { StaticSegmented } from '@/components/StaticTabs';
 import { PlaylistOriginPlatform } from '@/types';
 import { getCardShadow, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 
 type ImportMode = 'url' | 'text';
@@ -70,6 +71,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
 }) => {
   const navigation = useContext(NavigationContext) as any;
   const theme = useTheme();
+  const { t } = useI18n();
   const cardShadow = getCardShadow(theme);
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
 
@@ -212,8 +214,8 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
         {/* Mode Switcher */}
         <StaticSegmented<ImportMode>
           options={[
-            { id: 'url', label: '链接 / ID 解析' },
-            { id: 'text', label: '文本批量导入' },
+            { id: 'url', label: t('import.tabUrl') },
+            { id: 'text', label: t('import.tabText') },
           ]}
           activeId={mode}
           onChange={setMode}
@@ -235,7 +237,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
         >
           <View style={styles.platformHeader}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>
-              来源平台（粘贴链接自动识别）
+              {t('import.platformLabel')}
             </Text>
             <View style={styles.platformChips}>
               {PLATFORM_OPTIONS.map((p) => {
@@ -288,7 +290,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
           {mode === 'url' ? (
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: theme.textSecondary }]}>
-                粘贴歌单 / 专辑分享链接、分享文案或 ID
+                {t('import.urlInputLabel')}
               </Text>
               <TextInput
                 style={[
@@ -322,7 +324,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                 ]}
               >
                 <Text style={[styles.actionBtnText, { color: theme.textOnPrimary }]}>
-                  {busy ? '正在解析...' : '解析歌单曲目'}
+                  {busy ? t('import.parsing') : t('import.parseBtn')}
                 </Text>
               </Pressable>
             </View>
@@ -330,13 +332,13 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
             <View style={styles.fieldGroup}>
               <View style={styles.orderRow}>
                 <Text style={[styles.label, { color: theme.textSecondary }]}>
-                  文本格式
+                  {t('import.textFormat')}
                 </Text>
                 <View style={{ flexDirection: 'row', gap: 6 }}>
                   {(
                     [
-                      { id: 'title-artist', label: '歌名 - 歌手' },
-                      { id: 'artist-title', label: '歌手 - 歌名' },
+                      { id: 'title-artist', label: t('import.titleArtist') },
+                      { id: 'artist-title', label: t('import.artistTitle') },
                     ] as const
                   ).map((o) => {
                     const active = lineOrder === o.id;
@@ -401,7 +403,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                   ]}
                 >
                   <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                    选择文本文件
+                    {t('import.pickFile')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -418,7 +420,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                   <Text
                     style={[styles.actionBtnText, { color: theme.textOnPrimary }]}
                   >
-                    识别曲目
+                    {t('import.parseTextBtn')}
                   </Text>
                 </Pressable>
               </View>
@@ -445,7 +447,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                 { color: theme.textPrimary, fontFamily: theme.fontHeading },
               ]}
             >
-              已识别 {previewTracks.length} 首曲目
+              {t('import.parsedCount', { count: previewTracks.length })}
             </Text>
 
             <TextInput
@@ -459,7 +461,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
               ]}
               value={playlistName}
               onChangeText={setPlaylistName}
-              placeholder="歌单名称"
+              placeholder={t('import.playlistNamePh')}
               placeholderTextColor={theme.textMuted}
             />
 
@@ -482,7 +484,10 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                   />
                 </View>
                 <Text style={[styles.progressText, { color: theme.textSecondary }]}>
-                  正在跨源匹配 {progress.done} / {progress.total}
+                  {t('import.matchingProgress', {
+                    done: progress.done,
+                    total: progress.total,
+                  })}
                 </Text>
               </View>
             ) : null}
@@ -512,7 +517,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
               ))}
               {previewTracks.length > 8 ? (
                 <Text style={[styles.moreHint, { color: theme.textMuted }]}>
-                  …… 还有 {previewTracks.length - 8} 首曲目
+                  {t('import.moreTracksHint', { count: previewTracks.length - 8 })}
                 </Text>
               ) : null}
             </View>
@@ -529,7 +534,7 @@ export const ImportWizardScreen: React.FC<ImportWizardScreenProps> = ({
                 style={[styles.actionBtn, { borderRadius: theme.radiusPill }]}
               >
                 <Text style={[styles.actionBtnText, { color: theme.textOnPrimary }]}>
-                  {busy ? '正在匹配并导入...' : '开始跨源匹配并导入歌单'}
+                  {busy ? t('import.matchingBusy') : t('import.startMatchBtn')}
                 </Text>
               </LinearGradient>
             </Pressable>

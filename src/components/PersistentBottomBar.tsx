@@ -11,6 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { AppTheme, getGlassPalette, isEndfieldTheme, useTheme } from '@/theme/themes';
+import { I18nKey, useI18n } from '@/i18n';
 import { MiniPlayerBar } from './MiniPlayerBar';
 
 export type RootTabKey = 'Home' | 'Mine';
@@ -24,12 +25,12 @@ type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
 const DOCK_TABS: Array<{
   key: RootTabKey;
-  label: string;
+  labelKey: I18nKey;
   icon: IoniconName;
   iconActive: IoniconName;
 }> = [
-  { key: 'Home', label: '首页', icon: 'home-outline', iconActive: 'home' },
-  { key: 'Mine', label: '我的', icon: 'person-outline', iconActive: 'person' },
+  { key: 'Home', labelKey: 'nav.home', icon: 'home-outline', iconActive: 'home' },
+  { key: 'Mine', labelKey: 'nav.mine', icon: 'person-outline', iconActive: 'person' },
 ];
 
 const DOCK_SPRING = { damping: 24, stiffness: 300, mass: 0.6 };
@@ -110,6 +111,7 @@ const DockTabRow: React.FC<{
   radius: number;
   rowHeight: number;
 }> = ({ activeTab, onSelectTab, theme, radius, rowHeight }) => {
+  const { t } = useI18n();
   const [rowWidth, setRowWidth] = useState(0);
   const activeIndex = activeTab === 'Mine' ? 1 : 0;
   const itemWidth = rowWidth > 0 ? rowWidth / DOCK_TABS.length : 0;
@@ -157,7 +159,7 @@ const DockTabRow: React.FC<{
       {DOCK_TABS.map((tab) => (
         <DockTabItem
           key={tab.key}
-          label={tab.label}
+          label={t(tab.labelKey)}
           icon={tab.icon}
           iconActive={tab.iconActive}
           active={activeTab === tab.key}

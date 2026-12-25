@@ -18,6 +18,7 @@ import { useSharedValue } from 'react-native-reanimated';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
 import { isEndfieldTheme, useTheme } from '@/theme/themes';
+import { useI18n } from '@/i18n';
 import { ThemedBackdrop } from '@/theme/ThemedBackdrop';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
@@ -42,6 +43,7 @@ function formatSourceDisplay(pluginId: string): string {
 export const FullPlayerModal: React.FC = () => {
   const { width: screenWidth } = useWindowDimensions();
   const theme = useTheme();
+  const { t } = useI18n();
 
   const visible = useAppStore((s) => s.playerModalVisible);
   const setVisible = useAppStore((s) => s.setPlayerModalVisible);
@@ -99,12 +101,7 @@ export const FullPlayerModal: React.FC = () => {
     [currentTrack]
   );
   const podcastLang = podcastExtra?.language || 'en';
-  const bilingualPairLabel =
-    podcastLang === 'zh'
-      ? '中文字幕'
-      : podcastLang === 'ja'
-        ? '中日双语'
-        : '中英双语';
+  const bilingualPairLabel = t('player.bilingualPair');
 
   const activeLyricIndex = useMemo(
     () => findActiveLyricIndex(lyrics, positionMs),
@@ -271,18 +268,18 @@ export const FullPlayerModal: React.FC = () => {
     const next = useAppStore.getState().settings.repeatMode;
     const label =
       next === 'shuffle'
-        ? '随机播放（真随机）'
+        ? t('player.modeShuffleTrue')
         : next === 'track'
-          ? '单曲播放'
-          : '顺序播放';
-    showToast(`已切换：${label}`);
+          ? t('player.modeTrack')
+          : t('player.modeQueue');
+    showToast(t('player.switchedMode', { mode: label }));
   };
 
   const handleCycleRate = async () => {
     const idx = PLAYBACK_RATES.findIndex((r) => Math.abs(r - playbackRate) < 0.05);
     const nextRate = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
     await setPlaybackRate(nextRate);
-    showToast(`播客倍速：${nextRate}x`);
+    showToast(t('player.rateToast', { rate: nextRate }));
   };
 
   const handleTriggerTranslate = (forceRefresh = false) => {
@@ -480,7 +477,7 @@ export const FullPlayerModal: React.FC = () => {
                         ]}
                         numberOfLines={1}
                       >
-                        {translateStatusText || '正在生成双语字幕...'}
+                        {translateStatusText || t('pod.generatingSub')}
                       </Text>
                     </View>
                   ) : activeBilingual ? (
@@ -517,7 +514,7 @@ export const FullPlayerModal: React.FC = () => {
                           { color: theme.playerTextPrimary, fontWeight: '700' },
                         ]}
                       >
-                        点击翻译播客音频 · 生成{bilingualPairLabel}字幕
+                        {t('pod.clickToTranslate')}
                       </Text>
                     </View>
                   )}
@@ -541,7 +538,7 @@ export const FullPlayerModal: React.FC = () => {
                       ? lyrics[activeLyricIndex].text
                       : lyrics.length > 0
                         ? lyrics[0].text
-                        : '左滑查看同步歌词'}
+                        : t('player.swipeForLyrics')}
                   </Text>
                 </Pressable>
               )}
@@ -582,17 +579,9 @@ export const FullPlayerModal: React.FC = () => {
                 <View style={styles.bilingualToolbar}>
                   <StaticSegmented<SubtitleDisplayMode>
                     options={[
-                      { id: 'bilingual', label: bilingualPairLabel },
-                      {
-                        id: 'original',
-                        label:
-                          podcastLang === 'zh'
-                            ? '原文'
-                            : podcastLang === 'ja'
-                              ? '仅日语'
-                              : '仅英语',
-                      },
-                      { id: 'translated', label: '仅汉语' },
+                      { id: 'bilingual', label: t('player.bilingualPair') },
+                      { id: 'original', label: t('player.onlyOriginal') },
+                      { id: 'translated', label: t('player.onlyTranslated') },
                     ]}
                     activeId={subtitleDisplayMode}
                     onChange={handleChangeSubtitleMode}
@@ -627,10 +616,10 @@ export const FullPlayerModal: React.FC = () => {
                       ]}
                     >
                       {translatingPodcast
-                        ? '翻译中'
+                        ? t('player.translatingShort')
                         : bilingualSubtitles.length > 0
-                          ? '重译'
-                          : '翻译音频'}
+                          ? t('player.retranslate')
+                          : t('player.translateAudio')}
                     </Text>
                   </Pressable>
                 </View>
@@ -644,7 +633,7 @@ export const FullPlayerModal: React.FC = () => {
                         { color: theme.playerTextPrimary, fontWeight: '700' },
                       ]}
                     >
-                      {translateStatusText || '正在解析并翻译播客音频...'}
+                      {translateStatusText || t('player.parsingPodcast')}
                     </Text>
                   </View>
                 ) : bilingualSubtitles.length === 0 ? (
@@ -660,7 +649,7 @@ export const FullPlayerModal: React.FC = () => {
                         { color: theme.playerTextPrimary, fontWeight: '700' },
                       ]}
                     >
-                      支持{bilingualPairLabel}对照精听
+                      {t('player.supportBilingualTitle')}
                     </Text>
                     <Text
                       style={[
@@ -668,7 +657,7 @@ export const FullPlayerModal: React.FC = () => {
                         { color: theme.playerTextSecondary },
                       ]}
                     >
-                      优先免费解析 RSS 字幕并翻译；在「设置」填入免费 Groq Whisper Key 后，可对任意纯音频逐句转写为带时间轴的{bilingualPairLabel}字幕。
+                      {t('player.supportBilingualDesc')}
                     </Text>
                     <Pressable
                       onPress={() => void translateCurrentPodcast(false)}
@@ -688,7 +677,7 @@ export const FullPlayerModal: React.FC = () => {
                           { color: theme.playerPlayBtnIcon },
                         ]}
                       >
-                        立即翻译本期播客
+                        {t('pod.translateNowBtn')}
                       </Text>
                     </Pressable>
                   </View>
@@ -708,10 +697,10 @@ export const FullPlayerModal: React.FC = () => {
                           ]}
                         >
                           {podcastTranscriptKind === 'whisper_asr'
-                            ? 'Whisper AI 语音识别 · 点击任意句子跳转精听'
+                            ? t('player.kindWhisper')
                             : podcastTranscriptKind === 'rss_transcript'
-                              ? 'RSS 原生字幕双语对照 · 点击任意句子跳转精听'
-                              : '节目摘要双语对照（在设置填入 Groq Whisper Key 可解锁整段音频逐句转写）'}
+                              ? t('player.kindRss')
+                              : t('player.kindSummary')}
                         </Text>
                       </View>
                     ) : null}
@@ -812,7 +801,7 @@ export const FullPlayerModal: React.FC = () => {
                 <Text
                   style={[styles.emptyLyricText, { color: theme.playerTextSecondary }]}
                 >
-                  当前音源暂未提供同步歌词
+                  {t('player.noLyrics')}
                 </Text>
               </View>
             ) : (
@@ -886,7 +875,7 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    倍速
+                    {t('player.speedLabel')}
                   </Text>
                 </Pressable>
 
@@ -906,7 +895,7 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    -15秒
+                    {t('player.back15s')}
                   </Text>
                 </Pressable>
 
@@ -926,7 +915,7 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    +30秒
+                    {t('player.fwd30s')}
                   </Text>
                 </Pressable>
 
@@ -950,7 +939,9 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    {bilingualSubtitles.length > 0 ? '双语字幕' : '翻译音频'}
+                    {bilingualSubtitles.length > 0
+                      ? t('player.bilingualSub')
+                      : t('player.translateAudio')}
                   </Text>
                 </Pressable>
               </>
@@ -976,7 +967,7 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    {currentTrack.cachedPath ? '已缓存' : '缓存'}
+                    {currentTrack.cachedPath ? t('player.cached') : t('player.cache')}
                   </Text>
                 </Pressable>
 
@@ -1003,7 +994,7 @@ export const FullPlayerModal: React.FC = () => {
                       { color: theme.playerTextSecondary },
                     ]}
                   >
-                    {pageIndex === 0 ? '看歌词' : '看唱片'}
+                    {pageIndex === 0 ? t('player.viewLyrics') : t('player.viewVinyl')}
                   </Text>
                 </Pressable>
               </>
@@ -1030,7 +1021,9 @@ export const FullPlayerModal: React.FC = () => {
                     { color: theme.playerTextSecondary },
                   ]}
                 >
-                  {desktopLyricsEnabled ? '词窗开' : '桌面词'}
+                  {desktopLyricsEnabled
+                    ? t('player.lyricsWinOn')
+                    : t('player.lyricsWinOff')}
                 </Text>
               </Pressable>
             ) : null}
@@ -1052,7 +1045,7 @@ export const FullPlayerModal: React.FC = () => {
                     { color: theme.playerTextSecondary },
                   ]}
                 >
-                  {desktopLyricsLocked ? '已锁定' : '锁定'}
+                  {desktopLyricsLocked ? t('player.locked') : t('player.lock')}
                 </Text>
               </Pressable>
             ) : null}

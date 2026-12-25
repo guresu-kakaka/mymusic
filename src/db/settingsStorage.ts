@@ -1,6 +1,6 @@
 import { AppSettings } from '@/types';
 
-const DEFAULT_SETTINGS: AppSettings = {
+export const DEFAULT_SETTINGS: AppSettings = {
   themeId: 'eva01',
   repeatMode: 'queue',
   lastFmApiKey: '',
@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoCheckUpdate: true,
   glassEffectEnabled: true,
   glassTransparency: 62,
+  appLanguage: 'zh',
 };
 
 interface KVStore {

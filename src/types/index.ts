@@ -221,6 +221,8 @@ export type MascotContextEvent =
 
 export type MscdBitrate = 128 | 192 | 320 | 2000;
 
+export type AppLanguage = 'zh' | 'ja' | 'en';
+
 export type ThemeId =
   | 'endfieldLight'
   | 'endfieldDark'
@@ -313,4 +315,6 @@ export interface AppSettings {
   glassEffectEnabled: boolean;
   /** Glass translucency percentage (10 = solid/frosted, 90 = ultra-clear), default 62 */
   glassTransparency: number;
+  /** UI display language & podcast translation target language */
+  appLanguage: AppLanguage;
 }

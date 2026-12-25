@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { AppTheme, isEndfieldTheme } from '@/theme/themes';
+import { I18nKey, useI18n } from '@/i18n';
 
 interface GlassOpacitySliderProps {
   value: number; // 10..90
@@ -18,11 +19,11 @@ interface GlassOpacitySliderProps {
 const MIN_VAL = 10;
 const MAX_VAL = 90;
 
-const PRESETS = [
-  { label: '偏实', value: 20 },
-  { label: '适中', value: 45 },
-  { label: '通透', value: 65 },
-  { label: '极透', value: 82 },
+const PRESETS: Array<{ labelKey: I18nKey; value: number }> = [
+  { labelKey: 'theme.presetSolid', value: 20 },
+  { labelKey: 'theme.presetMedium', value: 45 },
+  { labelKey: 'theme.presetClear', value: 65 },
+  { labelKey: 'theme.presetUltra', value: 82 },
 ];
 
 export const GlassOpacitySlider: React.FC<GlassOpacitySliderProps> = ({
@@ -30,6 +31,7 @@ export const GlassOpacitySlider: React.FC<GlassOpacitySliderProps> = ({
   onChange,
   theme,
 }) => {
+  const { t } = useI18n();
   const endfield = isEndfieldTheme(theme);
   const clamped = Math.max(MIN_VAL, Math.min(MAX_VAL, Math.round(value)));
   const [trackWidth, setTrackWidth] = useState(240);
@@ -66,7 +68,7 @@ export const GlassOpacitySlider: React.FC<GlassOpacitySliderProps> = ({
     <View style={styles.container}>
       <View style={styles.headerRow}>
         <Text style={[styles.label, { color: theme.textSecondary }]}>
-          毛玻璃通透度
+          {t('theme.glassOpacity')}
         </Text>
         <View
           style={[
@@ -156,7 +158,7 @@ export const GlassOpacitySlider: React.FC<GlassOpacitySliderProps> = ({
                   },
                 ]}
               >
-                {p.label} {p.value}%
+                {t(p.labelKey)} {p.value}%
               </Text>
             </Pressable>
           );
