@@ -9,6 +9,7 @@ import { hasFlag, setFlag } from '@/db/settingsStorage';
 import { internetArchivePlugin } from './builtin/internetArchivePlugin';
 import { jamendoPlugin } from './builtin/jamendoPlugin';
 import { mscdPlugin } from './builtin/mscdPlugin';
+import { qqVkeysPlugin } from './builtin/qqVkeysPlugin';
 import { PRESET_LX_SOURCES } from './presets/lxPresets';
 import { loadPluginFromCode, withTimeout } from './runtime';
 
@@ -34,6 +35,7 @@ export interface PluginUpdateResult {
 
 const BUILTIN_PLUGINS: MusicPlugin[] = [
   mscdPlugin,
+  qqVkeysPlugin,
   jamendoPlugin,
   internetArchivePlugin,
 ];
@@ -562,14 +564,14 @@ class PluginManagerImpl {
       return null;
     };
 
-    // Automatic fallback order: non-fish LX sources first (-2), MSCD second (-1), others (0), fish last (2)
+    // Automatic fallback order: non-fish LX sources first (-2), QQ VKeys & MSCD second (-1), others (0), fish last (2)
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
         const rank = (id: string) =>
           id.startsWith('lx_') && !id.startsWith('lx_fish')
             ? -2
-            : id === 'builtin_mscd'
+            : id === 'builtin_mscd' || id === 'builtin_qq_vkeys'
               ? -1
               : id.startsWith('lx_fish')
                 ? 2

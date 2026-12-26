@@ -357,11 +357,13 @@ export const SearchScreen: React.FC = () => {
                     <Text style={[styles.sourceTagText, { color: theme.primary }]}>
                       {item.pluginId === 'builtin_mscd'
                         ? 'MSCD'
-                        : item.pluginId.startsWith('lx_fish')
-                          ? 'Fish'
-                          : item.pluginId.startsWith('lx_')
-                            ? '洛雪'
-                            : item.pluginId.replace('builtin_', '').slice(0, 6)}
+                        : item.pluginId === 'builtin_qq_vkeys'
+                          ? 'QQ'
+                          : item.pluginId.startsWith('lx_fish')
+                            ? 'Fish'
+                            : item.pluginId.startsWith('lx_')
+                              ? '洛雪'
+                              : item.pluginId.replace('builtin_', '').slice(0, 6)}
                     </Text>
                   </View>
                   <Text

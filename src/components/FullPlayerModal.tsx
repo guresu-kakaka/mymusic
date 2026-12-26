@@ -33,6 +33,7 @@ const PLAYBACK_RATES = [0.75, 1.0, 1.25, 1.5, 2.0];
 function formatSourceDisplay(pluginId: string): string {
   if (pluginId === 'builtin_podcast') return '播客';
   if (pluginId === 'builtin_mscd') return 'MSCD 音源';
+  if (pluginId === 'builtin_qq_vkeys') return 'QQ 音乐';
   if (pluginId === 'builtin_jamendo') return 'Jamendo';
   if (pluginId === 'builtin_internet_archive') return 'Archive';
   if (pluginId.startsWith('lx_fish')) return 'Fish 音源';

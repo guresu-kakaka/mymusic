@@ -1,0 +1,324 @@
+import {
+  MediaSourceResult,
+  MusicPlugin,
+  SearchTracksResult,
+  TrackMeta,
+} from '@/types';
+import { loadSettings } from '@/db/settingsStorage';
+import { withTimeout } from '../runtime';
+
+const VKEYS_TENCENT_BASE = 'https://api.vkeys.cn/v2/music/tencent';
+const VKEYS_LYRIC_BASE = 'https://api.vkeys.cn/v2/music/tencent/lyric';
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+interface VkeysTencentSongItem {
+  id?: number | string;
+  mid?: string;
+  song?: string;
+  subtitle?: string;
+  singer?: string;
+  album?: string;
+  cover?: string;
+  interval?: string;
+  pay?: string;
+  quality?: string;
+  size?: string;
+  url?: string;
+}
+
+export function parseVkeysIntervalMs(raw?: string): number | undefined {
+  if (!raw) return undefined;
+  const s = String(raw).trim();
+  // Format 1: "5分2秒" or "3分24秒"
+  const cn = s.match(/(?:(\d+)\s*分)?\s*(\d+)\s*秒/);
+  if (cn) {
+    const mins = parseInt(cn[1] || '0', 10);
+    const secs = parseInt(cn[2] || '0', 10);
+    const total = (mins * 60 + secs) * 1000;
+    return total > 0 ? total : undefined;
+  }
+  // Format 2: "05:02"
+  const colon = s.match(/^(\d+):(\d{1,2})$/);
+  if (colon) {
+    const total =
+      (parseInt(colon[1], 10) * 60 + parseInt(colon[2], 10)) * 1000;
+    return total > 0 ? total : undefined;
+  }
+  return undefined;
+}
+
+export function parseSizeMb(raw?: string): number | null {
+  if (!raw) return null;
+  const m = String(raw).match(/([\d.]+)\s*(MB|KB|GB)/i);
+  if (!m) return null;
+  const val = parseFloat(m[1]);
+  if (!Number.isFinite(val)) return null;
+  const unit = m[2].toUpperCase();
+  if (unit === 'GB') return val * 1024;
+  if (unit === 'KB') return val / 1024;
+  return val;
+}
+
+function normalizeCmp(text?: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, '')
+    .replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]+/g, '')
+    .trim();
+}
+
+export function isVkeysPreviewOnly(
+  qualityLabel?: string,
+  sizeLabel?: string,
+  expectedDurationMs?: number
+): boolean {
+  const q = String(qualityLabel || '');
+  if (q.includes('试听')) return true;
+  const mb = parseSizeMb(sizeLabel);
+  if (mb !== null && mb <= 0) return true;
+  // A full song over 90s is typically > 1.3 MB even at 128kbps; 30s QQ previews are ~0.48–0.95 MB
+  if (
+    mb !== null &&
+    mb < 1.15 &&
+    expectedDurationMs !== undefined &&
+    expectedDurationMs > 90_000
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function upgradeHttps(url?: string): string | undefined {
+  if (!url) return undefined;
+  const clean = url.trim();
+  if (!clean) return undefined;
+  return clean.startsWith('http://') ? `https://${clean.slice(7)}` : clean;
+}
+
+export async function searchVkeysTencent(
+  query: string,
+  page = 1,
+  limit = 15,
+  pluginId = 'builtin_qq_vkeys'
+): Promise<TrackMeta[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const url =
+    `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(clean)}` +
+    `&page=${encodeURIComponent(String(page))}&num=${encodeURIComponent(String(limit))}`;
+
+  const res = await withTimeout(
+    fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+    7500,
+    'QQVkeys.search'
+  );
+  if (!res.ok) return [];
+
+  const json = (await res.json()) as {
+    code?: number;
+    data?: VkeysTencentSongItem[];
+  };
+  if (json.code !== 200 || !Array.isArray(json.data)) return [];
+
+  return json.data
+    .filter((item) => Boolean((item.mid || item.id) && item.song))
+    .map((item) => {
+      const mid = String(item.mid || item.id);
+      return {
+        id: mid,
+        pluginId,
+        title: String(item.song).trim(),
+        artist: String(item.singer || 'Unknown Artist').trim(),
+        album: item.album ? String(item.album).trim() : undefined,
+        durationMs: parseVkeysIntervalMs(item.interval),
+        coverUrl: upgradeHttps(item.cover),
+        extra: {
+          lxSource: 'tx',
+          songmid: mid,
+          mediaMid: mid,
+          numericId: item.id,
+          source: 'qq_vkeys',
+        },
+      };
+    });
+}
+
+function qualityCandidatesForSetting(): Array<{
+  q: number;
+  tag: 'lossless' | 'high' | 'standard';
+}> {
+  const br = loadSettings().mscdQuality ?? 320;
+  if (br >= 2000) {
+    return [
+      { q: 10, tag: 'lossless' },
+      { q: 8, tag: 'high' },
+      { q: 4, tag: 'standard' },
+    ];
+  }
+  if (br >= 320) {
+    return [
+      { q: 8, tag: 'high' },
+      { q: 4, tag: 'standard' },
+    ];
+  }
+  return [
+    { q: 4, tag: 'standard' },
+    { q: 8, tag: 'high' },
+  ];
+}
+
+function inferMime(url: string, qualityLabel?: string): string {
+  const lower = url.toLowerCase();
+  const ql = String(qualityLabel || '').toLowerCase();
+  if (lower.includes('.flac') || ql.includes('无损') || ql.includes('flac')) {
+    return 'audio/flac';
+  }
+  if (lower.includes('.m4a') || lower.includes('.mp4')) {
+    return 'audio/mp4';
+  }
+  return 'audio/mpeg';
+}
+
+export const qqVkeysPlugin: MusicPlugin = {
+  id: 'builtin_qq_vkeys',
+  name: 'QQ 音乐 (VKeys)',
+  version: '1.0.0',
+  author: 'Onkyo Built-in',
+  description:
+    'QQ 音乐全曲库检索 + HQ 320k / SQ 无损直链与官方滚动歌词（自动过滤 30 秒试听）',
+  isBuiltin: true,
+  supportedFeatures: ['search', 'getMediaSource', 'getLyric'],
+
+  async searchTracks(
+    query: string,
+    page = 1,
+    limit = 15
+  ): Promise<SearchTracksResult> {
+    const items = await searchVkeysTencent(query, page, limit, 'builtin_qq_vkeys');
+    return {
+      items,
+      hasMore: items.length >= limit,
+    };
+  },
+
+  async getMediaSource(track: TrackMeta): Promise<MediaSourceResult | null> {
+    const extra = (track.extra ?? {}) as Record<string, unknown>;
+    const targetMid = String(extra.songmid || track.id || '').trim();
+    const searchPhrase = `${track.title} ${track.artist}`.trim();
+    if (!searchPhrase) return null;
+
+    // Locate exact 1-based choose index in vkeys search results so we always resolve the intended track
+    let chooseIdx = 1;
+    try {
+      const list = await searchVkeysTencent(searchPhrase, 1, 8, 'builtin_qq_vkeys');
+      const exactMidIdx = targetMid
+        ? list.findIndex((it) => it.id === targetMid)
+        : -1;
+      if (exactMidIdx >= 0) {
+        chooseIdx = exactMidIdx + 1;
+      } else {
+        const wantTitle = normalizeCmp(track.title);
+        const wantArtist = normalizeCmp(track.artist);
+        const fuzzyIdx = list.findIndex((it) => {
+          const t = normalizeCmp(it.title);
+          const a = normalizeCmp(it.artist);
+          return (
+            Boolean(wantTitle) &&
+            (t === wantTitle || t.includes(wantTitle) || wantTitle.includes(t)) &&
+            (!wantArtist || a.includes(wantArtist) || wantArtist.includes(a))
+          );
+        });
+        if (fuzzyIdx >= 0) {
+          chooseIdx = fuzzyIdx + 1;
+        }
+      }
+    } catch {
+      // Proceed with choose=1
+    }
+
+    const candidates = qualityCandidatesForSetting();
+    const wantTitle = normalizeCmp(track.title);
+
+    for (const { q, tag } of candidates) {
+      try {
+        const url =
+          `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(searchPhrase)}` +
+          `&choose=${chooseIdx}&quality=${q}`;
+        const res = await withTimeout(
+          fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+          7500,
+          `QQVkeys.getUrl.q${q}`
+        );
+        if (!res.ok) continue;
+
+        const json = (await res.json()) as {
+          code?: number;
+          data?: VkeysTencentSongItem;
+        };
+        const item = json.data;
+        if (json.code !== 200 || !item?.url || !/^https?:\/\//i.test(item.url)) {
+          continue;
+        }
+
+        // Guard against 30s VIP preview snippets so LX/MSCD fallback can deliver full songs instead
+        if (
+          isVkeysPreviewOnly(
+            item.quality,
+            item.size,
+            track.durationMs ?? parseVkeysIntervalMs(item.interval)
+          )
+        ) {
+          continue;
+        }
+
+        // Sanity-check returned title matches requested track
+        const gotTitle = normalizeCmp(item.song);
+        if (
+          wantTitle &&
+          gotTitle &&
+          !gotTitle.includes(wantTitle) &&
+          !wantTitle.includes(gotTitle)
+        ) {
+          continue;
+        }
+
+        return {
+          url: item.url.trim(),
+          quality: item.quality?.includes('无损') ? 'lossless' : tag,
+          mimeType: inferMime(item.url, item.quality),
+        };
+      } catch {
+        // Try next quality tier
+      }
+    }
+
+    return null;
+  },
+
+  async getLyric(track: TrackMeta): Promise<string | null> {
+    const extra = (track.extra ?? {}) as Record<string, unknown>;
+    const mid = String(extra.songmid || track.id || '').trim();
+    if (!mid) return null;
+
+    try {
+      const res = await withTimeout(
+        fetch(`${VKEYS_LYRIC_BASE}?mid=${encodeURIComponent(mid)}`, {
+          headers: { 'User-Agent': USER_AGENT },
+        }),
+        6500,
+        'QQVkeys.getLyric'
+      );
+      if (!res.ok) return null;
+      const json = (await res.json()) as {
+        code?: number;
+        data?: { lrc?: string; trans?: string };
+      };
+      const lrc = json?.data?.lrc?.trim();
+      return lrc || null;
+    } catch {
+      return null;
+    }
+  },
+};

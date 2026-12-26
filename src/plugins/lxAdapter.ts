@@ -5,6 +5,7 @@ import {
   TrackMeta,
 } from '@/types';
 import { loadSettings } from '@/db/settingsStorage';
+import { searchVkeysTencent } from './builtin/qqVkeysPlugin';
 
 interface NativeLxSandbox {
   loadScript(pluginId: string, code: string, metaJson: string): Promise<string>;
@@ -374,6 +375,16 @@ async function searchQQForLx(
   page: number,
   limit: number
 ): Promise<TrackMeta[]> {
+  // Primary: live vkeys QQ Music search (Tencent deprecated c.y.qq.com client_search_cp)
+  try {
+    const vkeysItems = await searchVkeysTencent(query, page, limit, pluginId);
+    if (vkeysItems.length > 0) {
+      return vkeysItems;
+    }
+  } catch {
+    // Fall through to legacy endpoint
+  }
+
   const url =
     `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=${encodeURIComponent(query)}` +
     `&p=${encodeURIComponent(String(page))}&n=${encodeURIComponent(String(limit))}` +

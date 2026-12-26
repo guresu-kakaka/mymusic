@@ -100,6 +100,7 @@ export const PlaylistDetailScreen: React.FC = () => {
 
   const formatSourceTag = (pluginId: string): string => {
     if (pluginId === 'builtin_mscd') return 'MSCD';
+    if (pluginId === 'builtin_qq_vkeys') return 'QQ';
     if (pluginId === 'builtin_jamendo') return 'Jamendo';
     if (pluginId === 'builtin_internet_archive') return 'Archive';
     const managed = PluginManager.getPlugin(pluginId);
