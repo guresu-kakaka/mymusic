@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, ExternalLink, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { Check, Download, Loader2, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import { useDesktopStore } from '../store/useDesktopStore';
 import { THEME_LIST } from '../themes';
 import { themeDisplayName } from '../i18n';
@@ -498,23 +498,31 @@ export const RematchModal: React.FC = () => {
   );
 };
 
+function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export const UpdateModal: React.FC = () => {
   const open = useDesktopStore((s) => s.updateModalOpen);
   const setOpen = useDesktopStore((s) => s.setUpdateModalOpen);
   const upd = useDesktopStore((s) => s.availableUpdate);
   const downloading = useDesktopStore((s) => s.downloadingUpdate);
+  const installing = useDesktopStore((s) => s.installingUpdate);
   const progress = useDesktopStore((s) => s.downloadProgress);
   const downloadedPath = useDesktopStore((s) => s.downloadedInstallerPath);
   const error = useDesktopStore((s) => s.updateError);
   const startDownload = useDesktopStore((s) => s.startUpdateDownload);
+  const cancelDownload = useDesktopStore((s) => s.cancelUpdateDownload);
   const installUpdate = useDesktopStore((s) => s.installDownloadedUpdate);
   const ignoreUpdate = useDesktopStore((s) => s.ignoreAvailableUpdate);
 
   if (!open || !upd) return null;
 
+  const modeLabel = upd.runtimeMode === 'portable' ? '绿色便携版' : '标准安装版';
+
   return (
-    <div className="modal-backdrop" onClick={() => setOpen(false)}>
-      <div className="modal-panel" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" onClick={() => !installing && setOpen(false)}>
+      <div className="modal-panel" style={{ maxWidth: 510 }} onClick={(e) => e.stopPropagation()}>
         <div className="section-header" style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Sparkles size={19} color="var(--primary)" />
@@ -523,11 +531,11 @@ export const UpdateModal: React.FC = () => {
                 发现 PC 新版本 v{upd.latestVersion}
               </h3>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                当前 v{upd.currentVersion} → 最新 v{upd.latestVersion}（通道：{upd.tagName}）
+                当前 v{upd.currentVersion} → 最新 v{upd.latestVersion}（{modeLabel} · 软件内直更）
               </div>
             </div>
           </div>
-          <button className="icon-btn" onClick={() => setOpen(false)}>
+          <button className="icon-btn" disabled={installing} onClick={() => setOpen(false)}>
             <X size={17} />
           </button>
         </div>
@@ -551,9 +559,26 @@ export const UpdateModal: React.FC = () => {
 
         {downloading && progress && (
           <div style={{ marginTop: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 12,
+                marginBottom: 6,
+                gap: 8,
+              }}
+            >
               <span style={{ color: 'var(--text-secondary)' }}>
-                {progress.usingMirror ? '高速镜像下载中...' : 'GitHub 直连下载中...'}
+                {progress.mirrorLabel || (progress.usingMirror ? '高速镜像线路' : '官方直连线路')}
+                {progress.totalBytes > 0
+                  ? ` · ${formatMb(progress.bytesWritten)} / ${formatMb(progress.totalBytes)}`
+                  : progress.bytesWritten > 0
+                    ? ` · 已下载 ${formatMb(progress.bytesWritten)}`
+                    : ''}
+                {progress.speedBytesPerSec > 0
+                  ? ` · ${(progress.speedBytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`
+                  : ''}
               </span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700 }}>
                 {progress.percent}%
@@ -577,6 +602,27 @@ export const UpdateModal: React.FC = () => {
                 }}
               />
             </div>
+          </div>
+        )}
+
+        {downloadedPath && !downloading && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: '9px 12px',
+              borderRadius: 'var(--radius-btn)',
+              background: 'var(--surface-soft)',
+              border: '1px solid var(--primary)',
+              color: 'var(--text-primary)',
+              fontSize: 12.5,
+              lineHeight: 1.5,
+            }}
+          >
+            更新包已在软件内下载完成。点击下方按钮将
+            {upd.runtimeMode === 'portable'
+              ? '自动替换当前便携版并重启到新版本'
+              : '在后台静默覆盖更新并自动重启'}
+            ，无需打开浏览器。
           </div>
         )}
 
@@ -607,24 +653,41 @@ export const UpdateModal: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={ignoreUpdate} style={{ height: 34, fontSize: 12.5 }}>
-              忽略此版本
-            </button>
-            <button
-              className="btn-secondary"
-              style={{ height: 34, fontSize: 12.5 }}
-              onClick={() => void window.onkyo?.openExternalUrl(upd.releasePageUrl)}
-            >
-              <ExternalLink size={13} />
-              <span>GitHub 页面</span>
-            </button>
+            {downloading ? (
+              <button
+                className="btn-secondary"
+                onClick={() => void cancelDownload()}
+                style={{ height: 34, fontSize: 12.5 }}
+              >
+                取消下载
+              </button>
+            ) : (
+              <button
+                className="btn-secondary"
+                disabled={installing}
+                onClick={ignoreUpdate}
+                style={{ height: 34, fontSize: 12.5 }}
+              >
+                忽略此版本
+              </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: 8 }}>
             {downloadedPath ? (
-              <button className="btn-primary" onClick={() => void installUpdate()}>
-                <Download size={14} />
-                <span>立即安装 v{upd.latestVersion}</span>
+              <button
+                className="btn-primary"
+                disabled={installing}
+                onClick={() => void installUpdate()}
+              >
+                {installing ? (
+                  <Loader2 size={14} style={{ animation: 'vinylSpin 0.9s linear infinite' }} />
+                ) : (
+                  <RefreshCw size={14} />
+                )}
+                <span>
+                  {installing ? '正在应用更新并重启...' : `立即更新并重启 v${upd.latestVersion}`}
+                </span>
               </button>
             ) : (
               <button
@@ -637,7 +700,13 @@ export const UpdateModal: React.FC = () => {
                 ) : (
                   <Download size={14} />
                 )}
-                <span>{downloading ? '下载中...' : upd.isDirectExe ? '应用内下载更新' : '前往下载'}</span>
+                <span>
+                  {downloading
+                    ? '软件内下载中...'
+                    : error
+                      ? '软件内重试下载'
+                      : '立即软件内下载更新'}
+                </span>
               </button>
             )}
           </div>

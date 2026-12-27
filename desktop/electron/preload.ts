@@ -72,11 +72,12 @@ export interface OnkyoDesktopAPI {
   onMediaCommand: (cb: (cmd: 'toggle' | 'next' | 'prev' | 'toggleLyrics') => void) => () => void;
   sendLyricsControl: (cmd: 'toggle' | 'next' | 'prev' | 'close' | 'toggleLock') => void;
 
-  // App Updater (pc-v* GitHub Releases)
+  // App Updater (pc-v* in-app)
   getAppVersion: () => Promise<string>;
   checkForUpdate: () => Promise<PcUpdateCheckResult>;
   downloadUpdate: (downloadUrl: string, latestVersion: string) => Promise<string>;
-  installUpdate: (filePath: string) => Promise<void>;
+  cancelUpdateDownload: () => Promise<void>;
+  installUpdate: (filePath: string, latestVersion: string) => Promise<void>;
   openExternalUrl: (url: string) => Promise<void>;
   onUpdateProgress: (cb: (progress: PcUpdateDownloadProgress) => void) => () => void;
 }
@@ -144,7 +145,9 @@ const api: OnkyoDesktopAPI = {
   checkForUpdate: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: (downloadUrl, latestVersion) =>
     ipcRenderer.invoke('updater:download', { downloadUrl, latestVersion }),
-  installUpdate: (filePath) => ipcRenderer.invoke('updater:install', filePath),
+  cancelUpdateDownload: () => ipcRenderer.invoke('updater:cancel'),
+  installUpdate: (filePath, latestVersion) =>
+    ipcRenderer.invoke('updater:install', { filePath, latestVersion }),
   openExternalUrl: (url) => ipcRenderer.invoke('shell:openExternal', url),
   onUpdateProgress: (cb) => {
     const handler = (_e: Electron.IpcRendererEvent, progress: PcUpdateDownloadProgress) =>

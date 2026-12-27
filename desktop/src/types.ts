@@ -134,7 +134,8 @@ export interface PcUpdateCheckResult {
   releaseNotes: string;
   downloadUrl: string;
   portableUrl?: string;
-  releasePageUrl: string;
+  setupUrl?: string;
+  runtimeMode: 'portable' | 'installed';
   isDirectExe: boolean;
 }
 
@@ -142,7 +143,9 @@ export interface PcUpdateDownloadProgress {
   bytesWritten: number;
   totalBytes: number;
   percent: number;
+  speedBytesPerSec: number;
   usingMirror: boolean;
+  mirrorLabel: string;
 }
 
 export type NavRoute =
@@ -215,7 +218,8 @@ export interface OnkyoDesktopAPI {
   getAppVersion: () => Promise<string>;
   checkForUpdate: () => Promise<PcUpdateCheckResult>;
   downloadUpdate: (downloadUrl: string, latestVersion: string) => Promise<string>;
-  installUpdate: (filePath: string) => Promise<void>;
+  cancelUpdateDownload: () => Promise<void>;
+  installUpdate: (filePath: string, latestVersion: string) => Promise<void>;
   openExternalUrl: (url: string) => Promise<void>;
   onUpdateProgress: (cb: (progress: PcUpdateDownloadProgress) => void) => () => void;
 }

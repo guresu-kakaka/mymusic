@@ -3,7 +3,10 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 function findRceditExe() {
-  // 1. Look inside electron-builder's local winCodeSign cache (already downloaded on Windows)
+  // 1. Prefer local devDependency (works identically on developer Windows & GitHub Actions CI)
+  const nm = path.resolve(__dirname, '../node_modules/rcedit/bin/rcedit-x64.exe');
+  if (fs.existsSync(nm)) return nm;
+  // 2. Fallback to electron-builder's local winCodeSign cache
   const localAppData = process.env.LOCALAPPDATA || '';
   const cacheBase = path.join(localAppData, 'electron-builder', 'Cache', 'winCodeSign');
   if (fs.existsSync(cacheBase)) {
@@ -12,9 +15,6 @@ function findRceditExe() {
       if (fs.existsSync(candidate)) return candidate;
     }
   }
-  // 2. Fallback to node_modules/rcedit if installed
-  const nm = path.resolve(__dirname, '../node_modules/rcedit/bin/rcedit-x64.exe');
-  if (fs.existsSync(nm)) return nm;
   return null;
 }
 
@@ -23,8 +23,7 @@ exports.default = async function afterPack(context) {
   const rcedit = findRceditExe();
   const icoPath = path.resolve(__dirname, '../build/icon.ico');
   if (!rcedit || !fs.existsSync(icoPath)) {
-    console.warn('[after-pack-icon] rcedit or icon.ico missing, skipping exe icon stamp');
-    return;
+    throw new Error(`[after-pack-icon] Missing rcedit (${rcedit}) or icon.ico (${icoPath})`);
   }
 
   const exeFiles = fs

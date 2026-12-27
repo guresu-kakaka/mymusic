@@ -123,6 +123,7 @@ interface DesktopStoreState {
   updateModalOpen: boolean;
   checkingUpdate: boolean;
   downloadingUpdate: boolean;
+  installingUpdate: boolean;
   downloadProgress: PcUpdateDownloadProgress | null;
   downloadedInstallerPath: string | null;
   updateError: string | null;
@@ -198,6 +199,7 @@ interface DesktopStoreState {
   // App Updater actions
   checkForUpdate: (manual?: boolean) => Promise<PcUpdateCheckResult | null>;
   startUpdateDownload: () => Promise<void>;
+  cancelUpdateDownload: () => Promise<void>;
   installDownloadedUpdate: () => Promise<void>;
   ignoreAvailableUpdate: () => void;
   setUpdateModalOpen: (open: boolean) => void;
@@ -291,6 +293,7 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
   updateModalOpen: false,
   checkingUpdate: false,
   downloadingUpdate: false,
+  installingUpdate: false,
   downloadProgress: null,
   downloadedInstallerPath: null,
   updateError: null,
@@ -925,13 +928,16 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
   startUpdateDownload: async () => {
     const upd = get().availableUpdate;
     if (!upd || !window.onkyo || get().downloadingUpdate) return;
-    if (!upd.isDirectExe) {
-      void window.onkyo.openExternalUrl(upd.releasePageUrl);
-      return;
-    }
     set({
       downloadingUpdate: true,
-      downloadProgress: { bytesWritten: 0, totalBytes: 0, percent: 0, usingMirror: true },
+      downloadProgress: {
+        bytesWritten: 0,
+        totalBytes: 0,
+        percent: 0,
+        speedBytesPerSec: 0,
+        usingMirror: true,
+        mirrorLabel: '正在连接高速更新线路...',
+      },
       downloadedInstallerPath: null,
       updateError: null,
     });
@@ -941,22 +947,38 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
         downloadingUpdate: false,
         downloadedInstallerPath: filePath,
       });
-      get().showToast(`新版 v${upd.latestVersion} 下载完成，点击立即安装`);
+      get().showToast(`新版 v${upd.latestVersion} 已下载完成，点击立即更新并重启`);
     } catch (err) {
       const raw = err instanceof Error ? err.message : '下载更新失败';
       const clean = raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '');
-      set({ downloadingUpdate: false, updateError: clean });
+      set({
+        downloadingUpdate: false,
+        downloadProgress: null,
+        updateError: clean === '已取消下载更新' ? null : clean,
+      });
+      if (clean === '已取消下载更新') {
+        get().showToast('已取消下载');
+      }
     }
+  },
+
+  cancelUpdateDownload: async () => {
+    if (!window.onkyo) return;
+    await window.onkyo.cancelUpdateDownload();
+    set({ downloadingUpdate: false, downloadProgress: null });
   },
 
   installDownloadedUpdate: async () => {
     const filePath = get().downloadedInstallerPath;
-    if (!filePath || !window.onkyo) return;
+    const latestVersion = get().availableUpdate?.latestVersion || '';
+    if (!filePath || !window.onkyo || get().installingUpdate) return;
+    set({ installingUpdate: true, updateError: null });
     try {
-      await window.onkyo.installUpdate(filePath);
+      await window.onkyo.installUpdate(filePath, latestVersion);
     } catch (err) {
-      const raw = err instanceof Error ? err.message : '启动安装包失败';
+      const raw = err instanceof Error ? err.message : '启动更新失败';
       set({
+        installingUpdate: false,
         updateError: raw.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, ''),
       });
     }

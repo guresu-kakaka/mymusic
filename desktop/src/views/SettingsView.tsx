@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Check,
   Download,
-  ExternalLink,
   FileCode,
   RefreshCw,
   Trash2,
@@ -335,10 +334,10 @@ export const SettingsView: React.FC = () => {
 
       {/* 5. App Version & PC In-App Updater */}
       <div style={cardStyle}>
-        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12 }}>应用版本与在线更新</div>
+        <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 12 }}>应用版本与软件内更新</div>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
-          当前版本：<strong style={{ color: 'var(--text-primary)' }}>v{appVersion} (PC)</strong> · 更新通道：
-          <code style={{ fontFamily: 'var(--font-mono)' }}>pc-v*</code>（GitHub: guresu-kakaka/mymusic）
+          当前版本：<strong style={{ color: 'var(--text-primary)' }}>v{appVersion} (PC)</strong> ·
+          支持软件内自动下载、覆盖安装并重启（无需跳转网页）
         </div>
         <label
           style={{
@@ -366,27 +365,15 @@ export const SettingsView: React.FC = () => {
               size={14}
               style={checkingUpdate ? { animation: 'vinylSpin 0.9s linear infinite' } : undefined}
             />
-            <span>{checkingUpdate ? '正在检查更新...' : '检查 PC 新版本'}</span>
+            <span>{checkingUpdate ? '正在检查更新...' : '检查并在线更新'}</span>
           </button>
 
           {availableUpdate?.hasUpdate && (
             <button className="btn-secondary" onClick={() => setUpdateModalOpen(true)}>
               <Download size={14} />
-              <span>查看新版本 v{availableUpdate.latestVersion}</span>
+              <span>立即软件内更新 v{availableUpdate.latestVersion}</span>
             </button>
           )}
-
-          <button
-            className="btn-secondary"
-            onClick={() =>
-              void window.onkyo?.openExternalUrl(
-                'https://github.com/guresu-kakaka/mymusic/releases'
-              )
-            }
-          >
-            <ExternalLink size={14} />
-            <span>打开 GitHub 下载页</span>
-          </button>
         </div>
       </div>
     </div>

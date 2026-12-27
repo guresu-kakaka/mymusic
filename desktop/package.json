@@ -1,6 +1,6 @@
 {
   "name": "onkyo-unit-01-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "音響再生装置 〇一 · PC 桌面端（多源音乐 + QQ音乐交互 + Mineradio WebGL特效舞台）",
   "main": "dist-electron/main.js",
   "author": "OnkyoUnit01",
@@ -30,6 +30,7 @@
     "concurrently": "^9.1.2",
     "electron": "^33.3.1",
     "electron-builder": "^25.1.8",
+    "rcedit": "^5.0.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.6",
     "wait-on": "^8.0.1"
@@ -53,11 +54,15 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
@@ -66,9 +71,9 @@
     },
     "nsis": {
       "artifactName": "OnkyoUnit01-PC-${version}-Setup.${ext}",
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerHeaderIcon": "build/icon.ico",
+      "installerIcon": "build/installer-icon.ico",
+      "uninstallerIcon": "build/installer-icon.ico",
+      "installerHeaderIcon": "build/installer-icon.ico",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

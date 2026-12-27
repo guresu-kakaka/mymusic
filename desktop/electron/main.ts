@@ -16,10 +16,11 @@ import { localStore } from './storage';
 import { localAudioProxy } from './audioProxy';
 import { scanLocalFolders } from './localScanner';
 import {
+  applyPcUpdateAndRestart,
+  cancelPcUpdateDownload,
   checkForPcUpdate,
   downloadPcUpdateExe,
   getCurrentPcVersion,
-  launchPcInstaller,
 } from './appUpdater';
 import {
   downloadTrackOffline,
@@ -393,7 +394,7 @@ function registerIpcHandlers(): void {
     }
   });
 
-  // App Updater (pc-v* channel)
+  // App Updater (pc-v* channel, 100% in-app)
   ipcMain.handle('updater:version', () => getCurrentPcVersion());
   ipcMain.handle('updater:check', () => checkForPcUpdate());
   ipcMain.handle(
@@ -405,9 +406,15 @@ function registerIpcHandlers(): void {
         }
       })
   );
-  ipcMain.handle('updater:install', async (_e, filePath: string) => {
-    await launchPcInstaller(filePath);
+  ipcMain.handle('updater:cancel', () => {
+    cancelPcUpdateDownload();
   });
+  ipcMain.handle(
+    'updater:install',
+    async (_e, args: { filePath: string; latestVersion: string }) => {
+      await applyPcUpdateAndRestart(args.filePath, args.latestVersion);
+    }
+  );
 
   // Desktop Lyrics
   ipcMain.handle('lyrics:toggle', (_e, enabled: boolean) =>
