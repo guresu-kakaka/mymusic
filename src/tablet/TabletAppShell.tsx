@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -68,10 +68,18 @@ export const TabletAppShell: React.FC = () => {
   const setQueueDrawerVisible = useAppStore((s) => s.setQueueDrawerVisible);
   const themePickerVisible = useAppStore((s) => s.themePickerVisible);
   const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
+  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
+  const requestArtistSearch = useAppStore((s) => s.requestArtistSearch);
 
   const [activeTab, setActiveTab] = useState<TabletTabKey>('home');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+
+  useEffect(() => {
+    if (pendingSearchQuery) {
+      setActiveTab('search');
+    }
+  }, [pendingSearchQuery]);
 
   const isFav = Boolean(
     currentTrack &&
@@ -257,12 +265,24 @@ export const TabletAppShell: React.FC = () => {
                 />
               </Pressable>
             </View>
-            <Text
-              style={[styles.leftArtist, { color: theme.textSecondary }]}
-              numberOfLines={1}
+            <Pressable
+              disabled={!currentTrack || isPodcast}
+              onPress={() => {
+                if (currentTrack) requestArtistSearch(currentTrack.artist);
+              }}
+              hitSlop={6}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
             >
-              {currentTrack ? currentTrack.artist : t('player.tabletIdleSubtitle')}
-            </Text>
+              <Text
+                style={[styles.leftArtist, { color: theme.textSecondary }]}
+                numberOfLines={1}
+              >
+                {currentTrack ? currentTrack.artist : t('player.tabletIdleSubtitle')}
+              </Text>
+              {currentTrack && !isPodcast ? (
+                <Ionicons name="chevron-forward" size={12} color={theme.textSecondary} />
+              ) : null}
+            </Pressable>
 
             <View
               style={[

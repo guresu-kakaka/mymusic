@@ -23,6 +23,8 @@ export interface TrackActionSheetModalProps {
   visible: boolean;
   track: TrackMeta | LocalTrack | null;
   onClose: () => void;
+  playlistName?: string;
+  onRemoveFromPlaylist?: () => void | Promise<void>;
 }
 
 function isLocalTrack(t: TrackMeta | LocalTrack): t is LocalTrack {
@@ -50,6 +52,8 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
   visible,
   track,
   onClose,
+  playlistName,
+  onRemoveFromPlaylist,
 }) => {
   const theme = useTheme();
   const { t } = useI18n();
@@ -365,6 +369,74 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
                   </Text>
                 </View>
               </Pressable>
+
+              {onRemoveFromPlaylist ? (
+                <Pressable
+                  disabled={Boolean(busyAction)}
+                  onPress={() => {
+                    Alert.alert(
+                      t('playlist.removeTrackTitle'),
+                      t('playlist.removeTrackConfirm', { title: track.title }),
+                      [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        {
+                          text: t('common.delete'),
+                          style: 'destructive',
+                          onPress: async () => {
+                            setBusyAction('remove_from_pl');
+                            try {
+                              await onRemoveFromPlaylist();
+                              onClose();
+                            } catch (err) {
+                              Alert.alert(
+                                t('common.failed'),
+                                err instanceof Error ? err.message : t('common.failed')
+                              );
+                            } finally {
+                              setBusyAction(null);
+                            }
+                          },
+                        },
+                      ]
+                    );
+                  }}
+                  style={[
+                    styles.actionRow,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor: theme.border,
+                      borderRadius: endfield ? 0 : 14,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.actionIcon,
+                      { backgroundColor: theme.dangerSoft },
+                    ]}
+                  >
+                    {busyAction === 'remove_from_pl' ? (
+                      <ActivityIndicator size="small" color={theme.danger} />
+                    ) : (
+                      <Ionicons
+                        name="trash-outline"
+                        size={20}
+                        color={theme.danger}
+                      />
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.actionTitle, { color: theme.danger }]}>
+                      {t('action.removeFromPlaylist')}
+                    </Text>
+                    <Text style={[styles.actionSub, { color: theme.textSecondary }]}>
+                      {playlistName
+                        ? t('action.removeFromPlaylistNamedSub', { playlist: playlistName })
+                        : t('action.removeFromPlaylistSub')}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
             </View>
           ) : (
             /* Playlist Picker View */

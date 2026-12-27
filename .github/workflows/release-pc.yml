@@ -1,0 +1,68 @@
+name: Build & Publish Windows PC Release
+
+on:
+  push:
+    tags:
+      - 'pc-v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'PC Release tag (e.g. pc-v1.0.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-pc:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Typecheck & Build Windows EXE
+        working-directory: desktop
+        run: |
+          npm run typecheck
+          npm run package:win
+
+      - name: Upload Windows EXE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OnkyoUnit01-PC-Windows-EXE
+          path: desktop/*.exe
+          retention-days: 30
+
+      - name: Create or update PC GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag_name }}"
+          if [ -z "$TAG" ] && [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          if [ -z "$TAG" ]; then
+            VER=$(node -e "console.log(require('./desktop/package.json').version)")
+            TAG="pc-v${VER}"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" desktop/OnkyoUnit01-PC-*.exe --clobber
+          else
+            gh release create "$TAG" desktop/OnkyoUnit01-PC-*.exe \
+              --title "音響再生装置 〇一 PC ${TAG}" \
+              --notes "音響再生装置 〇一 PC 桌面端 ${TAG}（Windows x64 安装版 + 绿色便携版）。"
+          fi

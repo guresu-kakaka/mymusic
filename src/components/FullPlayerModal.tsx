@@ -72,6 +72,7 @@ export const FullPlayerModal: React.FC = () => {
   const setPlaybackRate = useAppStore((s) => s.setPlaybackRate);
   const setSubtitleDisplayMode = useAppStore((s) => s.setSubtitleDisplayMode);
   const translateCurrentPodcast = useAppStore((s) => s.translateCurrentPodcast);
+  const requestArtistSearch = useAppStore((s) => s.requestArtistSearch);
   const cycleRepeatMode = useAppStore((s) => s.cycleRepeatMode);
   const toggleDesktopLyrics = useAppStore((s) => s.toggleDesktopLyrics);
   const toggleDesktopLyricsLock = useAppStore((s) => s.toggleDesktopLyricsLock);
@@ -406,15 +407,30 @@ export const FullPlayerModal: React.FC = () => {
                     {currentTrack.title}
                   </Text>
                   <View style={styles.artistTagRow}>
-                    <Text
-                      style={[
-                        styles.trackArtist,
-                        { color: theme.playerTextSecondary },
-                      ]}
-                      numberOfLines={1}
+                    <Pressable
+                      disabled={isPodcast}
+                      onPress={() => requestArtistSearch(currentTrack.artist)}
+                      hitSlop={8}
+                      style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 2 }}
                     >
-                      {currentTrack.artist}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.trackArtist,
+                          { color: theme.playerTextSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {currentTrack.artist}
+                      </Text>
+                      {!isPodcast ? (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={13}
+                          color={theme.playerTextSecondary}
+                          style={{ opacity: 0.78 }}
+                        />
+                      ) : null}
+                    </Pressable>
                     <View
                       style={[
                         styles.sourcePill,
@@ -563,15 +579,30 @@ export const FullPlayerModal: React.FC = () => {
               >
                 {currentTrack.title}
               </Text>
-              <Text
-                style={[
-                  styles.lyricsTrackArtist,
-                  { color: theme.playerTextSecondary },
-                ]}
-                numberOfLines={1}
+              <Pressable
+                disabled={isPodcast}
+                onPress={() => requestArtistSearch(currentTrack.artist)}
+                hitSlop={8}
+                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 }}
               >
-                {currentTrack.artist}
-              </Text>
+                <Text
+                  style={[
+                    styles.lyricsTrackArtist,
+                    { color: theme.playerTextSecondary },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {currentTrack.artist}
+                </Text>
+                {!isPodcast ? (
+                  <Ionicons
+                    name="chevron-forward"
+                    size={12}
+                    color={theme.playerTextSecondary}
+                    style={{ opacity: 0.78 }}
+                  />
+                ) : null}
+              </Pressable>
             </View>
 
             {isPodcast ? (

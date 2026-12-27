@@ -470,6 +470,86 @@ export struct PlaylistDetailSheet {
     this.onUpdatePlaylist(updated);
   }
 
+  private canDeletePlaylistRows(): boolean {
+    return !this.simpleMode && this.isFavPlaylist();
+  }
+
+  private removeRowsByIds(rowIds: string[]): void {
+    if (rowIds.length === 0) {
+      return;
+    }
+    const nextItems: PlaylistTrackRow[] = this.playlist.items.filter(
+      (it: PlaylistTrackRow) => rowIds.indexOf(it.rowId) < 0
+    );
+    const updated: UserPlaylist = {
+      id: this.playlist.id,
+      name: this.playlist.name,
+      description: this.playlist.description,
+      coverUrl: this.playlist.coverUrl,
+      originPlatform: this.playlist.originPlatform,
+      originId: this.playlist.originId,
+      originUrl: this.playlist.originUrl,
+      createdAt: this.playlist.createdAt,
+      items: nextItems,
+      favorite: this.playlist.favorite !== false,
+    };
+    this.onUpdatePlaylist(updated);
+  }
+
+  private requestRemoveRow(row: PlaylistTrackRow): void {
+    const title = row.track ? row.track.title : row.rawTitle;
+    AlertDialog.show({
+      title: '移除歌曲',
+      message: `确定将「${title}」从当前歌单中删除吗？`,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '取消',
+        action: () => {},
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: this.theme.danger,
+        action: () => {
+          this.removeRowsByIds([row.rowId]);
+          try {
+            promptAction.showToast({ message: `已从歌单移除「${title}」`, duration: 1500 });
+          } catch (_e) {}
+        },
+      },
+    });
+  }
+
+  private requestRemoveSelected(): void {
+    const targetRowIds: string[] = this.playlist.items
+      .filter((r: PlaylistTrackRow) => r.track !== null && this.selectedIds.indexOf(r.track.id) >= 0)
+      .map((r: PlaylistTrackRow) => r.rowId);
+    if (targetRowIds.length === 0) {
+      return;
+    }
+    AlertDialog.show({
+      title: '移出歌单',
+      message: `确定将已选的 ${targetRowIds.length} 首歌曲从当前歌单中删除吗？`,
+      autoCancel: true,
+      alignment: DialogAlignment.Center,
+      primaryButton: {
+        value: '取消',
+        action: () => {},
+      },
+      secondaryButton: {
+        value: '删除',
+        fontColor: this.theme.danger,
+        action: () => {
+          this.removeRowsByIds(targetRowIds);
+          this.exitMultiSelect();
+          try {
+            promptAction.showToast({ message: `已从歌单移除 ${targetRowIds.length} 首歌曲`, duration: 1500 });
+          } catch (_e) {}
+        },
+      },
+    });
+  }
+
   private async rematchUnmatched(): Promise<void> {
     if (this.batchRematching) {
       return;
@@ -1000,6 +1080,23 @@ export struct PlaylistDetailSheet {
             .onClick(() => {
               void this.openRematch(row);
             })
+
+          if (this.canDeletePlaylistRows()) {
+            Row() {
+              AppIcon({
+                iconResource: $r('app.media.ic_trash'),
+                iconSize: 17,
+                iconColor: this.theme.textMuted,
+              })
+            }
+            .width(34)
+            .height(34)
+            .borderRadius(17)
+            .justifyContent(FlexAlign.Center)
+            .onClick(() => {
+              this.requestRemoveRow(row);
+            })
+          }
         }
         }
       }
@@ -1231,6 +1328,22 @@ export struct PlaylistDetailSheet {
             .backgroundColor(this.theme.primarySoft)
             .borderRadius(this.theme.radiusPill)
             .onClick(() => this.openAddSelectedSheet())
+
+            if (this.canDeletePlaylistRows()) {
+              Row({ space: 7 }) {
+                AppIcon({ iconResource: $r('app.media.ic_trash'), iconSize: 18, iconColor: this.theme.danger })
+                Text('移出歌单')
+                  .fontSize(14)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.theme.danger)
+              }
+              .layoutWeight(1)
+              .height(46)
+              .justifyContent(FlexAlign.Center)
+              .backgroundColor(this.theme.surfaceSoft)
+              .borderRadius(this.theme.radiusPill)
+              .onClick(() => this.requestRemoveSelected())
+            }
           }
           .width('100%')
 

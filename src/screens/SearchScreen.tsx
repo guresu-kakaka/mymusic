@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -32,6 +32,8 @@ export const SearchScreen: React.FC = () => {
   const addSearchHistory = useAppStore((s) => s.addSearchHistory);
   const playTrack = useAppStore((s) => s.playTrack);
   const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
+  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
+  const consumePendingSearchQuery = useAppStore((s) => s.consumePendingSearchQuery);
 
   const [query, setQuery] = useState('');
   const [selectedPluginId, setSelectedPluginId] = useState<string>('ALL');
@@ -78,6 +80,16 @@ export const SearchScreen: React.FC = () => {
       }
     }
   };
+
+  useEffect(() => {
+    if (!pendingSearchQuery) return;
+    const q = consumePendingSearchQuery();
+    if (q) {
+      setQuery(q);
+      void runSearch(q, 'ALL');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingSearchQuery]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bgBase }]}>

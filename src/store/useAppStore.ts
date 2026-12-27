@@ -177,6 +177,7 @@ interface AppStoreState {
   cachedTracks: LocalTrack[];
   recommendations: RecommendationItem[];
   searchHistory: string[];
+  pendingSearchQuery: string | null;
 
   // Player state
   queue: LocalTrack[];
@@ -218,6 +219,8 @@ interface AppStoreState {
   refreshPlugins: () => Promise<void>;
   updateSettings: (partial: Partial<AppSettings>) => void;
   addSearchHistory: (query: string) => void;
+  requestArtistSearch: (artist: string) => void;
+  consumePendingSearchQuery: () => string | null;
 
   // Mascot actions
   triggerMascot: (event: MascotContextEvent, customDialogue?: string) => void;
@@ -279,6 +282,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   cachedTracks: [],
   recommendations: [],
   searchHistory: loadSearchHistory(),
+  pendingSearchQuery: null,
 
   queue: [],
   queueIndex: -1,
@@ -400,6 +404,24 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   addSearchHistory: (query) => {
     set({ searchHistory: pushSearchHistory(query) });
+  },
+
+  requestArtistSearch: (artist) => {
+    const clean = String(artist || '')
+      .split(/\s*(?:\/|、|&|,|，)\s*/)[0]
+      ?.trim();
+    if (!clean || clean === 'Unknown Artist' || clean === '未知歌手') return;
+    set({
+      playerModalVisible: false,
+      queueDrawerVisible: false,
+      pendingSearchQuery: clean,
+    });
+  },
+
+  consumePendingSearchQuery: () => {
+    const q = get().pendingSearchQuery;
+    if (q) set({ pendingSearchQuery: null });
+    return q;
   },
 
   triggerMascot: (event, customDialogue) => {

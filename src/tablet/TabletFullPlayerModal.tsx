@@ -146,6 +146,7 @@ export const TabletFullPlayerModal: React.FC = () => {
   const setPlaybackRate = useAppStore((s) => s.setPlaybackRate);
   const setSubtitleDisplayMode = useAppStore((s) => s.setSubtitleDisplayMode);
   const translateCurrentPodcast = useAppStore((s) => s.translateCurrentPodcast);
+  const requestArtistSearch = useAppStore((s) => s.requestArtistSearch);
 
   // Music left visual mode: shimmering watercolor vinyl vs crisp square album cover
   const [showVinyl, setShowVinyl] = useState(true);
@@ -841,15 +842,30 @@ export const TabletFullPlayerModal: React.FC = () => {
                     >
                       {currentTrack.title}
                     </Text>
-                    <Text
-                      style={[
-                        styles.musicArtist,
-                        { color: theme.playerTextSecondary },
-                      ]}
-                      numberOfLines={1}
+                    <Pressable
+                      disabled={isPodcast}
+                      onPress={() => requestArtistSearch(currentTrack.artist)}
+                      hitSlop={8}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
                     >
-                      {currentTrack.artist}
-                    </Text>
+                      <Text
+                        style={[
+                          styles.musicArtist,
+                          { color: theme.playerTextSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {currentTrack.artist}
+                      </Text>
+                      {!isPodcast ? (
+                        <Ionicons
+                          name="chevron-forward"
+                          size={14}
+                          color={theme.playerTextSecondary}
+                          style={{ opacity: 0.8 }}
+                        />
+                      ) : null}
+                    </Pressable>
                   </View>
                   <Pressable
                     onPress={() => void toggleFavoriteCurrent()}

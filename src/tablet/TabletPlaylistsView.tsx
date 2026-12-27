@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
-import { LocalTrack, Playlist } from '@/types';
+import { LocalTrack, Playlist, PlaylistTrackItem } from '@/types';
 import { PlaylistRepo } from '@/db/repositories';
 import { useAppStore } from '@/store/useAppStore';
 import { formatDurationMs } from '@/theme/tokens';
@@ -39,22 +39,26 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
   const playTrack = useAppStore((s) => s.playTrack);
 
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
-  const [tracks, setTracks] = useState<LocalTrack[]>([]);
+  const [playlistItems, setPlaylistItems] = useState<PlaylistTrackItem[]>([]);
   const [loadingTracks, setLoadingTracks] = useState(false);
 
   const [createVisible, setCreateVisible] = useState(false);
   const [newName, setNewName] = useState('');
-  const [actionTrack, setActionTrack] = useState<LocalTrack | null>(null);
+  const [actionItem, setActionItem] = useState<
+    (PlaylistTrackItem & { track: LocalTrack }) | null
+  >(null);
+
+  const playableItems = playlistItems.filter(
+    (it): it is PlaylistTrackItem & { track: LocalTrack } => Boolean(it.track)
+  );
+  const tracks = playableItems.map((it) => it.track);
 
   const loadPlaylistTracks = useCallback(async (pl: Playlist) => {
     setSelectedPlaylist(pl);
     setLoadingTracks(true);
     try {
       const items = await PlaylistRepo.getTracks(pl.id);
-      const list: LocalTrack[] = items
-        .map((it) => it.track)
-        .filter((t): t is LocalTrack => Boolean(t));
-      setTracks(list);
+      setPlaylistItems(items);
     } finally {
       setLoadingTracks(false);
     }
@@ -65,7 +69,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
       const stillExists = playlists.find((p) => p.id === selectedPlaylist.id);
       if (!stillExists) {
         setSelectedPlaylist(null);
-        setTracks([]);
+        setPlaylistItems([]);
       }
     }
   }, [playlists, selectedPlaylist]);
@@ -93,7 +97,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             await refreshLibrary();
             if (selectedPlaylist?.id === pl.id) {
               setSelectedPlaylist(null);
-              setTracks([]);
+              setPlaylistItems([]);
             }
           },
         },
@@ -101,20 +105,34 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
     );
   };
 
-  const handleRemoveTrack = async (trackId: string) => {
-    if (!selectedPlaylist) return;
-    const items = await PlaylistRepo.getTracks(selectedPlaylist.id);
-    const target = items.find((it) => it.track?.id === trackId);
-    if (target) {
-      await PlaylistRepo.removeItem(target.id);
-    }
-    const nextItems = await PlaylistRepo.getTracks(selectedPlaylist.id);
-    setTracks(
-      nextItems
-        .map((it) => it.track)
-        .filter((t): t is LocalTrack => Boolean(t))
-    );
+  const removeItemById = async (itemId: number) => {
+    await PlaylistRepo.removeItem(itemId);
+    setPlaylistItems((prev) => prev.filter((it) => it.id !== itemId));
     await refreshLibrary();
+  };
+
+  const confirmRemoveItem = (item: PlaylistTrackItem & { track: LocalTrack }) => {
+    Alert.alert(
+      t('playlist.removeTrackTitle'),
+      t('playlist.removeTrackConfirm', { title: item.track.title }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeItemById(item.id);
+            } catch (err) {
+              Alert.alert(
+                t('common.failed'),
+                err instanceof Error ? err.message : t('common.failed')
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   // Mode B: 3-Column Playlist Editor & Queue View (Image 3 inspired)
@@ -281,19 +299,20 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
               <View style={styles.centerBox}>
                 <ActivityIndicator color={theme.primary} />
               </View>
-            ) : tracks.length === 0 ? (
+            ) : playableItems.length === 0 ? (
               <View style={styles.centerBox}>
                 <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
                   {t('lib.playlistEmptyTracks')}
                 </Text>
               </View>
             ) : (
-              tracks.map((t, idx) => {
-                const isCur = currentTrack?.id === t.id;
+              playableItems.map((item, idx) => {
+                const track = item.track;
+                const isCur = currentTrack?.id === track.id;
                 return (
                   <Pressable
-                    key={`${t.id}_${idx}`}
-                    onPress={() => void playTrack(t, tracks)}
+                    key={String(item.id)}
+                    onPress={() => void playTrack(track, tracks)}
                     style={[
                       styles.trackRow,
                       {
@@ -318,22 +337,22 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                         ]}
                         numberOfLines={1}
                       >
-                        {t.title}
+                        {track.title}
                       </Text>
                     </View>
                     <Text
                       style={[styles.rowArtist, { color: theme.textSecondary }]}
                       numberOfLines={1}
                     >
-                      {t.artist}
+                      {track.artist}
                     </Text>
                     <Text style={[styles.rowDur, { color: theme.textMuted }]}>
-                      {t.durationMs > 0 ? formatDurationMs(t.durationMs) : '--:--'}
+                      {track.durationMs > 0 ? formatDurationMs(track.durationMs) : '--:--'}
                     </Text>
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
-                        setActionTrack(t);
+                        setActionItem(item);
                       }}
                       hitSlop={8}
                       style={{ padding: 4 }}
@@ -347,12 +366,12 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
                     <Pressable
                       onPress={(e) => {
                         e.stopPropagation();
-                        void handleRemoveTrack(t.id);
+                        confirmRemoveItem(item);
                       }}
                       hitSlop={8}
                       style={{ padding: 4 }}
                     >
-                      <Ionicons name="close" size={16} color={theme.textMuted} />
+                      <Ionicons name="trash-outline" size={16} color={theme.textMuted} />
                     </Pressable>
                   </Pressable>
                 );
@@ -436,9 +455,13 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
         </View>
 
         <TrackActionSheetModal
-          visible={Boolean(actionTrack)}
-          track={actionTrack}
-          onClose={() => setActionTrack(null)}
+          visible={Boolean(actionItem)}
+          track={actionItem?.track ?? null}
+          playlistName={selectedPlaylist.name}
+          onRemoveFromPlaylist={
+            actionItem ? () => removeItemById(actionItem.id) : undefined
+          }
+          onClose={() => setActionItem(null)}
         />
       </View>
     );

@@ -484,7 +484,17 @@ export const PlaylistRepo = {
 
   async removeItem(itemId: number): Promise<void> {
     const db = await getDatabase();
+    const row = await db.getFirstAsync<{ playlist_id: string }>(
+      'SELECT playlist_id FROM playlist_tracks WHERE id = ?',
+      [itemId]
+    );
     await db.runAsync('DELETE FROM playlist_tracks WHERE id = ?', [itemId]);
+    if (row?.playlist_id) {
+      await db.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', [
+        Date.now(),
+        row.playlist_id,
+      ]);
+    }
   },
 
   async listAllRawEntries(): Promise<

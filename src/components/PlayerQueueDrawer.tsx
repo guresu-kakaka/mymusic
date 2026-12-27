@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -59,7 +60,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   const [openedPlaylist, setOpenedPlaylist] = useState<{
     id: string;
     name: string;
-    tracks: LocalTrack[];
+    items: Array<{ itemId?: number; track: LocalTrack }>;
   } | null>(null);
   const [loadingPlaylist, setLoadingPlaylist] = useState(false);
 
@@ -99,14 +100,47 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
   const openPlaylistTracks = async (pl: Playlist) => {
     setLoadingPlaylist(true);
     try {
-      const items = await PlaylistRepo.getTracks(pl.id);
-      const tracks = items
-        .map((it) => it.track)
-        .filter((t): t is LocalTrack => Boolean(t));
-      setOpenedPlaylist({ id: pl.id, name: pl.name, tracks });
+      const rows = await PlaylistRepo.getTracks(pl.id);
+      const items = rows
+        .filter((it): it is typeof it & { track: LocalTrack } => Boolean(it.track))
+        .map((it) => ({ itemId: it.id, track: it.track }));
+      setOpenedPlaylist({ id: pl.id, name: pl.name, items });
     } finally {
       setLoadingPlaylist(false);
     }
+  };
+
+  const confirmRemoveFromOpenedPlaylist = (itemId: number, trackTitle: string) => {
+    Alert.alert(
+      t('playlist.removeTrackTitle'),
+      t('playlist.removeTrackConfirm', { title: trackTitle }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('common.delete'),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await PlaylistRepo.removeItem(itemId);
+              setOpenedPlaylist((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      items: prev.items.filter((it) => it.itemId !== itemId),
+                    }
+                  : null
+              );
+              await useAppStore.getState().refreshLibrary();
+            } catch (err) {
+              Alert.alert(
+                t('common.failed'),
+                err instanceof Error ? err.message : t('common.failed')
+              );
+            }
+          },
+        },
+      ]
+    );
   };
 
   const playWholePlaylist = async (pl: Playlist) => {
@@ -301,13 +335,14 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       style={[styles.openedTitle, { color: theme.textPrimary }]}
                       numberOfLines={1}
                     >
-                      {openedPlaylist.name}（{openedPlaylist.tracks.length}）
+                      {openedPlaylist.name}（{openedPlaylist.items.length}）
                     </Text>
                   </Pressable>
-                  {openedPlaylist.tracks.length > 0 ? (
+                  {openedPlaylist.items.length > 0 ? (
                     <Pressable
                       onPress={() => {
-                        void playTrack(openedPlaylist.tracks[0], openedPlaylist.tracks);
+                        const list = openedPlaylist.items.map((it) => it.track);
+                        void playTrack(list[0], list);
                         onClose();
                       }}
                       style={[
@@ -326,8 +361,10 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                 </View>
 
                 <FlatList
-                  data={openedPlaylist.tracks}
-                  keyExtractor={(item, idx) => `${item.id}_${idx}`}
+                  data={openedPlaylist.items}
+                  keyExtractor={(entry, idx) =>
+                    entry.itemId != null ? String(entry.itemId) : `${entry.track.id}_${idx}`
+                  }
                   showsVerticalScrollIndicator={false}
                   ListEmptyComponent={
                     <View style={styles.emptyBox}>
@@ -336,8 +373,9 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                       </Text>
                     </View>
                   }
-                  renderItem={({ item }) => {
-                    const isActive = currentTrack?.id === item.id;
+                  renderItem={({ item: entry }) => {
+                    const track = entry.track;
+                    const isActive = currentTrack?.id === track.id;
                     return (
                       <View
                         style={[
@@ -348,7 +386,8 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                         <Pressable
                           style={styles.trackMain}
                           onPress={() => {
-                            void playTrack(item, openedPlaylist.tracks);
+                            const list = openedPlaylist.items.map((it) => it.track);
+                            void playTrack(track, list);
                             onClose();
                           }}
                         >
@@ -367,7 +406,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                             ]}
                             numberOfLines={1}
                           >
-                            {item.title}
+                            {track.title}
                             <Text
                               style={[
                                 styles.trackArtist,
@@ -375,10 +414,30 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                               ]}
                             >
                               {' '}
-                              - {item.artist}
+                              - {track.artist}
                             </Text>
                           </Text>
                         </Pressable>
+
+                        {openedPlaylist.id !== '__favorites__' &&
+                        entry.itemId != null ? (
+                          <Pressable
+                            onPress={() =>
+                              confirmRemoveFromOpenedPlaylist(
+                                entry.itemId!,
+                                track.title
+                              )
+                            }
+                            style={styles.rowIconBtn}
+                            hitSlop={6}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={16}
+                              color={theme.textMuted}
+                            />
+                          </Pressable>
+                        ) : null}
                       </View>
                     );
                   }}
@@ -407,7 +466,7 @@ export const PlayerQueueDrawer: React.FC<PlayerQueueDrawerProps> = ({
                         setOpenedPlaylist({
                           id: '__favorites__',
                           name: t('lib.myFavoritesTitle'),
-                          tracks: favorites,
+                          items: favorites.map((track) => ({ track })),
                         })
                       }
                     >

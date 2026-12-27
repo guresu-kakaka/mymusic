@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -36,6 +36,8 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
   const toggleFavoriteTrack = useAppStore((s) => s.toggleFavoriteCurrent);
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchHistory = useAppStore((s) => s.addSearchHistory);
+  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
+  const consumePendingSearchQuery = useAppStore((s) => s.consumePendingSearchQuery);
 
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -62,6 +64,15 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
       setSearching(false);
     }
   };
+
+  useEffect(() => {
+    if (mode !== 'search' || !pendingSearchQuery) return;
+    const q = consumePendingSearchQuery();
+    if (q) {
+      void runSearch(q);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, pendingSearchQuery]);
 
   const rows: Array<TrackMeta | LocalTrack> =
     mode === 'search'

@@ -66,6 +66,7 @@ export default function App() {
   const themePickerVisible = useAppStore((s) => s.themePickerVisible);
   const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
   const checkForAppUpdateDaily = useAppStore((s) => s.checkForAppUpdateDaily);
+  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
 
   const [activeRoute, setActiveRoute] = useState<string>('Home');
   const [bootSplashVisible, setBootSplashVisible] = useState(true);
@@ -94,6 +95,13 @@ export default function App() {
     if (!ready || bootSplashVisible) return;
     void checkForAppUpdateDaily();
   }, [ready, bootSplashVisible, checkForAppUpdateDaily]);
+
+  useEffect(() => {
+    if (!pendingSearchQuery || !navigationRef.isReady()) return;
+    if (navigationRef.getCurrentRoute()?.name !== 'Search') {
+      (navigationRef as any).navigate('Search');
+    }
+  }, [pendingSearchQuery]);
 
   const navTheme = useMemo(() => {
     const base = theme.isDark ? DarkTheme : DefaultTheme;

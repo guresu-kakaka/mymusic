@@ -8,6 +8,11 @@ import { PluginRepo } from '@/db/repositories';
 import { hasFlag, setFlag } from '@/db/settingsStorage';
 import { internetArchivePlugin } from './builtin/internetArchivePlugin';
 import { jamendoPlugin } from './builtin/jamendoPlugin';
+import {
+  artistsCompatible,
+  isNonOriginalVocalVariant,
+  kuwoStudioPlugin,
+} from './builtin/kuwoStudioPlugin';
 import { mscdPlugin } from './builtin/mscdPlugin';
 import { qqVkeysPlugin } from './builtin/qqVkeysPlugin';
 import { PRESET_LX_SOURCES } from './presets/lxPresets';
@@ -34,6 +39,7 @@ export interface PluginUpdateResult {
 }
 
 const BUILTIN_PLUGINS: MusicPlugin[] = [
+  kuwoStudioPlugin,
   mscdPlugin,
   qqVkeysPlugin,
   jamendoPlugin,
@@ -168,6 +174,17 @@ class PluginManagerImpl {
         }
       }
       setFlag('lx_first_mscd_second_v4');
+    }
+
+    // One-time v5 migration: prioritize builtin_kuwo_studio (-8) so full-length studio original vocals (e.g. Jay Chou) always work
+    if (!hasFlag('kuwo_studio_original_v5')) {
+      const kwEntry = this.registry.get('builtin_kuwo_studio');
+      if (kwEntry) {
+        await PluginRepo.setPriority('builtin_kuwo_studio', -8);
+        await PluginRepo.setEnabled('builtin_kuwo_studio', true);
+        kwEntry.record = { ...kwEntry.record, priority: -8, enabled: true };
+      }
+      setFlag('kuwo_studio_original_v5');
     }
 
     this.initialized = true;
@@ -528,7 +545,16 @@ class PluginManagerImpl {
           return false;
         }
         const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html') || ct.includes('application/xml')) {
+        if (ct.includes('text/html') || ct.includes('application/xml') || ct.includes('application/json')) {
+          return false;
+        }
+        const cr = res.headers.get('content-range') || '';
+        const cl = res.headers.get('content-length') || '';
+        const totalBytes = cr.includes('/')
+          ? Number(cr.split('/')[1]) || 0
+          : Number(cl) || 0;
+        const minBytes = track.durationMs && track.durationMs > 90_000 ? 1_200_000 : 250_000;
+        if (totalBytes > 0 && totalBytes < minBytes) {
           return false;
         }
         return res.ok || res.status === 206;
@@ -564,18 +590,20 @@ class PluginManagerImpl {
       return null;
     };
 
-    // Automatic fallback order: non-fish LX sources first (-2), QQ VKeys & MSCD second (-1), others (0), fish last (2)
+    // Automatic fallback order: Kuwo Studio Original first (-3), non-fish LX sources (-2), QQ VKeys & MSCD (-1), others (0), fish last (2)
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
         const rank = (id: string) =>
-          id.startsWith('lx_') && !id.startsWith('lx_fish')
-            ? -2
-            : id === 'builtin_mscd' || id === 'builtin_qq_vkeys'
-              ? -1
-              : id.startsWith('lx_fish')
-                ? 2
-                : 0;
+          id === 'builtin_kuwo_studio'
+            ? -3
+            : id.startsWith('lx_') && !id.startsWith('lx_fish')
+              ? -2
+              : id === 'builtin_mscd' || id === 'builtin_qq_vkeys'
+                ? -1
+                : id.startsWith('lx_fish')
+                  ? 2
+                  : 0;
         const diff = rank(a.plugin.id) - rank(b.plugin.id);
         return diff !== 0 ? diff : a.record.priority - b.record.priority;
       })
@@ -588,19 +616,24 @@ class PluginManagerImpl {
 
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
       let searchRes = await withTimeout(
-        plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 5),
+        plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 8),
         4500,
         `search:${plugin.id}`
       );
       if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
         searchRes = await withTimeout(
-          plugin.searchTracks(cleanTitle, 1, 5),
+          plugin.searchTracks(cleanTitle, 1, 8),
           4000,
           `search2:${plugin.id}`
         );
       }
-      const best = searchRes.items[0];
-      if (!best) throw new Error('no_match');
+      // Original Vocal Guard: never fall back to karaoke/instrumental/cover/different singer
+      const best = searchRes.items.find(
+        (cand) =>
+          artistsCompatible(cand.artist, track.artist) &&
+          !isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title)
+      );
+      if (!best) throw new Error('no_original_vocal_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
         5000,

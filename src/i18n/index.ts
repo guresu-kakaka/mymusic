@@ -212,6 +212,9 @@ const ZH = {
   'action.downloadFail': '下载失败',
   'action.addedPlaylist': '已加入歌单',
   'action.alreadyInPlaylist': '已在歌单中',
+  'action.removeFromPlaylist': '从当前歌单移除',
+  'action.removeFromPlaylistSub': '将此曲目从当前歌单列表中删除',
+  'action.removeFromPlaylistNamedSub': '从歌单「{playlist}」中移除此曲目',
 
   // Theme Picker & Language Switcher & Glass
   'lang.title': '显示语言',
@@ -385,6 +388,9 @@ const ZH = {
   'playlist.manualRematchTitle': '手动搜索换源',
   'playlist.rematchPlaceholder': '输入关键词重新匹配...',
   'playlist.bindBtn': '绑定',
+  'playlist.removeTrackTitle': '移除歌曲',
+  'playlist.removeTrackConfirm': '确定将「{title}」从当前歌单中删除吗？',
+  'playlist.removeTrackDone': '已从歌单中移除「{title}」',
   'import.tabUrl': '链接 / ID 解析',
   'import.tabText': '文本批量导入',
   'import.platformLabel': '来源平台（粘贴链接自动识别）',
@@ -644,6 +650,9 @@ const JA: Record<I18nKey, string> = {
   'action.downloadFail': 'ダウンロード失敗',
   'action.addedPlaylist': 'プレイリストに追加しました',
   'action.alreadyInPlaylist': 'すでに追加済みです',
+  'action.removeFromPlaylist': 'このプレイリストから削除',
+  'action.removeFromPlaylistSub': 'この曲を現在のプレイリストから外します',
+  'action.removeFromPlaylistNamedSub': 'プレイリスト「{playlist}」から削除',
 
   // Theme Picker & Language Switcher & Glass
   'lang.title': '表示言語',
@@ -817,6 +826,9 @@ const JA: Record<I18nKey, string> = {
   'playlist.manualRematchTitle': '手動で音源切替',
   'playlist.rematchPlaceholder': 'キーワードで再検索...',
   'playlist.bindBtn': '紐付け',
+  'playlist.removeTrackTitle': '曲を削除',
+  'playlist.removeTrackConfirm': '「{title}」をこのプレイリストから削除しますか？',
+  'playlist.removeTrackDone': '「{title}」をプレイリストから削除しました',
   'import.tabUrl': 'URL / ID 解析',
   'import.tabText': 'テキスト一括読込',
   'import.platformLabel': 'プラットフォーム（URL 貼付で自動判定）',
@@ -1074,6 +1086,9 @@ const EN: Record<I18nKey, string> = {
   'action.downloadFail': 'Download Failed',
   'action.addedPlaylist': 'Added to Playlist',
   'action.alreadyInPlaylist': 'Already in Playlist',
+  'action.removeFromPlaylist': 'Remove from Playlist',
+  'action.removeFromPlaylistSub': 'Delete this track from the current playlist',
+  'action.removeFromPlaylistNamedSub': 'Remove from "{playlist}"',
 
   // Theme Picker & Language Switcher & Glass
   'lang.title': 'Display Language',
@@ -1247,6 +1262,9 @@ const EN: Record<I18nKey, string> = {
   'playlist.manualRematchTitle': 'Switch Audio Source',
   'playlist.rematchPlaceholder': 'Search keywords to rematch...',
   'playlist.bindBtn': 'Bind',
+  'playlist.removeTrackTitle': 'Remove Track',
+  'playlist.removeTrackConfirm': 'Remove "{title}" from this playlist?',
+  'playlist.removeTrackDone': 'Removed "{title}" from playlist',
   'import.tabUrl': 'URL / ID Import',
   'import.tabText': 'Batch Text Import',
   'import.platformLabel': 'Source Platform (Auto-detected from URL)',

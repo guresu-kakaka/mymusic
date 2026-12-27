@@ -13,7 +13,7 @@ import {
 import { useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { LocalTrack, Playlist, PlaylistTrackItem, TrackMeta } from '@/types';
+import { Playlist, PlaylistTrackItem, TrackMeta } from '@/types';
 import { PlaylistRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
 import { useAppStore } from '@/store/useAppStore';
@@ -51,7 +51,7 @@ export const PlaylistDetailScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [rematchItem, setRematchItem] = useState<PlaylistTrackItem | null>(null);
-  const [actionTrack, setActionTrack] = useState<LocalTrack | null>(null);
+  const [actionItem, setActionItem] = useState<PlaylistTrackItem | null>(null);
   const [rematchQuery, setRematchQuery] = useState('');
   const [rematchCandidates, setRematchCandidates] = useState<TrackMeta[]>([]);
   const [searchingRematch, setSearchingRematch] = useState(false);
@@ -156,6 +156,40 @@ export const PlaylistDetailScreen: React.FC = () => {
       )
     );
   };
+
+  const removePlaylistItem = useCallback(async (itemId: number) => {
+    await PlaylistRepo.removeItem(itemId);
+    setItems((prev) => prev.filter((it) => it.id !== itemId));
+    await useAppStore.getState().refreshLibrary();
+  }, []);
+
+  const confirmRemoveItem = useCallback(
+    (item: PlaylistTrackItem) => {
+      const title = item.track?.title ?? item.rawTitle;
+      Alert.alert(
+        t('playlist.removeTrackTitle'),
+        t('playlist.removeTrackConfirm', { title }),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('common.delete'),
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await removePlaylistItem(item.id);
+              } catch (err) {
+                Alert.alert(
+                  t('common.failed'),
+                  err instanceof Error ? err.message : t('common.failed')
+                );
+              }
+            },
+          },
+        ]
+      );
+    },
+    [removePlaylistItem, t]
+  );
 
   const handleSyncPlaylist = async () => {
     if (syncing) return;
@@ -389,6 +423,13 @@ export const PlaylistDetailScreen: React.FC = () => {
                       void openRematch(item);
                     }
                   }}
+                  onLongPress={() => {
+                    if (item.track) {
+                      setActionItem(item);
+                    } else {
+                      confirmRemoveItem(item);
+                    }
+                  }}
                 >
                   <Text
                     style={[
@@ -445,7 +486,7 @@ export const PlaylistDetailScreen: React.FC = () => {
                   </Pressable>
                   {item.track ? (
                     <Pressable
-                      onPress={() => setActionTrack(item.track ?? null)}
+                      onPress={() => setActionItem(item)}
                       hitSlop={8}
                       style={{ paddingHorizontal: 4, paddingVertical: 4 }}
                     >
@@ -455,7 +496,19 @@ export const PlaylistDetailScreen: React.FC = () => {
                         color={theme.textSecondary}
                       />
                     </Pressable>
-                  ) : null}
+                  ) : (
+                    <Pressable
+                      onPress={() => confirmRemoveItem(item)}
+                      hitSlop={8}
+                      style={{ paddingHorizontal: 4, paddingVertical: 4 }}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={17}
+                        color={theme.textMuted}
+                      />
+                    </Pressable>
+                  )}
                 </View>
               </View>
             );
@@ -463,11 +516,15 @@ export const PlaylistDetailScreen: React.FC = () => {
         />
       )}
 
-      {/* Track Action Sheet (Add to Playlist / Favorites / Download) */}
+      {/* Track Action Sheet (Add to Playlist / Favorites / Download / Remove) */}
       <TrackActionSheetModal
-        visible={Boolean(actionTrack)}
-        track={actionTrack}
-        onClose={() => setActionTrack(null)}
+        visible={Boolean(actionItem?.track)}
+        track={actionItem?.track ?? null}
+        playlistName={playlist?.name}
+        onRemoveFromPlaylist={
+          actionItem ? () => removePlaylistItem(actionItem.id) : undefined
+        }
+        onClose={() => setActionItem(null)}
       />
 
       {/* Manual Source Switch Modal */}
