@@ -3835,6 +3835,11 @@ struct Index {
           .backgroundColor(this.theme.surface)
           .borderRadius(22)
           .border({ width: 1, color: this.theme.border })
+          .transition(
+            TransitionEffect.translate({ y: 24 })
+              .combine(TransitionEffect.opacity(0))
+              .animation({ duration: 260, curve: Curve.EaseOut })
+          )
         }
         .width('100%')
         .height('100%')
@@ -3991,6 +3996,7 @@ struct Index {
             this.sourcePickerVisible = false;
           },
         })
+        .transition(sheetTransition())
       }
 
       // EVA-01 Boot Splash

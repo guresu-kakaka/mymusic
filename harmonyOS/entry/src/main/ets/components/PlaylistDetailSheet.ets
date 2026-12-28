@@ -1365,6 +1365,11 @@ export struct PlaylistDetailSheet {
         .padding({ left: 20, right: 20, bottom: 12 + this.safeBottomVp, top: 12 })
         .backgroundColor(this.theme.surfaceElevated)
         .border({ width: { top: 1 }, color: this.theme.borderStrong })
+        .transition(
+          TransitionEffect.translate({ y: 60 })
+            .combine(TransitionEffect.opacity(0))
+            .animation({ duration: 260, curve: Curve.EaseOut })
+        )
       }
 
       // 顶部渐进毛玻璃 + 随滚动收缩为液态玻璃圆钮的返回键。
@@ -1495,6 +1500,11 @@ export struct PlaylistDetailSheet {
         .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.safeBottomVp })
         .backgroundColor(this.theme.surfaceElevated)
         .border({ width: { top: 1 }, color: this.theme.borderStrong })
+        .transition(
+          TransitionEffect.translate({ y: 60 })
+            .combine(TransitionEffect.opacity(0))
+            .animation({ duration: 260, curve: Curve.EaseOut })
+        )
       }
 
       // 加入歌单：选择一个本地自建歌单把当前曲目加入。

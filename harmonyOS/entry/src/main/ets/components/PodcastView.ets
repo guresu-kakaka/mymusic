@@ -825,7 +825,7 @@ export struct PodcastView {
                     void this.openFeedEpisodes(feed);
                   })
                 }
-              })
+              }, (feed: PodcastFeed) => feed.id)
 
               // 末尾透明占位：最后一项可滚到悬浮 Dock 上方。
               ListItem() {
@@ -906,7 +906,7 @@ export struct PodcastView {
                   this.selectedFeedId = this.selectedFeedId === feed.id ? '' : feed.id;
                   void this.loadEpisodes();
                 })
-              })
+              }, (feed: PodcastFeed) => feed.id)
             }
             .padding({ left: 16, right: 16 })
           }
@@ -1063,7 +1063,7 @@ export struct PodcastView {
                   this.onPlayEpisode(episodeToTrack(ep), allTracks);
                 })
               }
-            })
+            }, (ep: PodcastEpisode) => ep.id)
 
             // 末尾透明占位：最后一集可滚到悬浮 Dock 上方。
             ListItem() {
