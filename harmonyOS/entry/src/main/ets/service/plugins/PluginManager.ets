@@ -2,9 +2,63 @@ import { AppSettings, MusicPlugin, PluginFeature, PluginRecord, TrackExtra, Trac
 import { StorageService } from '../../store/StorageService';
 import { resolveMscdAudioCandidates, searchMscdTracks } from '../MscdService';
 import { httpGetText, internetArchivePlugin, jamendoPlugin, oiapiKuwoPlugin, vkeysTencentPlugin } from './BuiltinSources';
+import { httpProbeStream } from '../HttpUtil';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { LxEngine, LxMusicInfo, LxScriptMeta } from './LxEngine';
+
+// ===== 原唱人声守卫（对齐安卓 kuwoStudioPlugin）=====
+const NON_ORIGINAL_VOCAL_RE =
+  /(伴奏|ktv|消音|纯音乐|钢琴版|吉他版|古筝|翻唱|cover|串烧|dj版|remix|变速|加速|降调|0\.8x|片段|铃声|前奏|教学|和声伴奏|原版伴奏|\(原唱|（原唱)/i;
+const LIVE_VARIANT_RE = /(live|现场|演唱会|音乐节|晚会|春晚)/i;
+
+function normalizeCompareText(text?: string): string {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, '')
+    .replace(/[^a-z0-9一-龥ぁ-んァ-ヶ]+/g, '')
+    .trim();
+}
+
+// 候选歌手是否与目标原唱一致（避免兜底成翻唱歌手）。
+function artistsCompatible(candidateArtist?: string, wantedArtist?: string): boolean {
+  const want = normalizeCompareText(wantedArtist);
+  if (!want || want === 'unknownartist' || want === '未知歌手' || want === '未知艺人') {
+    return true;
+  }
+  const cand = normalizeCompareText(candidateArtist);
+  if (!cand) {
+    return false;
+  }
+  if (cand === want || cand.includes(want) || want.includes(cand)) {
+    return true;
+  }
+  const tokens = String(wantedArtist || '').split(/\s*(?:\/|、|&|,|，)\s*/)
+    .map(normalizeCompareText)
+    .filter((t: string) => t.length >= 2);
+  return tokens.some((tok: string) => cand.includes(tok));
+}
+
+// 是否为伴奏/纯音乐/翻唱/DJ/Remix/Live 等非原唱变体。
+function isNonOriginalVocalVariant(title: string, artist: string, album?: string, requestedQuery?: string): boolean {
+  const req = String(requestedQuery || '');
+  const combined = `${title} ${album || ''}`;
+  if (NON_ORIGINAL_VOCAL_RE.test(combined) && !NON_ORIGINAL_VOCAL_RE.test(req)) {
+    return true;
+  }
+  if (NON_ORIGINAL_VOCAL_RE.test(artist) && !NON_ORIGINAL_VOCAL_RE.test(req)) {
+    return true;
+  }
+  if (LIVE_VARIANT_RE.test(combined) && !LIVE_VARIANT_RE.test(req)) {
+    return true;
+  }
+  return false;
+}
+
+interface FallbackSourceResult {
+  url: string;
+  pluginId: string;
+}
 
 interface ManagedPlugin {
   record: PluginRecord;
@@ -638,6 +692,141 @@ export class PluginManager {
     } catch {
       return null;
     }
+  }
+
+  // 兜底源优先级：酷我原唱 > 非 fish LX > MSCD/QQ > 海外源 > fish。
+  private fallbackRank(id: string): number {
+    if (id === OIAPI_KW_ID) {
+      return -3;
+    }
+    if (id.startsWith('lx_') && !id.startsWith('lx_fish')) {
+      return -2;
+    }
+    if (id === MSCd_ID || id === VKEYS_TX_ID) {
+      return -1;
+    }
+    if (id.startsWith('lx_fish')) {
+      return 2;
+    }
+    return 0;
+  }
+
+  private cleanTitleForQuery(title: string): string {
+    return title.replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // 单个兜底源：按歌名+歌手搜同曲，经原唱守卫选曲后取流并探活。
+  private async tryFallbackPlugin(plugin: MusicPlugin, track: TrackItem,
+    settings: AppSettings): Promise<FallbackSourceResult | null> {
+    const query = `${track.title} ${track.artist}`.trim();
+    let items: TrackItem[] = await this.withTimeout(plugin.searchTracks(query, 1, 8), 4500);
+    const clean = this.cleanTitleForQuery(track.title);
+    if (items.length === 0 && clean && clean !== track.title) {
+      items = await this.withTimeout(plugin.searchTracks(clean, 1, 8), 4000);
+    }
+    let best: TrackItem | undefined = undefined;
+    for (let i = 0; i < items.length; i++) {
+      const cand = items[i];
+      if (artistsCompatible(cand.artist, track.artist) &&
+        !isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title)) {
+        best = cand;
+        break;
+      }
+    }
+    if (!best || !plugin.resolvePlayUrl) {
+      return null;
+    }
+    const url = await this.withTimeout(plugin.resolvePlayUrl(best, settings), 5000);
+    if (!url || !/^https?:\/\//i.test(url)) {
+      return null;
+    }
+    const probe = await httpProbeStream(url, track.durationMs, 3000);
+    if (!probe.ok) {
+      return null;
+    }
+    return { url, pluginId: plugin.id };
+  }
+
+  /**
+   * 带跨源兜底的取流：主源先解析并探活；失败后并发竞速其余启用内置源
+   * （原唱守卫过滤伴奏/翻唱/DJ/Live/不同歌手），任一探活通过即返回。
+   * 与安卓 resolveMediaSourceWithFallback 对齐。
+   */
+  async resolveSourceWithFallback(track: TrackItem, settings: AppSettings): Promise<FallbackSourceResult | null> {
+    this.init();
+
+    // 1) 曲目自带直链，先探活。
+    if (track.audioUrl && /^https?:\/\//i.test(track.audioUrl)) {
+      const probe = await httpProbeStream(track.audioUrl, track.durationMs, 3000);
+      if (probe.ok) {
+        return { url: track.audioUrl, pluginId: track.pluginId };
+      }
+    }
+
+    // 2) 主源解析 + 探活。
+    const primary = this.registry.get(track.pluginId);
+    if (primary && primary.plugin.resolvePlayUrl) {
+      try {
+        const url = await this.withTimeout(primary.plugin.resolvePlayUrl(track, settings), 3800);
+        if (url && /^https?:\/\//i.test(url)) {
+          const probe = await httpProbeStream(url, track.durationMs, 3000);
+          if (probe.ok) {
+            return { url, pluginId: primary.plugin.id };
+          }
+        }
+      } catch {
+        // 主源失败，进入兜底
+      }
+    }
+
+    // 3) 并发竞速其余启用内置源（排除播客与主源自身）。
+    const others = this.listEnabled()
+      .filter((r: PluginRecord) => r.id !== track.pluginId && r.id !== 'builtin_podcast')
+      .sort((a: PluginRecord, b: PluginRecord) =>
+        this.fallbackRank(a.id) - this.fallbackRank(b.id) || a.priority - b.priority);
+    if (others.length === 0) {
+      return null;
+    }
+
+    return new Promise<FallbackSourceResult | null>((resolve) => {
+      let remaining = others.length;
+      let settled = false;
+      const finish = (hit: FallbackSourceResult | null): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        resolve(hit);
+      };
+      for (let i = 0; i < others.length; i++) {
+        const managed = this.registry.get(others[i].id);
+        if (!managed || !managed.plugin.resolvePlayUrl) {
+          remaining -= 1;
+          if (remaining <= 0) {
+            finish(null);
+          }
+          continue;
+        }
+        void this.tryFallbackPlugin(managed.plugin, track, settings).then(
+          (hit: FallbackSourceResult | null) => {
+            if (hit) {
+              finish(hit);
+            } else {
+              remaining -= 1;
+              if (remaining <= 0) {
+                finish(null);
+              }
+            }
+          },
+          () => {
+            remaining -= 1;
+            if (remaining <= 0) {
+              finish(null);
+            }
+          }
+        );
+      }
+    });
   }
 
   /**

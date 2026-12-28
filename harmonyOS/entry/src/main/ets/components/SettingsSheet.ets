@@ -6,6 +6,7 @@ import { PluginManager } from '../service/plugins/PluginManager';
 import { JsSandboxService, SandboxTestResult } from '../service/plugins/JsSandboxService';
 import { LxEngine } from '../service/plugins/LxEngine';
 import { searchMscdTracks } from '../service/MscdService';
+import { UpdateService, UpdateInfo } from '../service/UpdateService';
 import { AppIcon } from './AppIcon';
 
 // 主题选择分组：当前自选 / 浅色偏好 / 深色偏好。
@@ -129,6 +130,12 @@ export struct SettingsSheet {
   @State lxResolveResult: string = '';
   // 版本号从包信息动态读取，避免发版后设置页文字漏改；读取失败时回退空串。
   @State appVersion: string = '';
+  // 应用内更新：检查中 / 下载进度 / 最新版本信息 / 状态提示。
+  @State updateBusy: boolean = false;
+  @State downloadBusy: boolean = false;
+  @State updateProgress: number = 0;
+  @State updateInfo: UpdateInfo | null = null;
+  @State updateTip: string = '';
   private webController: webview.WebviewController = new webview.WebviewController();
   private jsBridge = JsSandboxService.getInstance().getBridge();
 
@@ -154,6 +161,9 @@ export struct SettingsSheet {
     this.quality = this.settings.mscdQuality;
     this.refreshPlugins();
     JsSandboxService.getInstance().attach(this.webController);
+    if (this.settings.autoCheckUpdate) {
+      void this.checkUpdate();
+    }
   }
 
   private async runSandboxTest(): Promise<void> {
@@ -454,6 +464,69 @@ export struct SettingsSheet {
     } catch {
       // 无法拉起浏览器时静默忽略，用户可手动复制网址。
     }
+  }
+
+  private async checkUpdate(): Promise<void> {
+    if (this.updateBusy || this.downloadBusy) {
+      return;
+    }
+    this.updateBusy = true;
+    this.updateTip = '';
+    try {
+      const info = await UpdateService.getInstance().checkForUpdate();
+      this.updateInfo = info;
+      this.updateTip = info.hasUpdate
+        ? `发现新版本 v${info.latestVersion}`
+        : `当前已是最新版本 v${info.currentVersion}`;
+    } catch {
+      this.updateTip = '检查更新失败，请稍后重试';
+    } finally {
+      this.updateBusy = false;
+    }
+  }
+
+  private async downloadUpdate(): Promise<void> {
+    const info = this.updateInfo;
+    if (!info || !info.hasUpdate || this.downloadBusy) {
+      return;
+    }
+    if (!info.downloadUrl) {
+      UpdateService.getInstance().openReleasePage(info.releaseUrl);
+      return;
+    }
+    this.downloadBusy = true;
+    this.updateProgress = 0;
+    this.updateTip = '正在下载安装包…';
+    try {
+      await UpdateService.getInstance().downloadHap(info.downloadUrl, (pct: number) => {
+        this.updateProgress = pct;
+      });
+      this.updateTip = '安装包已下载；受系统限制需在 Release 页手动安装';
+      UpdateService.getInstance().openReleasePage(info.releaseUrl);
+    } catch {
+      this.updateTip = '下载失败，请前往 Release 页获取安装包';
+    } finally {
+      this.downloadBusy = false;
+    }
+  }
+
+  private toggleAutoCheckUpdate(on: boolean): void {
+    const next: AppSettings = this.baseSettings();
+    next.autoCheckUpdate = on;
+    this.onSaveSettings(next);
+  }
+
+  private updateButtonLabel(): string {
+    if (this.updateBusy) {
+      return '检查中…';
+    }
+    if (this.downloadBusy) {
+      return `下载中 ${this.updateProgress}%`;
+    }
+    if (this.updateInfo && this.updateInfo.hasUpdate) {
+      return `下载新版本 v${this.updateInfo.latestVersion}`;
+    }
+    return '检查更新';
   }
 
   // 直接读取对应分组的选中 id，避免嵌套 @Builder 按值传布尔导致 ForEach 行不刷新。
@@ -1032,6 +1105,83 @@ export struct SettingsSheet {
           .backgroundColor(this.theme.surface)
           .borderRadius(this.theme.radiusCard)
           .border({ width: 1, color: this.theme.border })
+
+          // 4. 关于与更新：自动检查开关 + 手动检查/下载。
+          Text('关于与更新')
+            .fontSize(14.5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.theme.textPrimary)
+            .width('100%')
+
+          Row({ space: 12 }) {
+            Column({ space: 3 }) {
+              Text('启动时自动检查更新')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.theme.textPrimary)
+              Text('有新版本时在设置页给出提示')
+                .fontSize(11.5)
+                .fontColor(this.theme.textSecondary)
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            Toggle({ type: ToggleType.Switch, isOn: this.settings.autoCheckUpdate })
+              .selectedColor(this.theme.primary)
+              .onChange((on: boolean) => this.toggleAutoCheckUpdate(on))
+          }
+          .width('100%')
+          .padding(12)
+          .backgroundColor(this.theme.surface)
+          .borderRadius(this.theme.radiusCard)
+          .border({ width: 1, color: this.theme.border })
+
+          Row({ space: 10 }) {
+            Button(this.updateButtonLabel())
+              .layoutWeight(1)
+              .height(42)
+              .borderRadius(this.theme.radiusPill)
+              .backgroundColor(this.theme.primary)
+              .fontColor(this.theme.textOnPrimary)
+              .fontSize(13.5)
+              .enabled(!this.updateBusy && !this.downloadBusy)
+              .onClick(() => {
+                if (this.updateInfo && this.updateInfo.hasUpdate) {
+                  void this.downloadUpdate();
+                } else {
+                  void this.checkUpdate();
+                }
+              })
+
+            Button('Release 页面')
+              .height(42)
+              .borderRadius(this.theme.radiusPill)
+              .backgroundColor(this.theme.surfaceSoft)
+              .fontColor(this.theme.textPrimary)
+              .fontSize(13.5)
+              .onClick(() => {
+                const info = this.updateInfo;
+                this.openOfficial(info?.releaseUrl || `https://github.com/guresu-kakaka/mymusic/releases`);
+              })
+          }
+          .width('100%')
+
+          if (this.updateTip) {
+            Text(this.updateTip)
+              .fontSize(12)
+              .fontColor(this.theme.textSecondary)
+              .width('100%')
+          }
+
+          if (this.updateInfo?.releaseNotes) {
+            Text(this.updateInfo.releaseNotes)
+              .fontSize(11.5)
+              .fontColor(this.theme.textMuted)
+              .width('100%')
+              .padding(12)
+              .backgroundColor(this.theme.surfaceSoft)
+              .borderRadius(this.theme.radiusCard)
+          }
         }
         .padding({ left: 16, right: 16, top: 16, bottom: 28 })
       }

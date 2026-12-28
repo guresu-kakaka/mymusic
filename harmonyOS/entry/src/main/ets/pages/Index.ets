@@ -3897,6 +3897,13 @@ struct Index {
             this.setFullPlayerVisible(false);
             this.setSettingsVisible(true);
           },
+          onSearchArtist: (artist: string) => {
+            this.setFullPlayerVisible(false);
+            this.rootTab = 'home';
+            this.searchQuery = artist;
+            this.setSearchMode(true);
+            void this.runSearch();
+          },
           settings: this.settings,
           isFavorite: this.isFavoriteTrack(this.currentTrack),
           queue: this.queue,

@@ -5,6 +5,7 @@ import { StorageService } from '../store/StorageService';
 import { WindowInsets } from '../store/WindowInsets';
 import { AudioPlayerService } from '../service/AudioPlayerService';
 import { CacheService } from '../service/CacheService';
+import { UpdateService } from '../service/UpdateService';
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -12,6 +13,7 @@ export default class EntryAbility extends UIAbility {
     StorageService.getInstance().init(this.context);
     AudioPlayerService.getInstance().attachContext(this.context);
     CacheService.getInstance().init(this.context);
+    UpdateService.getInstance().init(this.context);
     // 初始系统深浅，供 Index 通过 @StorageProp 监听。
     AppStorage.setOrCreate(
       'systemDark',

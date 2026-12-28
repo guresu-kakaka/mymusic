@@ -62,6 +62,7 @@ export struct FullPlayerSheet {
   onTranslatePodcast: (manual: boolean) => void = () => {};
   onAsrTranscribe: () => void = () => {};
   onOpenSettings: () => void = () => {};
+  onSearchArtist: (artist: string) => void = () => {};
   onSelectQueueTrack: (t: TrackItem) => void = () => {};
   onRemoveQueueTrack: (index: number) => void = () => {};
   onMoveQueueItem: (from: number, to: number) => void = () => {};
@@ -632,6 +633,15 @@ export struct FullPlayerSheet {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
+                  .onClick(() => {
+                    if (this.isPodcast()) {
+                      return;
+                    }
+                    const artist = (this.track.artist || '').trim();
+                    if (artist) {
+                      this.onSearchArtist(artist);
+                    }
+                  })
                 Text(this.isPodcast() ? '播客' : pluginSourceLabel(this.track.pluginId))
                   .fontSize(10.5)
                   .fontColor(this.theme.textSecondary)

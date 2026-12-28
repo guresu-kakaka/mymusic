@@ -6,6 +6,78 @@ export interface HttpTextResponse {
   headers: Record<string, string>;
 }
 
+export interface StreamProbeResult {
+  ok: boolean;
+  status: number;
+  contentType: string;
+  totalBytes: number;
+}
+
+/**
+ * 取流前 Range 探活：排除 403/404/410、伪装成 html/xml/json 的坏链、体积过小的试听片段。
+ * 网络异常时放行（返回 ok=true），交给播放器尝试，与安卓端行为一致。
+ */
+export async function httpProbeStream(
+  url: string,
+  durationMs: number,
+  timeoutMs: number = 3000
+): Promise<StreamProbeResult> {
+  const dead: StreamProbeResult = { ok: false, status: 0, contentType: '', totalBytes: 0 };
+  if (!url || !/^https?:\/\//i.test(url)) {
+    return dead;
+  }
+  const client = http.createHttp();
+  try {
+    const res = await client.request(url, {
+      method: http.RequestMethod.GET,
+      header: {
+        'User-Agent': DEFAULT_UA,
+        'Range': 'bytes=0-1023',
+      },
+      connectTimeout: timeoutMs,
+      readTimeout: timeoutMs,
+      expectDataType: http.HttpDataType.STRING,
+      maxRedirects: 5,
+    });
+    const status = res.responseCode;
+    if (status === 403 || status === 404 || status === 410) {
+      return { ok: false, status, contentType: '', totalBytes: 0 };
+    }
+    const headers: Record<string, string> = {};
+    if (res.header && typeof res.header === 'object') {
+      const rawObj = res.header as Record<string, Object>;
+      const keys = Object.keys(rawObj);
+      for (let i = 0; i < keys.length; i++) {
+        headers[keys[i].toLowerCase()] = String(rawObj[keys[i]]);
+      }
+    }
+    const ct = (headers['content-type'] || '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('application/xml') || ct.includes('application/json')) {
+      return { ok: false, status, contentType: ct, totalBytes: 0 };
+    }
+    const cr = headers['content-range'] || '';
+    const cl = headers['content-length'] || '';
+    let total = 0;
+    if (cr.includes('/')) {
+      const tail = cr.split('/')[1] || '';
+      total = Number(tail.trim()) || 0;
+    } else {
+      total = Number(cl) || 0;
+    }
+    const minBytes = durationMs > 90000 ? 1_200_000 : 250_000;
+    if (total > 0 && total < minBytes) {
+      return { ok: false, status, contentType: ct, totalBytes: total };
+    }
+    const ok = status === 200 || status === 206;
+    return { ok, status, contentType: ct, totalBytes: total };
+  } catch {
+    // 网络抖动：放行给播放器尝试
+    return { ok: true, status: 0, contentType: '', totalBytes: 0 };
+  } finally {
+    client.destroy();
+  }
+}
+
 const DEFAULT_UA =
   'Mozilla/5.0 (Linux; HarmonyOS 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 

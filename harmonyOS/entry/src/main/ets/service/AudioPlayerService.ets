@@ -47,6 +47,7 @@ interface AudioCandidate {
   url: string;
   fd: number;
   size: number;
+  pluginId?: string;
 }
 
 export type PlayerListener = (snap: PlayerSnapshot) => void;
@@ -556,7 +557,20 @@ export class AudioPlayerService {
       if (token !== this.playToken) {
         return;
       }
-      if (!url) {
+      let resolvedUrl = url;
+      let resolvedPluginId = '';
+      if (!resolvedUrl) {
+        // LX 仍无可用流：最后走一次内置源跨源并发兜底（QQ/酷我/MSCD 等，带原唱守卫与探活）。
+        const fb = await PluginManager.getInstance().resolveSourceWithFallback(track, settings);
+        if (token !== this.playToken) {
+          return;
+        }
+        if (fb) {
+          resolvedUrl = fb.url;
+          resolvedPluginId = fb.pluginId;
+        }
+      }
+      if (!resolvedUrl) {
         this.failAllCandidates();
         return;
       }
@@ -565,7 +579,7 @@ export class AudioPlayerService {
         return;
       }
       this.closeActiveFd();
-      this.candidates = [{ url, fd: -1, size: 0 }];
+      this.candidates = [{ url: resolvedUrl, fd: -1, size: 0, pluginId: resolvedPluginId }];
       this.candidateIndex = 0;
       this.errorHandledKey = -1;
       this.trialSkippedCount = 0;
@@ -585,9 +599,9 @@ export class AudioPlayerService {
       return [{ url: track.audioUrl, fd: -1, size: 0 }];
     }
     if (track.pluginId !== 'builtin_mscd') {
-      const resolved = await PluginManager.getInstance().resolvePlayUrl(track, settings);
-      if (resolved) {
-        return [{ url: resolved, fd: -1, size: 0 }];
+      const fb = await PluginManager.getInstance().resolveSourceWithFallback(track, settings);
+      if (fb) {
+        return [{ url: fb.url, fd: -1, size: 0, pluginId: fb.pluginId }];
       }
       return [];
     }
