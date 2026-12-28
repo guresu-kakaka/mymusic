@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ChevronRight,
+  Copy,
   Download,
   FolderOpen,
   Heart,
@@ -11,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useDesktopStore } from '../store/useDesktopStore';
+import { copyToClipboard } from '../utils/clipboard';
 import { tFor } from '../i18n';
 
 export const ContextMenu: React.FC = () => {
@@ -28,6 +30,7 @@ export const ContextMenu: React.FC = () => {
   const removePlaylistRows = useDesktopStore((s) => s.removePlaylistRows);
   const removeCachedTrack = useDesktopStore((s) => s.removeCachedTrack);
   const setRematchTarget = useDesktopStore((s) => s.setRematchTarget);
+  const showToast = useDesktopStore((s) => s.showToast);
 
   const [subPlaylistOpen, setSubPlaylistOpen] = useState(false);
 
@@ -70,6 +73,48 @@ export const ContextMenu: React.FC = () => {
       >
         <ListPlus size={14} />
         <span>{t('menu.playNext')}</span>
+      </button>
+
+      <div className="context-divider" />
+
+      <button
+        className="context-menu-item"
+        onClick={() => {
+          void copyToClipboard(track.title).then((ok) => {
+            if (ok) showToast(`已复制曲名：${track.title}`);
+          });
+          setContextMenu(null);
+        }}
+      >
+        <Copy size={14} />
+        <span>{t('menu.copyTitle')}</span>
+      </button>
+
+      <button
+        className="context-menu-item"
+        onClick={() => {
+          void copyToClipboard(track.artist).then((ok) => {
+            if (ok) showToast(`已复制作者：${track.artist}`);
+          });
+          setContextMenu(null);
+        }}
+      >
+        <Copy size={14} />
+        <span>{t('menu.copyArtist')}</span>
+      </button>
+
+      <button
+        className="context-menu-item"
+        onClick={() => {
+          const combined = `${track.title} - ${track.artist}`;
+          void copyToClipboard(combined).then((ok) => {
+            if (ok) showToast(`已复制：${combined}`);
+          });
+          setContextMenu(null);
+        }}
+      >
+        <Copy size={14} />
+        <span>{t('menu.copyBoth')}</span>
       </button>
 
       <div className="context-divider" />

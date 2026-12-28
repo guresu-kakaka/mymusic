@@ -34,9 +34,25 @@ import {
   testAudioSources,
 } from './musicEngine';
 import {
+  fetchAllPcMusicHotCharts,
+  fetchPcMusicHotChart,
+  PcMusicHotChartId,
+} from './hotCharts';
+import {
+  fetchPcApplePodcastChart,
+  fetchPcLanguagePodcastDiscoverPage,
+  fetchPcPodcastEpisodes,
+  lookupPcApplePodcastFeedUrl,
+  PC_PODCAST_CATALOG,
+  PcDiscoveredPodcast,
+  podcastEpisodeToTrackItem,
+  searchPcGlobalPodcasts,
+} from './podcastEngine';
+import {
   AppSettings,
   CustomPluginRecord,
   DesktopLyricPayload,
+  PodcastFeedItem,
   TrackItem,
   UserPlaylist,
 } from './types';
@@ -315,6 +331,143 @@ function registerIpcHandlers(): void {
   ipcMain.handle('music:discovery', (_e, category: string) =>
     fetchDiscoveryCategory(category)
   );
+  ipcMain.handle('music:hotCharts', (_e, forceRefresh: boolean) =>
+    fetchAllPcMusicHotCharts(forceRefresh, (q) => searchAllSources(q, { limit: 12 }))
+  );
+  ipcMain.handle(
+    'music:hotChart',
+    (_e, args: { chartId: PcMusicHotChartId; forceRefresh?: boolean }) =>
+      fetchPcMusicHotChart(args.chartId, Boolean(args.forceRefresh), (q) =>
+        searchAllSources(q, { limit: 12 })
+      )
+  );
+
+  // Desktop Podcast Engine
+  ipcMain.handle('podcast:catalog', () => PC_PODCAST_CATALOG);
+  ipcMain.handle('podcast:saveFeeds', (_e, feeds: PodcastFeedItem[]) =>
+    localStore.setPodcastFeeds(feeds)
+  );
+  ipcMain.handle(
+    'podcast:episodes',
+    (
+      _e,
+      args: {
+        feed: Partial<PodcastFeedItem> & { feedUrl: string };
+        forceRefresh?: boolean;
+        maxEpisodes?: number;
+      }
+    ) => fetchPcPodcastEpisodes(args.feed, Boolean(args.forceRefresh), args.maxEpisodes ?? 15)
+  );
+  ipcMain.handle(
+    'podcast:chart',
+    (_e, args: { country: 'cn' | 'us' | 'gb' | 'jp'; limit?: number }) =>
+      fetchPcApplePodcastChart(args.country || 'cn', args.limit ?? 50)
+  );
+  ipcMain.handle(
+    'podcast:discoverPage',
+    (_e, args: { lang: 'zh' | 'en' | 'ja'; page: number }) =>
+      fetchPcLanguagePodcastDiscoverPage(args.lang || 'zh', args.page || 0)
+  );
+  ipcMain.handle(
+    'podcast:search',
+    (_e, args: { query: string; country?: 'cn' | 'us' | 'gb' | 'jp' }) =>
+      searchPcGlobalPodcasts(args.query, args.country || 'cn', 24)
+  );
+  ipcMain.handle('podcast:playLatest', async (_e, item: PcDiscoveredPodcast) => {
+    let feedUrl = item.feedUrl || '';
+    let artwork = item.artworkUrl || '';
+    if (!feedUrl && item.appleId) {
+      const looked = await lookupPcApplePodcastFeedUrl(item.appleId);
+      if (looked?.feedUrl) {
+        feedUrl = looked.feedUrl;
+        artwork = looked.artworkUrl || artwork;
+      }
+    }
+    if (!feedUrl) {
+      throw new Error('该播客未提供公开 RSS 音频地址');
+    }
+    const { episodes } = await fetchPcPodcastEpisodes(
+      {
+        id: item.id,
+        title: item.title,
+        author: item.author,
+        feedUrl,
+        artworkUrl: artwork,
+        language: item.language,
+        category: item.category,
+      },
+      false,
+      8
+    );
+    if (episodes.length === 0) {
+      throw new Error('暂未解析到可播放的播客单集');
+    }
+    return {
+      feedUrl,
+      episodes,
+      tracks: episodes.map(podcastEpisodeToTrackItem),
+    };
+  });
+  ipcMain.handle('podcast:subscribeDiscovered', async (_e, item: PcDiscoveredPodcast) => {
+    let feedUrl = item.feedUrl || '';
+    let artwork = item.artworkUrl || '';
+    if (!feedUrl && item.appleId) {
+      const looked = await lookupPcApplePodcastFeedUrl(item.appleId);
+      if (looked?.feedUrl) {
+        feedUrl = looked.feedUrl;
+        artwork = looked.artworkUrl || artwork;
+      }
+    }
+    if (!feedUrl) {
+      throw new Error('未能解析该播客的 RSS 订阅地址');
+    }
+    const current = localStore.getState().podcastFeeds;
+    if (current.some((f) => f.feedUrl === feedUrl)) {
+      return current;
+    }
+    const added: PodcastFeedItem = {
+      id: item.id || `pod_${Date.now().toString(36)}`,
+      title: item.title,
+      author: item.author,
+      description: item.description,
+      feedUrl,
+      artworkUrl: artwork,
+      language: item.language,
+      category: item.category || '播客',
+    };
+    return localStore.setPodcastFeeds([added, ...current]);
+  });
+  ipcMain.handle('podcast:addRss', async (_e, rssUrl: string) => {
+    const clean = (rssUrl || '').trim();
+    if (!/^https?:\/\//i.test(clean)) {
+      throw new Error('请输入以 http:// 或 https:// 开头的有效播客 RSS 链接');
+    }
+    const { feedMeta, episodes } = await fetchPcPodcastEpisodes(
+      { feedUrl: clean },
+      true,
+      5
+    );
+    if (episodes.length === 0) {
+      throw new Error('该 RSS 链接未解析出可播放音频单集，请检查地址');
+    }
+    const current = localStore.getState().podcastFeeds;
+    const existing = current.find((f) => f.feedUrl === clean);
+    if (existing) {
+      return { feeds: current, added: existing };
+    }
+    const added: PodcastFeedItem = {
+      id: `pod_rss_${Date.now().toString(36)}`,
+      title: feedMeta.title || '自定义播客',
+      author: feedMeta.author || '',
+      description: feedMeta.description,
+      feedUrl: clean,
+      artworkUrl: feedMeta.artworkUrl || '',
+      language: feedMeta.language || 'zh',
+      category: 'RSS 订阅',
+    };
+    const feeds = localStore.setPodcastFeeds([added, ...current]);
+    return { feeds, added };
+  });
   ipcMain.handle('music:importPlaylist', (_e, input) =>
     importExternalPlaylist(input)
   );

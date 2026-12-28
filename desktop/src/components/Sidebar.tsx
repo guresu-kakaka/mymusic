@@ -9,6 +9,7 @@ import {
   Heart,
   ListMusic,
   Plus,
+  Radio,
   Search,
   Sparkles,
   Trash2,
@@ -66,6 +67,14 @@ export const Sidebar: React.FC = () => {
         >
           <Sparkles size={16} />
           <span>{t('nav.recommend')}</span>
+        </button>
+
+        <button
+          className={`nav-item ${isRoute('podcast') ? 'active' : ''}`}
+          onClick={() => navigate({ view: 'podcast' })}
+        >
+          <Radio size={16} />
+          <span>播客</span>
         </button>
 
         <button

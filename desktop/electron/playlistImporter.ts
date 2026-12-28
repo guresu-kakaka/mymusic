@@ -434,35 +434,43 @@ function mapNeteaseSong(s: NeteaseSongItem): RawImportEntry | null {
 
 async function fetchNeteaseSongsByIds(ids: number[]): Promise<Map<number, RawImportEntry>> {
   const result = new Map<number, RawImportEntry>();
-  const capped = ids.slice(0, 500);
-  for (let i = 0; i < capped.length; i += 200) {
-    const chunk = capped.slice(i, i + 200);
-    const payload = 'c=' + encodeURIComponent(JSON.stringify(chunk.map((id) => ({ id }))));
-    try {
-      const res = await fetchWithTimeout(
-        'https://music.163.com/api/v3/song/detail',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Referer: 'https://music.163.com/',
-            Cookie: 'os=pc; appver=2.9.7',
-          },
-          body: payload,
-        },
-        9500
-      );
-      if (!res.ok) continue;
-      const data = (await res.json()) as { songs?: NeteaseSongItem[] };
-      for (const song of data.songs ?? []) {
-        if (!song.id) continue;
-        const mapped = mapNeteaseSong(song);
-        if (mapped) result.set(song.id, mapped);
-      }
-    } catch {
-      // keep partial
-    }
+  // Support full large playlists without 300/500 cap (batched 200 IDs per request, 3 concurrent)
+  const chunks: number[][] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    chunks.push(ids.slice(i, i + 200));
   }
+  let cIdx = 0;
+  const runChunkWorker = async () => {
+    while (cIdx < chunks.length) {
+      const chunk = chunks[cIdx++];
+      const payload = 'c=' + encodeURIComponent(JSON.stringify(chunk.map((id) => ({ id }))));
+      try {
+        const res = await fetchWithTimeout(
+          'https://music.163.com/api/v3/song/detail',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              Referer: 'https://music.163.com/',
+              Cookie: 'os=pc; appver=2.9.7',
+            },
+            body: payload,
+          },
+          10_500
+        );
+        if (!res.ok) continue;
+        const data = (await res.json()) as { songs?: NeteaseSongItem[] };
+        for (const song of data.songs ?? []) {
+          if (!song.id) continue;
+          const mapped = mapNeteaseSong(song);
+          if (mapped) result.set(song.id, mapped);
+        }
+      } catch {
+        // keep partial
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, chunks.length) }, () => runChunkWorker()));
   return result;
 }
 
@@ -571,7 +579,7 @@ async function fetchNeteasePlaylist(
         const missing = allIds.filter((id) => !byId.has(id));
         const hydrated = await fetchNeteaseSongsByIds(missing);
         const ordered: RawImportEntry[] = [];
-        for (const id of allIds.slice(0, 500)) {
+        for (const id of allIds) {
           const item = byId.get(id) ?? hydrated.get(id);
           if (item) ordered.push(item);
         }
@@ -1125,23 +1133,51 @@ export async function importExternalPlaylistFull(
     rawEntries = fetched.tracks;
   }
 
-  // Concurrent matching (batch size 6) only for entries that aren't already preMatched
-  const capped = rawEntries.slice(0, 300);
-  const items: PlaylistTrackRow[] = new Array(capped.length);
+  // Full playlist import with NO 300-song truncation:
+  // - All preMatched tracks (NetEase / QQ / Kugou) are preserved instantly at full count (1000s+)
+  // - For non-preMatched entries (Apple Music / text paste), eagerly match the first 120 tracks
+  //   concurrently and preserve ALL remaining entries intact for instant on-play auto-matching!
+  const items: PlaylistTrackRow[] = new Array(rawEntries.length);
   const nowBase = Date.now();
-  const CONCURRENCY = 6;
+  const EAGER_SEARCH_LIMIT = 120;
+  const eagerIndices: number[] = [];
+
+  for (let i = 0; i < rawEntries.length; i++) {
+    const entry = rawEntries[i];
+    if (entry.preMatched) {
+      items[i] = {
+        rowId: `row_${nowBase}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        rawTitle: entry.title,
+        rawArtist: entry.artist || 'Unknown Artist',
+        rawDurationMs: entry.durationMs ?? entry.preMatched.durationMs ?? 0,
+        matchStatus: 'matched',
+        track: entry.preMatched,
+      };
+    } else if (eagerIndices.length < EAGER_SEARCH_LIMIT) {
+      eagerIndices.push(i);
+    } else {
+      // Preserve full track metadata for lazy on-play auto-resolution
+      items[i] = {
+        rowId: `row_${nowBase}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        rawTitle: entry.title,
+        rawArtist: entry.artist || 'Unknown Artist',
+        rawDurationMs: entry.durationMs ?? 0,
+        matchStatus: 'unmatched',
+        track: null,
+      };
+    }
+  }
+
+  const CONCURRENCY = 8;
   let cursor = 0;
 
   const worker = async () => {
-    while (cursor < capped.length) {
-      const i = cursor++;
-      const entry = capped[i];
-      let matched = entry.preMatched ?? null;
-      if (!matched) {
-        const kw = `${entry.title} ${entry.artist === 'Unknown Artist' ? '' : entry.artist}`.trim();
-        const hits = await searchFn(kw, { limit: 4 }).catch(() => []);
-        matched = hits[0] ?? null;
-      }
+    while (cursor < eagerIndices.length) {
+      const i = eagerIndices[cursor++];
+      const entry = rawEntries[i];
+      const kw = `${entry.title} ${entry.artist === 'Unknown Artist' ? '' : entry.artist}`.trim();
+      const hits = await searchFn(kw, { limit: 4 }).catch(() => []);
+      const matched = hits[0] ?? null;
       items[i] = {
         rowId: `row_${nowBase}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         rawTitle: entry.title,
@@ -1153,7 +1189,11 @@ export async function importExternalPlaylistFull(
     }
   };
 
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, capped.length) }, () => worker()));
+  if (eagerIndices.length > 0) {
+    await Promise.all(
+      Array.from({ length: Math.min(CONCURRENCY, eagerIndices.length) }, () => worker())
+    );
+  }
 
   const now = Date.now();
   const playlist: UserPlaylist = {

@@ -37,7 +37,7 @@ import { useI18n } from '@/i18n';
 import { StaticSegmented } from './StaticTabs';
 import { PodcastMasonryFeed } from './PodcastMasonryFeed';
 
-type SubFilter = 'all' | 'zh' | 'en' | 'ja' | 'library';
+type SubFilter = 'all' | 'charts' | 'zh' | 'en' | 'ja' | 'library';
 type LibraryCategory =
   | 'all_curated'
   | 'zh_tech'
@@ -119,6 +119,10 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
   const [discoverQuery, setDiscoverQuery] = useState('');
   const [loadingDiscover, setLoadingDiscover] = useState(false);
   const [subscribingId, setSubscribingId] = useState<string | null>(null);
+  const [playingChartId, setPlayingChartId] = useState<string | null>(null);
+  const [quickChartShows, setQuickChartShows] = useState<
+    Array<DiscoveredPodcast & { rank: number; regionLabel: string }>
+  >([]);
 
   // Ensure parent pager is always unlocked on unmount or sub-tab switch
   useEffect(() => {
@@ -181,11 +185,11 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
       .catch(() => {});
   }, [selectedFeedId, feeds, episodesByFeed]);
 
-  // Load Apple Marketing Tools RSS chart when viewing charts inside Library
+  // Load Apple Marketing Tools RSS chart when viewing dedicated '热播榜' tab or Library -> Charts
   const loadAppleChart = useCallback(async (country: 'cn' | 'us' | 'gb' | 'jp') => {
     setLoadingDiscover(true);
     try {
-      const items = await fetchAppleTopPodcasts(country, 20);
+      const items = await fetchAppleTopPodcasts(country, 50);
       setDiscoverList(items);
     } catch {
       setDiscoverList([]);
@@ -196,13 +200,80 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
 
   useEffect(() => {
     if (
-      subFilter === 'library' &&
-      libraryCategory === 'charts' &&
-      !discoverQuery.trim()
+      subFilter === 'charts' ||
+      (subFilter === 'library' &&
+        libraryCategory === 'charts' &&
+        !discoverQuery.trim())
     ) {
       void loadAppleChart(chartCountry);
     }
   }, [subFilter, libraryCategory, chartCountry, discoverQuery, loadAppleChart]);
+
+  // Preload compact multi-region Hot Podcast preview strip for the '全部' tab
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      fetchAppleTopPodcasts('cn', 5).catch(() => []),
+      fetchAppleTopPodcasts('us', 5).catch(() => []),
+      fetchAppleTopPodcasts('jp', 5).catch(() => []),
+    ]).then(([cn, us, jp]) => {
+      if (!alive) return;
+      const merged: Array<DiscoveredPodcast & { rank: number; regionLabel: string }> = [];
+      for (let i = 0; i < 4; i++) {
+        if (cn[i]) merged.push({ ...cn[i], rank: i + 1, regionLabel: '华语榜' });
+        if (us[i]) merged.push({ ...us[i], rank: i + 1, regionLabel: '英语榜' });
+        if (jp[i]) merged.push({ ...jp[i], rank: i + 1, regionLabel: '日语榜' });
+      }
+      setQuickChartShows(merged);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handlePlayDiscoveredLatest = async (item: DiscoveredPodcast) => {
+    setPlayingChartId(item.id);
+    try {
+      let feedUrl = item.feedUrl;
+      let artwork = item.artworkUrl;
+      if (!feedUrl && item.appleId) {
+        const looked = await lookupApplePodcastFeedUrl(item.appleId);
+        feedUrl = looked?.feedUrl;
+        artwork = looked?.artworkUrl || artwork;
+      }
+      if (!feedUrl) {
+        Alert.alert('暂不可试听', '该播客未提供公开 RSS 音频流地址');
+        return;
+      }
+      const parsed = await fetchFeedEpisodes(
+        {
+          id: item.id,
+          title: item.title,
+          author: item.author,
+          feedUrl,
+          artworkUrl: artwork,
+          language: item.language,
+        },
+        { maxEpisodes: 3 }
+      );
+      if (parsed.episodes.length === 0) {
+        Alert.alert('暂无单集', '未解析到可播放的播客单集');
+        return;
+      }
+      const firstEp = parsed.episodes[0];
+      const meta = podcastEpisodeToTrackMeta(firstEp);
+      const queue = parsed.episodes.map(podcastEpisodeToTrackMeta);
+      await playTrack(meta, queue);
+      setPlayerModalVisible(true);
+    } catch (err) {
+      Alert.alert(
+        '播放失败',
+        err instanceof Error ? err.message : '无法加载该播客单集，请稍后重试'
+      );
+    } finally {
+      setPlayingChartId(null);
+    }
+  };
 
   const handleDiscoverSearch = async () => {
     const q = discoverQuery.trim();
@@ -479,6 +550,7 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
           <StaticSegmented<SubFilter>
             options={[
               { id: 'all', label: t('pod.tabAll') },
+              { id: 'charts', label: '热播榜' },
               { id: 'zh', label: t('pod.tabZh') },
               { id: 'en', label: t('pod.tabEn') },
               { id: 'ja', label: t('pod.tabJa') },
@@ -832,6 +904,210 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
             </View>
           )}
         </ScrollView>
+      ) : subFilter === 'charts' ? (
+        /* Dedicated Real-Time Podcast Hot Charts Tab (华语 / 美区英语 / 英区英语 / 日语) */
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={loadingDiscover}
+              onRefresh={() => void loadAppleChart(chartCountry)}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
+            />
+          }
+        >
+          <View style={styles.countryRow}>
+            {(
+              [
+                { id: 'cn', label: '华语热播榜' },
+                { id: 'us', label: '美区英语榜' },
+                { id: 'gb', label: '英区英语榜' },
+                { id: 'jp', label: '日语热播榜' },
+              ] as const
+            ).map((c) => {
+              const active = chartCountry === c.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => setChartCountry(c.id)}
+                  style={[
+                    styles.countryChip,
+                    {
+                      backgroundColor: active ? theme.primary : theme.surface,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: active ? theme.textOnPrimary : theme.textSecondary,
+                      fontSize: 12,
+                      fontWeight: '700',
+                    }}
+                  >
+                    {c.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {loadingDiscover && discoverList.length === 0 ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator color={theme.primary} size="large" />
+              <Text style={[styles.hintText, { color: theme.textSecondary }]}>
+                {t('pod.loadingChart')}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              {discoverList.map((item, idx) => {
+                const alreadySub =
+                  (item.feedUrl ? subscribedUrls.has(item.feedUrl) : false) ||
+                  subscribedTitles.has(item.title.trim().toLowerCase());
+                const busySub = subscribingId === item.id;
+                const busyPlay = playingChartId === item.id;
+                const medalColor =
+                  idx === 0
+                    ? '#F6C453'
+                    : idx === 1
+                      ? '#CBD5E1'
+                      : idx === 2
+                        ? '#E59866'
+                        : theme.textMuted;
+
+                return (
+                  <View
+                    key={`${chartCountry}_${item.id}_${idx}`}
+                    style={[
+                      styles.episodeCard,
+                      {
+                        backgroundColor: theme.surface,
+                        borderColor: theme.border,
+                        borderRadius: Math.min(18, theme.radiusCard),
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                      },
+                      cardShadow,
+                    ]}
+                  >
+                    <Text
+                      style={{
+                        width: 24,
+                        textAlign: 'center',
+                        fontSize: 14.5,
+                        fontWeight: '900',
+                        color: medalColor,
+                        fontFamily: theme.fontMono,
+                      }}
+                    >
+                      {idx + 1}
+                    </Text>
+
+                    <Pressable
+                      onPress={() => void handlePlayDiscoveredLatest(item)}
+                      style={{
+                        width: 54,
+                        height: 54,
+                        borderRadius: 12,
+                        overflow: 'hidden',
+                        backgroundColor: theme.surfaceSoft,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {item.artworkUrl ? (
+                        <Image
+                          source={{ uri: item.artworkUrl }}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <Ionicons name="mic" size={22} color={theme.primary} />
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      style={{ flex: 1 }}
+                      onPress={() => void handlePlayDiscoveredLatest(item)}
+                    >
+                      <Text
+                        style={[styles.epTitle, { color: theme.textPrimary }]}
+                        numberOfLines={1}
+                      >
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[styles.epMeta, { color: theme.textSecondary, marginTop: 2 }]}
+                        numberOfLines={1}
+                      >
+                        {item.author || item.category}
+                      </Text>
+                      <Text style={{ fontSize: 11, color: theme.textMuted, marginTop: 2 }}>
+                        {item.category} · 点击试听最新集
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      disabled={busyPlay}
+                      onPress={() => void handlePlayDiscoveredLatest(item)}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 17,
+                        backgroundColor: theme.primarySoft,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {busyPlay ? (
+                        <ActivityIndicator size="small" color={theme.primary} />
+                      ) : (
+                        <Ionicons
+                          name="play"
+                          size={15}
+                          color={theme.primary}
+                          style={{ marginLeft: 1.5 }}
+                        />
+                      )}
+                    </Pressable>
+
+                    <Pressable
+                      disabled={busySub || alreadySub}
+                      onPress={() => void handleSubscribeDiscovered(item)}
+                      style={[
+                        styles.subActionBtn,
+                        {
+                          backgroundColor: alreadySub
+                            ? theme.surfaceSoft
+                            : theme.primary,
+                          borderWidth: alreadySub ? 1 : 0,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: alreadySub
+                            ? theme.textSecondary
+                            : theme.textOnPrimary,
+                          fontSize: 11.5,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {busySub ? '...' : alreadySub ? t('pod.subscribed') : t('pod.subscribePlus')}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </ScrollView>
       ) : subFilter === 'zh' || subFilter === 'en' || subFilter === 'ja' ? (
         /* Infinite Masonry Discovery Stream for 中文 / 英语 / 日语 with '+' subscribe */
         <PodcastMasonryFeed
@@ -983,6 +1259,118 @@ export const PodcastTabView: React.FC<PodcastTabViewProps> = ({
               })}
             </GHScrollView>
           )}
+
+          {/* Compact Horizontal Podcast Hot Charts Strip inside '全部' tab */}
+          {quickChartShows.length > 0 ? (
+            <View style={{ marginTop: 6, marginBottom: 4 }}>
+              <View style={styles.sectionHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="flame" size={16} color={theme.primary} />
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { color: theme.textPrimary, fontFamily: theme.fontHeading },
+                    ]}
+                  >
+                    播客热播榜 · 华语 / 英语 / 日语
+                  </Text>
+                </View>
+                <Pressable onPress={() => setSubFilter('charts')} hitSlop={8}>
+                  <Text style={[styles.sectionLink, { color: theme.primary }]}>
+                    完整热播榜 ›
+                  </Text>
+                </Pressable>
+              </View>
+
+              <GHScrollView
+                horizontal
+                nestedScrollEnabled
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10, paddingVertical: 4, paddingRight: 16 }}
+                onTouchStart={() => onLockParentPager?.(true)}
+                onTouchEnd={() => onLockParentPager?.(false)}
+                onTouchCancel={() => onLockParentPager?.(false)}
+                onScrollBeginDrag={() => onLockParentPager?.(true)}
+                onScrollEndDrag={() => onLockParentPager?.(false)}
+                onMomentumScrollEnd={() => onLockParentPager?.(false)}
+              >
+                {quickChartShows.map((show, idx) => (
+                  <Pressable
+                    key={`quick_pod_${show.id}_${idx}`}
+                    onPress={() => void handlePlayDiscoveredLatest(show)}
+                    style={[
+                      {
+                        width: 218,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 9,
+                        padding: 8,
+                        borderWidth: 1,
+                        borderColor: theme.border,
+                        backgroundColor: theme.surface,
+                        borderRadius: Math.min(16, theme.radiusCard),
+                      },
+                      cardShadow,
+                    ]}
+                  >
+                    <View
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        backgroundColor: theme.surfaceSoft,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {show.artworkUrl ? (
+                        <Image
+                          source={{ uri: show.artworkUrl }}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <Ionicons name="mic" size={18} color={theme.primary} />
+                      )}
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={{
+                          fontSize: 10,
+                          fontWeight: '800',
+                          color: theme.primary,
+                        }}
+                      >
+                        {show.regionLabel} TOP {show.rank}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 12.5,
+                          fontWeight: '700',
+                          color: theme.textPrimary,
+                          marginTop: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {show.title}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          color: theme.textSecondary,
+                          marginTop: 1,
+                        }}
+                        numberOfLines={1}
+                      >
+                        {show.author || show.category}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+              </GHScrollView>
+            </View>
+          ) : null}
 
           {/* Latest Episodes Feed */}
           <View style={[styles.sectionHeader, { marginTop: 6 }]}>

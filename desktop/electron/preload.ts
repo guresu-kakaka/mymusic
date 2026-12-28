@@ -5,10 +5,14 @@ import {
   DesktopLyricPayload,
   PersistedDatabase,
   PlaylistOriginPlatform,
+  PodcastEpisodeItem,
+  PodcastFeedItem,
   TrackItem,
   UserPlaylist,
 } from './types';
 import type { PcUpdateCheckResult, PcUpdateDownloadProgress } from './appUpdater';
+import type { PcMusicHotChartData, PcMusicHotChartId } from './hotCharts';
+import type { PcDiscoveredPodcast } from './podcastEngine';
 
 export interface OnkyoDesktopAPI {
   // Window controls
@@ -40,6 +44,23 @@ export interface OnkyoDesktopAPI {
   }>;
   fetchLyrics: (track: TrackItem) => Promise<string>;
   fetchDiscovery: (category: string) => Promise<TrackItem[]>;
+  fetchAllHotCharts: (forceRefresh?: boolean) => Promise<PcMusicHotChartData[]>;
+  fetchHotChart: (chartId: PcMusicHotChartId, forceRefresh?: boolean) => Promise<PcMusicHotChartData>;
+
+  // Desktop Podcast Engine (Subscriptions, 4-Region Hot Charts, RSS, Global Search)
+  getPodcastCatalog: () => Promise<PodcastFeedItem[]>;
+  savePodcastFeeds: (feeds: PodcastFeedItem[]) => Promise<PodcastFeedItem[]>;
+  fetchPodcastEpisodes: (
+    feed: Partial<PodcastFeedItem> & { feedUrl: string },
+    forceRefresh?: boolean,
+    maxEpisodes?: number
+  ) => Promise<{ feedMeta: Partial<PodcastFeedItem>; episodes: PodcastEpisodeItem[] }>;
+  fetchPodcastChart: (country: 'cn' | 'us' | 'gb' | 'jp', limit?: number) => Promise<PcDiscoveredPodcast[]>;
+  fetchPodcastDiscoverPage: (lang: 'zh' | 'en' | 'ja', page: number) => Promise<PcDiscoveredPodcast[]>;
+  searchPodcasts: (query: string, country?: 'cn' | 'us' | 'gb' | 'jp') => Promise<PcDiscoveredPodcast[]>;
+  resolvePodcastLatest: (item: PcDiscoveredPodcast) => Promise<{ feedUrl: string; episodes: PodcastEpisodeItem[]; tracks: TrackItem[] }>;
+  subscribeDiscoveredPodcast: (item: PcDiscoveredPodcast) => Promise<PodcastFeedItem[]>;
+  addCustomPodcastRss: (rssUrl: string) => Promise<{ feeds: PodcastFeedItem[]; added: PodcastFeedItem }>;
   importPlaylist: (input: {
     mode: 'url' | 'text';
     urlOrId?: string;
@@ -108,6 +129,19 @@ const api: OnkyoDesktopAPI = {
   resolveStream: (track) => ipcRenderer.invoke('music:resolveStream', track),
   fetchLyrics: (track) => ipcRenderer.invoke('music:fetchLyrics', track),
   fetchDiscovery: (category) => ipcRenderer.invoke('music:discovery', category),
+  fetchAllHotCharts: (forceRefresh) => ipcRenderer.invoke('music:hotCharts', Boolean(forceRefresh)),
+  fetchHotChart: (chartId, forceRefresh) =>
+    ipcRenderer.invoke('music:hotChart', { chartId, forceRefresh: Boolean(forceRefresh) }),
+  getPodcastCatalog: () => ipcRenderer.invoke('podcast:catalog'),
+  savePodcastFeeds: (feeds) => ipcRenderer.invoke('podcast:saveFeeds', feeds),
+  fetchPodcastEpisodes: (feed, forceRefresh, maxEpisodes) =>
+    ipcRenderer.invoke('podcast:episodes', { feed, forceRefresh: Boolean(forceRefresh), maxEpisodes }),
+  fetchPodcastChart: (country, limit) => ipcRenderer.invoke('podcast:chart', { country, limit }),
+  fetchPodcastDiscoverPage: (lang, page) => ipcRenderer.invoke('podcast:discoverPage', { lang, page }),
+  searchPodcasts: (query, country) => ipcRenderer.invoke('podcast:search', { query, country }),
+  resolvePodcastLatest: (item) => ipcRenderer.invoke('podcast:playLatest', item),
+  subscribeDiscoveredPodcast: (item) => ipcRenderer.invoke('podcast:subscribeDiscovered', item),
+  addCustomPodcastRss: (rssUrl) => ipcRenderer.invoke('podcast:addRss', rssUrl),
   importPlaylist: (input) => ipcRenderer.invoke('music:importPlaylist', input),
   syncMscdConfig: (siteUrl) => ipcRenderer.invoke('music:syncMscd', siteUrl),
   testSources: () => ipcRenderer.invoke('music:testSources'),

@@ -15,6 +15,7 @@ import {
 import { FullPlayerOverlay } from './components/FullPlayerOverlay';
 import { AmbientParticles } from './components/AmbientParticles';
 import { RecommendView } from './views/RecommendView';
+import { PodcastView } from './views/PodcastView';
 import { DiscoverView } from './views/DiscoverView';
 import { ForYouView } from './views/ForYouView';
 import { SearchView } from './views/SearchView';
@@ -62,6 +63,19 @@ export const App: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') {
         e.preventDefault();
         void store.playPrevious();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowUp') {
+        e.preventDefault();
+        const next = Math.min(1, store.settings.volume + 0.05);
+        store.setVolume(next);
+        store.showToast(`软件音量：${Math.round(next * 100)}%`);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = Math.max(0, store.settings.volume - 0.05);
+        store.setVolume(next);
+        store.showToast(`软件音量：${Math.round(next * 100)}%`);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        store.toggleMute();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         if (store.fullPlayerVisible && store.fullPlayerMode === 'effects') {
@@ -80,6 +94,8 @@ export const App: React.FC = () => {
     switch (currentRoute.view) {
       case 'recommend':
         return <RecommendView />;
+      case 'podcast':
+        return <PodcastView />;
       case 'discover':
         return <DiscoverView initialCategory={currentRoute.category} />;
       case 'foryou':

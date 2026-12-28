@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckSquare,
+  Copy,
   Download,
   Heart,
   MoreHorizontal,
@@ -14,6 +15,7 @@ import {
 import { TrackItem } from '../types';
 import { useDesktopStore } from '../store/useDesktopStore';
 import { formatDurationMs } from '../utils/lrcParser';
+import { copyToClipboard } from '../utils/clipboard';
 import { tFor } from '../i18n';
 import { ArtistLinks } from './ArtistLinks';
 
@@ -70,6 +72,13 @@ export const TrackTable: React.FC<TrackTableProps> = ({
   const addTracksToPlaylist = useDesktopStore((s) => s.addTracksToPlaylist);
   const setContextMenu = useDesktopStore((s) => s.setContextMenu);
   const setRematchTarget = useDesktopStore((s) => s.setRematchTarget);
+  const resolveAndPlayPlaylistRow = useDesktopStore((s) => s.resolveAndPlayPlaylistRow);
+  const showToast = useDesktopStore((s) => s.showToast);
+
+  const handleCopy = async (label: string, text: string) => {
+    const ok = await copyToClipboard(text);
+    if (ok) showToast(`已复制${label}：${text}`);
+  };
 
   const [quickAddRowKey, setQuickAddRowKey] = useState<string | null>(null);
   const t = (k: Parameters<typeof tFor>[1]) => tFor(lang, k);
@@ -131,12 +140,12 @@ export const TrackTable: React.FC<TrackTableProps> = ({
               if (track) {
                 void playTrack(track, playableQueue);
               } else if (playlistId && entry.rowId) {
-                setRematchTarget({
+                void resolveAndPlayPlaylistRow(
                   playlistId,
-                  rowId: entry.rowId,
-                  rawTitle: entry.rawTitle,
-                  rawArtist: entry.rawArtist,
-                });
+                  entry.rowId,
+                  entry.rawTitle,
+                  entry.rawArtist
+                );
               }
             }}
             onContextMenu={(e) => {
@@ -203,7 +212,10 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                 )}
               </div>
 
-              <div style={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div
+                className="copyable-meta-row"
+                style={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 5 }}
+              >
                 <span
                   style={{
                     fontWeight: isCurrent ? 800 : 600,
@@ -219,13 +231,27 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                 >
                   {displayTitle}
                 </span>
+                <button
+                  className="mini-copy-btn dark-surface"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleCopy('曲名', displayTitle);
+                  }}
+                  title={t('menu.copyTitle')}
+                >
+                  <Copy size={11} />
+                </button>
                 {track?.qualityTag && <span className="quality-badge">{track.qualityTag}</span>}
                 {!track && (
                   <span
                     className="quality-badge"
-                    style={{ color: 'var(--danger)', borderColor: 'var(--danger)', background: 'var(--danger-soft)' }}
+                    style={{
+                      color: 'var(--accent-text)',
+                      borderColor: 'var(--border-strong)',
+                      background: 'var(--primary-soft)',
+                    }}
                   >
-                    未匹配
+                    点播自动搜源
                   </span>
                 )}
               </div>
@@ -346,6 +372,23 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                         <button
                           className="icon-btn"
                           style={{ width: 28, height: 28 }}
+                          title="自动匹配并播放"
+                          onClick={() =>
+                            void resolveAndPlayPlaylistRow(
+                              playlistId,
+                              entry.rowId!,
+                              entry.rawTitle,
+                              entry.rawArtist
+                            )
+                          }
+                        >
+                          <Play size={14} fill="currentColor" />
+                        </button>
+                      )}
+                      {playlistId && entry.rowId && (
+                        <button
+                          className="icon-btn"
+                          style={{ width: 28, height: 28 }}
                           title={t('menu.switchSource')}
                           onClick={() =>
                             setRematchTarget({
@@ -377,16 +420,30 @@ export const TrackTable: React.FC<TrackTableProps> = ({
 
             {/* Col 3: Artist */}
             <div
+              className="copyable-meta-row"
               style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
                 color: 'var(--text-secondary)',
                 fontSize: 13,
                 overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
                 paddingRight: 10,
               }}
             >
-              <ArtistLinks artist={displayArtist} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <ArtistLinks artist={displayArtist} />
+              </span>
+              <button
+                className="mini-copy-btn dark-surface"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCopy('歌手名', displayArtist);
+                }}
+                title={t('menu.copyArtist')}
+              >
+                <Copy size={10.5} />
+              </button>
             </div>
 
             {/* Col 4: Album */}

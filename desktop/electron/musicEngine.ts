@@ -782,8 +782,24 @@ export async function resolveTrackStream(track: TrackItem): Promise<{
     };
   }
 
-  // 3. Direct track source
+  // 2.5. Direct podcast episode stream (proxied through localAudioProxy for CORS + FFT)
+  if (
+    track.pluginId === 'builtin_podcast' &&
+    typeof track.extra?.audioUrl === 'string' &&
+    track.extra.audioUrl
+  ) {
+    return {
+      proxyUrl: localAudioProxy.registerRemote(track.extra.audioUrl),
+      rawUrl: track.extra.audioUrl,
+      qualityTag: 'PODCAST',
+      usedFallback: false,
+      sourceName: '播客流',
+    };
+  }
+
+  // 3. Direct track source (skip direct if Apple Music chart track needs cross-source resolution)
   const tryDirect = async (): Promise<{ url: string; qualityTag: string; sourceName: string } | null> => {
+    if (track.extra?.needsSourceResolve) return null;
     if (track.pluginId === 'builtin_kuwo_studio') {
       const res = await resolveKuwoStudioUrl(track);
       return res ? { ...res, sourceName: '酷我原唱' } : null;

@@ -5,9 +5,11 @@ import {
   AppSettings,
   CustomPluginRecord,
   PersistedDatabase,
+  PodcastFeedItem,
   TrackItem,
   UserPlaylist,
 } from './types';
+import { PC_DEFAULT_PODCAST_FEEDS } from './podcastEngine';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   themeId: 'lavender',
@@ -36,6 +38,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
     lyricScale: 1.05,
     lyricOpacity: 0.96,
     particleDensity: 1.0,
+    rainAmbienceEnabled: false,
+    rainAmbienceVolume: 0.28,
   },
 };
 
@@ -93,6 +97,7 @@ function createDefaultDb(): PersistedDatabase {
     localTracks: [],
     searchHistory: [],
     plugins: BUILTIN_PLUGINS.map((p) => ({ ...p })),
+    podcastFeeds: PC_DEFAULT_PODCAST_FEEDS.map((p) => ({ ...p })),
   };
 }
 
@@ -158,6 +163,10 @@ class LocalStore {
           localTracks: Array.isArray(parsed.localTracks) ? parsed.localTracks : [],
           searchHistory: Array.isArray(parsed.searchHistory) ? parsed.searchHistory : [],
           plugins: Array.from(pluginMap.values()).sort((a, b) => a.priority - b.priority),
+          podcastFeeds:
+            Array.isArray(parsed.podcastFeeds) && parsed.podcastFeeds.length > 0
+              ? parsed.podcastFeeds
+              : PC_DEFAULT_PODCAST_FEEDS.map((p) => ({ ...p })),
         };
       } else {
         this.data = createDefaultDb();
@@ -307,6 +316,13 @@ class LocalStore {
     db.plugins = plugins.sort((a, b) => a.priority - b.priority);
     this.save();
     return db.plugins;
+  }
+
+  setPodcastFeeds(feeds: PodcastFeedItem[]): PodcastFeedItem[] {
+    const db = this.load();
+    db.podcastFeeds = feeds;
+    this.save();
+    return db.podcastFeeds;
   }
 }
 

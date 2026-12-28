@@ -26,6 +26,12 @@ import {
   RecommendCollectionData,
   RecommendListModal,
 } from '@/components/RecommendListModal';
+import { HotChartsShelf } from '@/components/HotChartsShelf';
+import { HotChartsModal } from '@/components/HotChartsModal';
+import {
+  MusicHotChartData,
+  MusicHotChartId,
+} from '@/services/discovery/hotCharts';
 
 interface TabletHomeViewProps {
   onGoPodcasts: () => void;
@@ -52,6 +58,9 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
   const [collectionLoading, setCollectionLoading] = useState(false);
   const [activeCollection, setActiveCollection] =
     useState<RecommendCollectionData | null>(null);
+  const [hotChartVisible, setHotChartVisible] = useState(false);
+  const [hotChartId, setHotChartId] = useState<MusicHotChartId>('chinese');
+  const [hotChartPreloaded, setHotChartPreloaded] = useState<MusicHotChartData[]>([]);
 
   const loadFeed = useCallback(
     async (cat: DiscoveryCategoryId, seed: number, isRefresh = false) => {
@@ -482,6 +491,20 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
           </View>
 
           {/* 3-Column Discovery Grid */}
+          {categoryId === 'recommend' ? (
+            <HotChartsShelf
+              compactWidth
+              onOpenChartModal={(chartId, preloaded) => {
+                setHotChartId(chartId);
+                if (preloaded) setHotChartPreloaded(preloaded);
+                setHotChartVisible(true);
+              }}
+              onPlayTrack={(track, queue) => {
+                void playTrack(track, queue.length > 0 ? queue : [track]);
+              }}
+            />
+          ) : null}
+
           <Text
             style={[
               styles.sectionTitle,
@@ -566,6 +589,16 @@ export const TabletHomeView: React.FC<TabletHomeViewProps> = ({
           if (activeCollection) void openCollection(activeCollection.id);
         }}
         onClose={() => setCollectionVisible(false)}
+      />
+
+      <HotChartsModal
+        visible={hotChartVisible}
+        initialChartId={hotChartId}
+        preloaded={hotChartPreloaded}
+        onClose={() => setHotChartVisible(false)}
+        onPlayTrack={(track, queue) => {
+          void playTrack(track, queue.length > 0 ? queue : [track]);
+        }}
       />
     </ScrollView>
   );

@@ -939,3 +939,137 @@ html, body, #root {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.selectable-text {
+  user-select: text;
+}
+
+.mini-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.55;
+  transition: opacity 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+.mini-copy-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  transform: scale(1.06);
+}
+.mini-copy-btn.dark-surface {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+}
+.copyable-meta-row:hover .mini-copy-btn.dark-surface,
+.mini-copy-btn.dark-surface:focus {
+  opacity: 0.9;
+}
+.mini-copy-btn.dark-surface:hover {
+  opacity: 1;
+  background: var(--primary-soft);
+  color: var(--accent-text);
+  border-color: var(--border-strong);
+}
+
+/* ─── Movable-Type Staggered Lyrics Choreography (活字印刷参差浮现) ─────── */
+.movable-glyph {
+  display: inline-block;
+  padding: 0 0.025em;
+  opacity: 0;
+  will-change: transform, opacity, filter;
+  animation: movableStampIn 0.72s cubic-bezier(0.2, 0.9, 0.25, 1.04) var(--delay, 0ms) forwards;
+}
+
+@keyframes movableStampIn {
+  0% {
+    opacity: 0;
+    filter: blur(7px);
+    transform: translate3d(0, calc(var(--ty, 0px) + var(--enter-y, 20px)), 0)
+      rotate(var(--enter-rot, 0deg))
+      scale(calc(var(--sc, 1) * 1.18));
+  }
+  58% {
+    opacity: 1;
+    filter: blur(0.6px);
+    transform: translate3d(0, calc(var(--ty, 0px) - 2px), 0)
+      rotate(calc(var(--rot, 0deg) * 0.85))
+      scale(calc(var(--sc, 1) * 0.985));
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, var(--ty, 0px), 0)
+      rotate(var(--rot, 0deg))
+      scale(var(--sc, 1));
+  }
+}
+
+.movable-line-exit {
+  color: rgba(255, 255, 255, 0.75);
+  will-change: transform, opacity, filter;
+  animation: movableInkDissolve 0.64s cubic-bezier(0.32, 0, 0.22, 1) forwards;
+}
+
+@keyframes movableInkDissolve {
+  0% {
+    opacity: 0.88;
+    filter: blur(0px);
+    transform: translate3d(0, 0px, 0) scale(1);
+    letter-spacing: 0.04em;
+  }
+  100% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translate3d(0, -34px, 0) scale(0.95);
+    letter-spacing: 0.14em;
+  }
+}
+
+.movable-prev-line {
+  color: rgba(255, 255, 255, 0.4);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.68);
+  animation: movablePrevSettle 0.56s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes movablePrevSettle {
+  0% {
+    opacity: 0.15;
+    filter: blur(3px);
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}
+
+.movable-next-line {
+  color: rgba(255, 255, 255, 0.54);
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.68);
+  animation: movableNextFloat 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes movableNextFloat {
+  0% {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translateY(0);
+  }
+}

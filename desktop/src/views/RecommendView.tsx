@@ -3,6 +3,7 @@ import { Disc3, Music2, Play, RefreshCw, Sparkles } from 'lucide-react';
 import { useDesktopStore } from '../store/useDesktopStore';
 import { TrackTable } from '../components/TrackTable';
 import { ArtistLinks } from '../components/ArtistLinks';
+import { HotChartsSection } from '../components/HotChartsSection';
 import { TrackItem } from '../types';
 
 const EMPTY_TRACKS: TrackItem[] = [];
@@ -99,6 +100,9 @@ export const RecommendView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Real-Time Hot Music Charts (华语 / 飙升 / 英语 / 日语 / 韩语) */}
+      <HotChartsSection />
 
       {/* Visual Album Cards Shelf */}
       <div className="section-header">

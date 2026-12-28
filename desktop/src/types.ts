@@ -11,7 +11,7 @@ export type RepeatMode = 'queue' | 'track' | 'shuffle';
 export type MscdBitrate = 128 | 192 | 320 | 2000;
 export type PlaylistOriginPlatform = 'local' | 'netease' | 'apple' | 'qq' | 'kugou';
 
-export type EffectsSceneId = 'nebula' | 'aurora' | 'shelf' | 'tactical';
+export type EffectsSceneId = 'nebula' | 'aurora' | 'kowloon' | 'shelf' | 'tactical';
 export type EffectsQuality = 'low' | 'medium' | 'high';
 export type LyricStagePosition = 'center' | 'bottom' | 'left';
 
@@ -26,6 +26,8 @@ export interface EffectsSettings {
   lyricScale: number;
   lyricOpacity: number;
   particleDensity: number;
+  rainAmbienceEnabled?: boolean;
+  rainAmbienceVolume?: number;
 }
 
 export interface TrackItem {
@@ -98,6 +100,68 @@ export interface AppSettings {
   effects: EffectsSettings;
 }
 
+export type PodcastLanguage = 'zh' | 'en' | 'ja';
+export type PodcastLibraryGroup = 'zh_tech' | 'zh_ent' | 'en' | 'ja';
+
+export interface PodcastFeedItem {
+  id: string;
+  title: string;
+  author: string;
+  description?: string;
+  feedUrl: string;
+  artworkUrl: string;
+  language: PodcastLanguage;
+  category: string;
+  libraryGroup?: PodcastLibraryGroup;
+}
+
+export interface PodcastEpisodeItem {
+  id: string;
+  feedId: string;
+  feedTitle: string;
+  feedAuthor: string;
+  title: string;
+  description: string;
+  audioUrl: string;
+  coverUrl: string;
+  durationMs: number;
+  pubDateMs: number;
+  language: PodcastLanguage;
+}
+
+export interface PcDiscoveredPodcast {
+  id: string;
+  title: string;
+  author: string;
+  artworkUrl: string;
+  feedUrl?: string;
+  appleId?: string;
+  language: PodcastLanguage;
+  category: string;
+  description?: string;
+}
+
+export type PcMusicHotChartId = 'chinese' | 'soaring' | 'english' | 'japanese' | 'korean';
+
+export interface PcMusicHotChartDef {
+  id: PcMusicHotChartId;
+  title: string;
+  subtitle: string;
+  badge: string;
+  neteasePlaylistId: string;
+  appleCountry: 'cn' | 'us' | 'jp' | 'kr';
+  fallbackQueries: string[];
+  gradient: [string, string];
+  accent: string;
+}
+
+export interface PcMusicHotChartData {
+  def: PcMusicHotChartDef;
+  tracks: TrackItem[];
+  updatedAt: number;
+  source: 'netease' | 'apple' | 'search';
+}
+
 export interface PersistedDatabase {
   settings: AppSettings;
   playlists: UserPlaylist[];
@@ -108,6 +172,7 @@ export interface PersistedDatabase {
   localTracks: TrackItem[];
   searchHistory: string[];
   plugins: CustomPluginRecord[];
+  podcastFeeds: PodcastFeedItem[];
 }
 
 export interface LyricLine {
@@ -150,6 +215,7 @@ export interface PcUpdateDownloadProgress {
 
 export type NavRoute =
   | { view: 'recommend' }
+  | { view: 'podcast' }
   | { view: 'discover'; category?: string }
   | { view: 'foryou' }
   | { view: 'search'; query?: string }
@@ -186,6 +252,21 @@ export interface OnkyoDesktopAPI {
   }>;
   fetchLyrics: (track: TrackItem) => Promise<string>;
   fetchDiscovery: (category: string) => Promise<TrackItem[]>;
+  fetchAllHotCharts: (forceRefresh?: boolean) => Promise<PcMusicHotChartData[]>;
+  fetchHotChart: (chartId: PcMusicHotChartId, forceRefresh?: boolean) => Promise<PcMusicHotChartData>;
+  getPodcastCatalog: () => Promise<PodcastFeedItem[]>;
+  savePodcastFeeds: (feeds: PodcastFeedItem[]) => Promise<PodcastFeedItem[]>;
+  fetchPodcastEpisodes: (
+    feed: Partial<PodcastFeedItem> & { feedUrl: string },
+    forceRefresh?: boolean,
+    maxEpisodes?: number
+  ) => Promise<{ feedMeta: Partial<PodcastFeedItem>; episodes: PodcastEpisodeItem[] }>;
+  fetchPodcastChart: (country: 'cn' | 'us' | 'gb' | 'jp', limit?: number) => Promise<PcDiscoveredPodcast[]>;
+  fetchPodcastDiscoverPage: (lang: 'zh' | 'en' | 'ja', page: number) => Promise<PcDiscoveredPodcast[]>;
+  searchPodcasts: (query: string, country?: 'cn' | 'us' | 'gb' | 'jp') => Promise<PcDiscoveredPodcast[]>;
+  resolvePodcastLatest: (item: PcDiscoveredPodcast) => Promise<{ feedUrl: string; episodes: PodcastEpisodeItem[]; tracks: TrackItem[] }>;
+  subscribeDiscoveredPodcast: (item: PcDiscoveredPodcast) => Promise<PodcastFeedItem[]>;
+  addCustomPodcastRss: (rssUrl: string) => Promise<{ feeds: PodcastFeedItem[]; added: PodcastFeedItem }>;
   importPlaylist: (input: {
     mode: 'url' | 'text';
     urlOrId?: string;

@@ -46,6 +46,12 @@ import {
   RecommendCollectionData,
   RecommendListModal,
 } from '@/components/RecommendListModal';
+import { HotChartsShelf } from '@/components/HotChartsShelf';
+import { HotChartsModal } from '@/components/HotChartsModal';
+import {
+  MusicHotChartData,
+  MusicHotChartId,
+} from '@/services/discovery/hotCharts';
 
 type HomeTopTabId = DiscoveryCategoryId | 'podcast';
 
@@ -101,6 +107,7 @@ interface DiscoveryCategoryPageProps {
   bottomInset?: number;
   onLockParentPager?: (locked: boolean) => void;
   onOpenRecommendHero?: (kind: RecommendHeroKind, pool: TrackMeta[]) => void;
+  onOpenHotChart?: (chartId: MusicHotChartId, preloaded?: MusicHotChartData[]) => void;
 }
 
 /**
@@ -116,6 +123,7 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
     bottomInset = 24,
     onLockParentPager,
     onOpenRecommendHero,
+    onOpenHotChart,
   }) => {
     const theme = useTheme();
     const { t, categoryLabel } = useI18n();
@@ -562,13 +570,22 @@ const DiscoveryCategoryPage: React.FC<DiscoveryCategoryPageProps> = React.memo(
         }
       >
         {categoryId === 'recommend' && poolTracks.length > 0 ? (
-          <RecommendHeroSection
-            poolTracks={poolTracks}
-            onOpenHero={(kind) => onOpenRecommendHero?.(kind, poolTracks)}
-            onPlayTrack={handlePlaySingle}
-            onRefreshSeed={() => void loadCategory(true)}
-            onLockParentPager={onLockParentPager}
-          />
+          <>
+            <RecommendHeroSection
+              poolTracks={poolTracks}
+              onOpenHero={(kind) => onOpenRecommendHero?.(kind, poolTracks)}
+              onPlayTrack={handlePlaySingle}
+              onRefreshSeed={() => void loadCategory(true)}
+              onLockParentPager={onLockParentPager}
+            />
+            <HotChartsShelf
+              onOpenChartModal={(chartId, preloaded) =>
+                onOpenHotChart?.(chartId, preloaded)
+              }
+              onPlayTrack={handlePlaySingle}
+              onLockParentPager={onLockParentPager}
+            />
+          </>
         ) : null}
 
         {cards.length === 0 ? (
@@ -661,6 +678,11 @@ export const HomeScreen: React.FC = () => {
   const [collectionLoading, setCollectionLoading] = useState(false);
   const [activeCollection, setActiveCollection] =
     useState<RecommendCollectionData | null>(null);
+  const [hotChartVisible, setHotChartVisible] = useState(false);
+  const [hotChartId, setHotChartId] = useState<MusicHotChartId>('chinese');
+  const [hotChartPreloaded, setHotChartPreloaded] = useState<MusicHotChartData[]>([]);
+  const playTrack = useAppStore((s) => s.playTrack);
+  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
   const [visitedIndices, setVisitedIndices] = useState<Set<number>>(
     () => new Set([0, 1])
   );
@@ -1054,6 +1076,11 @@ export const HomeScreen: React.FC = () => {
                   bottomInset={glassEnabled ? 154 : 24}
                   onLockParentPager={handleLockParentPager}
                   onOpenRecommendHero={handleOpenRecommendHero}
+                  onOpenHotChart={(chartId, preloaded) => {
+                    setHotChartId(chartId);
+                    if (preloaded) setHotChartPreloaded(preloaded);
+                    setHotChartVisible(true);
+                  }}
                 />
               )}
             </PagerPage>
@@ -1079,6 +1106,18 @@ export const HomeScreen: React.FC = () => {
           }
         }}
         onClose={() => setCollectionVisible(false)}
+      />
+
+      {/* Full Top 50 Music Hot Charts Modal (华语 / 飙升 / 英语 / 日语 / 韩语) */}
+      <HotChartsModal
+        visible={hotChartVisible}
+        initialChartId={hotChartId}
+        preloaded={hotChartPreloaded}
+        onClose={() => setHotChartVisible(false)}
+        onPlayTrack={(track, queue) => {
+          void playTrack(track, queue.length > 0 ? queue : [track]);
+          setPlayerModalVisible(true);
+        }}
       />
     </View>
   );

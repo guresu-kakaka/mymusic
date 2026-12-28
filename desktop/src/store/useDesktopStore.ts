@@ -8,6 +8,7 @@ import {
   PcUpdateCheckResult,
   PcUpdateDownloadProgress,
   PlaylistTrackRow,
+  PodcastFeedItem,
   RepeatMode,
   TrackItem,
   UserPlaylist,
@@ -60,6 +61,8 @@ const FALLBACK_SETTINGS: AppSettings = {
     lyricScale: 1.05,
     lyricOpacity: 0.96,
     particleDensity: 1.0,
+    rainAmbienceEnabled: false,
+    rainAmbienceVolume: 0.28,
   },
 };
 
@@ -73,6 +76,8 @@ function pickTrueRandomIndex(length: number, currentIndex: number): number {
 
 let playSeq = 0;
 let lastLyricKey = '';
+let lastNonZeroVolume = 0.85;
+let volumeSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface DesktopStoreState {
@@ -86,6 +91,8 @@ interface DesktopStoreState {
   localTracks: TrackItem[];
   searchHistory: string[];
   plugins: CustomPluginRecord[];
+  podcastFeeds: PodcastFeedItem[];
+  podcastRate: number;
 
   // Navigation (QQ Music Back/Forward history)
   navHistory: NavRoute[];
@@ -150,10 +157,20 @@ interface DesktopStoreState {
   playNext: (manual?: boolean) => Promise<void>;
   playPrevious: () => Promise<void>;
   seekToMs: (ms: number) => void;
+  skipBySeconds: (deltaSec: number) => void;
+  cyclePodcastRate: () => void;
   setVolume: (vol: number) => void;
+  toggleMute: () => void;
   cycleRepeatMode: () => Promise<void>;
   removeFromQueue: (index: number) => void;
   clearQueue: () => void;
+  setPodcastFeeds: (feeds: PodcastFeedItem[]) => Promise<void>;
+  resolveAndPlayPlaylistRow: (
+    playlistId: string,
+    rowId: string,
+    rawTitle: string,
+    rawArtist: string
+  ) => Promise<void>;
 
   // Library & Playlists
   toggleFavorite: (track: TrackItem) => Promise<void>;
@@ -260,6 +277,8 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
   localTracks: [],
   searchHistory: [],
   plugins: [],
+  podcastFeeds: [],
+  podcastRate: 1,
 
   navHistory: [{ view: 'recommend' }],
   navIndex: 0,
@@ -356,6 +375,7 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
       localTracks: initial?.localTracks ?? [],
       searchHistory: initial?.searchHistory ?? [],
       plugins: initial?.plugins ?? [],
+      podcastFeeds: initial?.podcastFeeds ?? [],
       coverPalette: theme.effectsPalette,
     });
 
@@ -500,6 +520,7 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
       const stream = await window.onkyo.resolveStream(track);
       if (seq !== playSeq) return;
       await audioEngine.playUrl(stream.proxyUrl, get().settings.volume);
+      audioEngine.setPlaybackRate(track.extra?.isPodcast ? get().podcastRate : 1);
       if (seq !== playSeq) return;
 
       const updatedHistory = await window.onkyo.pushHistory(track);
@@ -592,10 +613,98 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
     pushDesktopLyricIfEnabled(get(), ms);
   },
 
+  skipBySeconds: (deltaSec) => {
+    const { positionMs, durationMs } = get();
+    const maxMs = durationMs > 0 ? durationMs : positionMs + 30_000;
+    const nextMs = Math.max(0, Math.min(maxMs, positionMs + deltaSec * 1000));
+    get().seekToMs(nextMs);
+  },
+
+  cyclePodcastRate: () => {
+    const rates = [0.75, 1, 1.25, 1.5, 2];
+    const cur = get().podcastRate;
+    const next = rates[(rates.indexOf(cur) + 1) % rates.length];
+    set({ podcastRate: next });
+    if (get().currentTrack?.extra?.isPodcast) {
+      audioEngine.setPlaybackRate(next);
+    }
+    get().showToast(`播客倍速：${next}x`);
+  },
+
+  setPodcastFeeds: async (feeds) => {
+    set({ podcastFeeds: feeds });
+    if (window.onkyo) {
+      await window.onkyo.savePodcastFeeds(feeds);
+    }
+  },
+
+  resolveAndPlayPlaylistRow: async (playlistId, rowId, rawTitle, rawArtist) => {
+    if (!window.onkyo) return;
+    get().showToast(`正在自动匹配音源：《${rawTitle}》...`);
+    try {
+      const kw = `${rawTitle} ${rawArtist === 'Unknown Artist' ? '' : rawArtist}`.trim();
+      const hits = await window.onkyo.searchTracks(kw, undefined, 6);
+      if (hits.length > 0) {
+        const best = hits[0];
+        const next = get().playlists.map((pl) => {
+          if (pl.id !== playlistId) return pl;
+          return {
+            ...pl,
+            updatedAt: Date.now(),
+            items: pl.items.map((r) =>
+              r.rowId === rowId
+                ? {
+                    ...r,
+                    matchStatus: 'matched' as const,
+                    track: best,
+                    rawDurationMs: best.durationMs || r.rawDurationMs,
+                  }
+                : r
+            ),
+          };
+        });
+        set({ playlists: next });
+        void window.onkyo.savePlaylists(next);
+        const pl = next.find((p) => p.id === playlistId);
+        const queue = (pl?.items ?? [])
+          .map((r) => r.track)
+          .filter((x): x is TrackItem => Boolean(x));
+        await get().playTrack(best, queue.length > 0 ? queue : [best]);
+      } else {
+        get().setRematchTarget({ playlistId, rowId, rawTitle, rawArtist });
+        get().showToast(`未自动匹配到《${rawTitle}》，请手动选源`);
+      }
+    } catch {
+      get().setRematchTarget({ playlistId, rowId, rawTitle, rawArtist });
+    }
+  },
+
   setVolume: (vol) => {
-    const clamped = Math.max(0, Math.min(1, vol));
+    const clamped = Math.max(0, Math.min(1, Number(vol.toFixed(2))));
+    if (clamped > 0.01) {
+      lastNonZeroVolume = clamped;
+    }
     audioEngine.setVolume(clamped);
-    void get().updateSettings({ volume: clamped });
+    set((s) => ({ settings: { ...s.settings, volume: clamped } }));
+    if (volumeSaveTimer) clearTimeout(volumeSaveTimer);
+    volumeSaveTimer = setTimeout(() => {
+      if (window.onkyo) {
+        void window.onkyo.updateSettings({ volume: clamped });
+      }
+    }, 180);
+  },
+
+  toggleMute: () => {
+    const cur = get().settings.volume;
+    if (cur > 0.005) {
+      lastNonZeroVolume = cur;
+      get().setVolume(0);
+      get().showToast('已静音');
+    } else {
+      const restore = lastNonZeroVolume > 0.05 ? lastNonZeroVolume : 0.8;
+      get().setVolume(restore);
+      get().showToast(`音量已恢复至 ${Math.round(restore * 100)}%`);
+    }
   },
 
   cycleRepeatMode: async () => {
