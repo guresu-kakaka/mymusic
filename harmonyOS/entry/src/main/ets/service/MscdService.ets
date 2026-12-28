@@ -356,17 +356,62 @@ export async function resolveMscdAudioUrl(
   return list.length > 0 ? list[0] : '';
 }
 
-export async function fetchTrackLyrics(
-  track: TrackItem,
-  settings: AppSettings
-): Promise<LyricLine[]> {
-  if (track.pluginId === 'builtin_podcast') {
+function normLyricText(raw: string): string {
+  return (raw ?? '').toLowerCase().replace(/[\s\(\)（）\[\]【】\-\_·,，.。!！?？'"]/g, '');
+}
+
+// 去掉破折号后的影视/专辑后缀、各类括号（Live/电台/粤语版/翻自…等）与书名号，取核心歌名用于跨源匹配。
+function coreTitle(raw: string): string {
+  let text = (raw ?? '');
+  // 先取第一个破折号/竖线前的主标题，丢弃“-《你很》电影片头曲”这类描述后缀
+  const parts = text.split(/[-—–|｜]/);
+  text = parts[0] ?? text;
+  // 去各类括号及内部内容
+  text = text.replace(/[（(【\[〈「"][^（）()【】\[\]〈「」」]*[）)】\]〉」"]/g, '');
+  // 去书名号《》〈〉及内部内容
+  text = text.replace(/《[^》]*》/g, '').replace(/〈[^〉]*〉/g, '');
+  text = text.replace(/[\s\-_·,，.。!！?？]/g, '');
+  return text.trim().toLowerCase();
+}
+
+function lyricMatchScore(targetTitle: string, targetArtist: string, cand: TrackItem): number {
+  const tCore = coreTitle(targetTitle);
+  const cCore = coreTitle(cand.title);
+  if (!tCore || !cCore) {
+    return 0;
+  }
+  let score = 0;
+  if (tCore === cCore) {
+    score = 2;
+  } else if (tCore.includes(cCore) || cCore.includes(tCore)) {
+    // 较短核心词长度 >= 2，避免单字误配
+    const short = Math.min(tCore.length, cCore.length);
+    if (short >= 2) {
+      score = 1;
+    }
+  }
+  if (score === 0) {
+    return 0;
+  }
+  const aNorm = normLyricText(targetArtist);
+  const cArt = normLyricText(cand.artist);
+  if (aNorm && cArt) {
+    if (aNorm === cArt) {
+      score += 2;
+    } else if (aNorm.includes(cArt) || cArt.includes(aNorm)) {
+      score += 1;
+    }
+  }
+  return score;
+}
+
+// 按网易歌曲 id 取歌词：先直连网易歌词接口，空则回退配置的 Meting 后端。
+async function fetchLyricById(netEaseId: string, settings: AppSettings): Promise<LyricLine[]> {
+  if (!netEaseId) {
     return [];
   }
-
-  // 1. Direct NetEase lyric API
   try {
-    const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(track.id)}&lv=1&kv=1&tv=-1`;
+    const url = `https://music.163.com/api/song/lyric?id=${encodeURIComponent(netEaseId)}&lv=1&kv=1&tv=-1`;
     const res = await httpRequestText(
       url,
       http.RequestMethod.GET,
@@ -387,19 +432,64 @@ export async function fetchTrackLyrics(
       }
     }
   } catch {
-    // Try Meting LRC fallback
+    // 继续 Meting 回退
   }
 
   try {
     const metingBase = normalizeBase(settings.mscdMetingBaseUrl, 'https://api.qijieya.cn/meting/');
     const sep = metingBase.includes('?') ? '&' : '?';
-    const lrcUrl = `${metingBase}${sep}server=netease&type=lrc&id=${encodeURIComponent(track.id)}`;
+    const lrcUrl = `${metingBase}${sep}server=netease&type=lrc&id=${encodeURIComponent(netEaseId)}`;
     const res = await httpRequestText(lrcUrl, http.RequestMethod.GET, undefined, undefined, 6000);
     if (res.statusCode >= 200 && res.statusCode < 300 && res.body.trim()) {
       return parseLrc(res.body);
     }
   } catch {
-    // Ignore
+    // 忽略
+  }
+  return [];
+}
+
+export async function fetchTrackLyrics(
+  track: TrackItem,
+  settings: AppSettings
+): Promise<LyricLine[]> {
+  if (track.pluginId === 'builtin_podcast') {
+    return [];
+  }
+  console.info(`[LyricFallback] start plugin=${track.pluginId} id=${track.id} title=${track.title} artist=${track.artist}`);
+
+  // MSCD 曲目 id 即网易歌曲 id，直接按 id 取词。
+  if (track.pluginId === 'builtin_mscd') {
+    return fetchLyricById(track.id, settings);
+  }
+
+  // 非网易源（QQ音乐/酷我等）自带 id 查不到歌词：按歌名在网易曲库检索同曲，复用其歌词。
+  try {
+    console.info(`[LyricFallback] enter search fallback`);
+    const query = coreTitle(track.title) || track.title;
+    const candidates = await searchMscdTracks(query, settings, 10, 0);
+    console.info(`[LyricFallback] candidates=${candidates.length}`);
+    let best: TrackItem | null = null;
+    let bestScore = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const score = lyricMatchScore(track.title, track.artist, candidates[i]);
+      if (score > bestScore) {
+        bestScore = score;
+        best = candidates[i];
+      }
+    }
+    if (best && bestScore >= 2) {
+      console.info(`[LyricFallback] best id=${best.id} score=${bestScore}`);
+      const fallback = await fetchLyricById(best.id, settings);
+      console.info(`[LyricFallback] fallback lines=${fallback.length}`);
+      if (fallback.length > 0) {
+        return fallback;
+      }
+    } else {
+      console.info(`[LyricFallback] no match bestScore=${bestScore}`);
+    }
+  } catch (e) {
+    console.error(`[LyricFallback] error ${String(e)}`);
   }
 
   return [];

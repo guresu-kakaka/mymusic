@@ -1,7 +1,7 @@
 import { AppSettings, MusicPlugin, PluginFeature, PluginRecord, TrackExtra, TrackItem } from '../../model/Types';
 import { StorageService } from '../../store/StorageService';
 import { resolveMscdAudioCandidates, searchMscdTracks } from '../MscdService';
-import { httpGetText, internetArchivePlugin, jamendoPlugin } from './BuiltinSources';
+import { httpGetText, internetArchivePlugin, jamendoPlugin, oiapiKuwoPlugin, vkeysTencentPlugin } from './BuiltinSources';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { LxEngine, LxMusicInfo, LxScriptMeta } from './LxEngine';
@@ -38,6 +38,8 @@ interface LxPresetManifestItem {
 const MSCd_ID = 'builtin_mscd';
 const JAMENDO_ID = 'builtin_jamendo';
 const ARCHIVE_ID = 'builtin_internet_archive';
+const VKEYS_TX_ID = 'builtin_vkeys_tencent';
+const OIAPI_KW_ID = 'builtin_oiapi_kuwo';
 const LX_PRESET_DIR = 'lx_presets';
 
 // 预置 LX 源的展示名（真实 @name 在脚本首次加载后可回写）。
@@ -93,6 +95,30 @@ function defaultRecords(): PluginRecord[] {
       code: '// builtin',
       enabled: true,
       priority: 2,
+      isBuiltin: true,
+      createdAt: now,
+      engineReady: true,
+    },
+    {
+      id: VKEYS_TX_ID,
+      name: 'QQ音乐 (Vkeys)',
+      version: '1.0.0',
+      sourceUrl: '',
+      code: '// builtin',
+      enabled: true,
+      priority: 3,
+      isBuiltin: true,
+      createdAt: now,
+      engineReady: true,
+    },
+    {
+      id: OIAPI_KW_ID,
+      name: '酷我 (OIAPI)',
+      version: '1.0.0',
+      sourceUrl: '',
+      code: '// builtin',
+      enabled: true,
+      priority: 4,
       isBuiltin: true,
       createdAt: now,
       engineReady: true,
@@ -370,6 +396,12 @@ export class PluginManager {
     if (id === ARCHIVE_ID) {
       return internetArchivePlugin;
     }
+    if (id === VKEYS_TX_ID) {
+      return vkeysTencentPlugin;
+    }
+    if (id === OIAPI_KW_ID) {
+      return oiapiKuwoPlugin;
+    }
     return null;
   }
 
@@ -561,8 +593,8 @@ export class PluginManager {
         return;
       }
       try {
-        // MSCD 走国内接口给足超时；海外源（Jamendo/IA）在无代理网络下快速失败，避免拖慢整次搜索。
-        const timeoutMs = rec.id === MSCd_ID ? 8000 : 3500;
+        // MSCD / Vkeys / OIAPI 走国内接口给足超时；海外源（Jamendo/IA）在无代理网络下快速失败，避免拖慢整次搜索。
+        const timeoutMs = rec.id === MSCd_ID || rec.id === VKEYS_TX_ID || rec.id === OIAPI_KW_ID ? 8000 : 3500;
         const items = await this.withTimeout(
           managed.plugin.searchTracks(query, page, limit),
           timeoutMs
@@ -571,7 +603,8 @@ export class PluginManager {
         if (items.length >= limit) {
           hasMore = true;
         }
-      } catch {
+      } catch (e) {
+        console.error(`[PluginSearch] ${rec.id} failed: ${e instanceof Error ? e.message : String(e)}`);
         buckets[index] = [];
       }
     }));
@@ -581,6 +614,11 @@ export class PluginManager {
         out.push(item);
       }
     }
+    const count: Record<string, number> = {};
+    for (const it of out) {
+      count[it.pluginId] = (count[it.pluginId] ?? 0) + 1;
+    }
+    console.info(`[PluginSearch] total=${out.length} byPlugin=${JSON.stringify(count)}`);
     const result: SearchAllResult = { items: out, hasMore };
     return result;
   }
@@ -632,5 +670,28 @@ export class PluginManager {
       }
     }
     return null;
+  }
+}
+
+/** 曲目 pluginId -> 列表副标题展示的音源名。 */
+export function pluginSourceLabel(pluginId: string): string {
+  switch (pluginId) {
+    case MSCd_ID:
+      return 'MSCD';
+    case JAMENDO_ID:
+      return 'Jamendo';
+    case ARCHIVE_ID:
+      return 'Archive';
+    case VKEYS_TX_ID:
+      return 'QQ音乐';
+    case OIAPI_KW_ID:
+      return '酷我';
+    case 'builtin_podcast':
+      return '播客';
+    default:
+      if (pluginId.startsWith('lx_') || pluginId.startsWith('custom_')) {
+        return '音源';
+      }
+      return pluginId || 'MSCD';
   }
 }

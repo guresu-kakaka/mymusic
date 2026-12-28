@@ -783,6 +783,27 @@ export class AudioPlayerService {
     }
   }
 
+  /**
+   * 搜索结果等非上下文列表点歌：保留当前播放队列，仅把所选曲目插入到当前曲目之后并播放。
+   * 曲目已在队列则直接定位；队列空时退化为单首播放。避免点一首搜索歌就把整表替换成搜索结果。
+   */
+  async playTrackKeepQueue(track: TrackItem, settings: AppSettings): Promise<void> {
+    if (this.queue.length === 0) {
+      await this.playTrack(track, settings);
+      return;
+    }
+    const existing = this.queue.findIndex((t) => t.id === track.id);
+    if (existing >= 0) {
+      this.queueIndex = existing;
+    } else {
+      const insertAt = this.queueIndex >= 0 ? this.queueIndex + 1 : 0;
+      this.queue.splice(insertAt, 0, track);
+      this.queueIndex = insertAt;
+    }
+    // 保留原队列与随机回退栈，仅切到新曲目；走 playTrack 不带 queueList 的分支。
+    await this.playTrack(track, settings);
+  }
+
   async togglePlayPause(forcePlay?: boolean): Promise<void> {
     const targetPlay = forcePlay !== undefined ? forcePlay : !this.isPlaying;
     // 失败/错误态下点播放：AVPlayer 处于 error，直接 play() 无效，改为重新解析当前曲目。

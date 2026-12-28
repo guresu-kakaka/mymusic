@@ -13,6 +13,7 @@ import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { promptAction } from '@kit.ArkUI';
+import { pluginSourceLabel } from '../service/plugins/PluginManager';
 
 /** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明玻璃光感。 */
 function withAlpha(hex: string, alpha: number): string {
@@ -631,7 +632,7 @@ export struct FullPlayerSheet {
                   .maxLines(1)
                   .textOverflow({ overflow: TextOverflow.Ellipsis })
                   .layoutWeight(1)
-                Text(this.isPodcast() ? '播客' : 'MSCD')
+                Text(this.isPodcast() ? '播客' : pluginSourceLabel(this.track.pluginId))
                   .fontSize(10.5)
                   .fontColor(this.theme.textSecondary)
                   .backgroundColor(this.theme.surfaceSoft)

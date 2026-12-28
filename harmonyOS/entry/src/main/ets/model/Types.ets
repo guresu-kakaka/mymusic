@@ -36,6 +36,10 @@ export interface TrackExtra {
   mediaMid?: string;
   numericId?: string | number;
   albumMid?: string;
+  // oiapi 酷我：搜索关键词 + 序号（取流按 n 解析）+ 酷我 rid
+  kw?: string;
+  pos?: number;
+  rid?: string;
 }
 
 // 本地播放行为信号：按「歌名|歌手」聚合，用于口味画像（完播/跳过/普通播放）。

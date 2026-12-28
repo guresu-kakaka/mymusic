@@ -20,7 +20,7 @@ import { AudioPlayerService, PlayerSnapshot } from '../service/AudioPlayerServic
 import { CacheService } from '../service/CacheService';
 import { promptAction } from '@kit.ArkUI';
 import { searchMscdTracks, resolveMscdAudioCandidates } from '../service/MscdService';
-import { PluginManager } from '../service/plugins/PluginManager';
+import { PluginManager, pluginSourceLabel } from '../service/plugins/PluginManager';
 import { LxEngine } from '../service/plugins/LxEngine';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
@@ -47,6 +47,7 @@ import {
   NeteaseRecommendPlaylist,
 } from '../service/PlaylistImporter';
 import { SettingsSheet } from '../components/SettingsSheet';
+import { SourcePickerSheet } from '../components/SourcePickerSheet';
 import { AppIcon } from '../components/AppIcon';
 import uiMaterial from '@ohos.arkui.uiMaterial';
 import { backDispatcher } from '../service/BackDispatcher';
@@ -352,6 +353,22 @@ function buildFeedCards(
   return cards;
 }
 
+// 同名聚类得到的原唱候选：歌手名 + 在该组结果中的出现次数。
+interface OriginalArtist {
+  artist: string;
+  count: number;
+}
+
+// 搜索结果归并组：同一首歌（同名同歌手）在不同音源下的多条结果合并为一条。
+interface SearchGroup {
+  key: string;
+  title: string;
+  artist: string;
+  coverUrl: string;
+  sources: TrackItem[];
+  primary: TrackItem;
+}
+
 @Entry
 @Component
 struct Index {
@@ -401,7 +418,13 @@ struct Index {
   @State searchLoadingMore: boolean = false;
   @State searchPage: number = 0;
   @State searchHasMore: boolean = true;
+  @State searchGroups: SearchGroup[] = [];
+  @State sourcePickerVisible: boolean = false;
+  @State sourcePickerGroup: SearchGroup | null = null;
+  @State sourcePickerSources: TrackItem[] = [];
   @State searchHistory: string[] = [];
+  // 同名聚类得到的原唱候选歌手（normTitle -> OriginalArtist），非响应式，随搜索结果一起刷新。
+  private originalArtists: Map<string, OriginalArtist> = new Map<string, OriginalArtist>();
   @State cachedTracks: CachedTrack[] = [];
   @State cachingId: string = '';
   @State cacheProgress: number = 0;
@@ -544,6 +567,10 @@ struct Index {
     }
     if (this.cacheSheetVisible) {
       this.cacheSheetVisible = false;
+      return true;
+    }
+    if (this.sourcePickerVisible) {
+      this.sourcePickerVisible = false;
       return true;
     }
     // 3. 一级全屏覆盖层（播放器可盖在歌单详情之上，故先判播放器）。
@@ -1090,6 +1117,197 @@ struct Index {
     this.feedRight = right;
   }
 
+  // 标题规范化：去掉括号内容与常见分隔符，用于同名聚类。
+  private normalizeTitle(title: string): string {
+    return (title || '')
+      .replace(/[（(【\[][^）)】\]]*[）)】\]]/g, '')
+      .replace(/[\s·_\-.,!！?？·]/g, '')
+      .toLowerCase();
+  }
+
+  // 取主歌手（多人合唱取第一段），归一化用于同源比对。
+  private mainArtist(artist: string): string {
+    return (artist || '').split(/[/、,，]/)[0].trim().toLowerCase();
+  }
+
+  // 启发式判定标题是否为原版（无现场/翻唱/伴奏/各乐器或曲风版本后缀）。
+  private isNonCoverTitle(title: string): boolean {
+    const t = (title || '').trim();
+    if (!t) {
+      return false;
+    }
+    const lower = t.toLowerCase();
+    const versionKeywords = [
+      'live', '现场', '演唱会', '翻唱', 'cover', '伴奏', '纯音乐', 'instrumental',
+      'remix', 'dj', '男声', '女声', '男生', '女生', '合唱', '齐唱', '钢琴', '吉他',
+      '古筝', '弦乐', '古风', '民谣', '摇滚', '电子', '说唱', '戏曲', '改编', '铃声',
+      '加速', '慢速', 'demo', '重制', '发烧', '串烧', '哼唱', '口哨', '搞笑', '方言',
+      '童谣', '儿歌', '动画', '主题曲', '片尾曲', '插曲', '纯享', '慢板', '轻快版',
+      '国语版', '粤语版', '英文版', '中文版', '伴奏版', '独奏', '原唱',
+      '古诗', '儿童', '少儿', '课本', '教材', '朗诵', '诵读', '改编版',
+      '粤语', '国语', '英语', '日语', '韩语', '闽南语', '台语'
+    ];
+    for (const kw of versionKeywords) {
+      if (lower.includes(kw)) {
+        return false;
+      }
+    }
+    // 括号内标注“××版”（原版除外）也视为改编版本。
+    const segments = t.match(/[（(【\[][^）)】\]]*[）)】\]]/g) ?? [];
+    for (const seg of segments) {
+      if (seg.includes('版') && !seg.includes('原版')) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // 同名聚类统计主歌手频次，取每组最高频歌手作为“原唱候选”。
+  // 公益音源未返回原唱字段，原唱条目通常在结果中出现次数最多，以此近似；
+  // 同组仅 1 条（孤本/无关结果）不足以判定原唱，不予标记。
+  private computeOriginalArtists(items: TrackItem[]): Map<string, OriginalArtist> {
+    const groups = new Map<string, Map<string, number>>();
+    for (const it of items) {
+      const key = this.normalizeTitle(it.title);
+      const ar = this.mainArtist(it.artist);
+      if (!key || !ar) {
+        continue;
+      }
+      let bucket = groups.get(key);
+      if (!bucket) {
+        bucket = new Map<string, number>();
+        groups.set(key, bucket);
+      }
+      bucket.set(ar, (bucket.get(ar) ?? 0) + 1);
+    }
+    const result = new Map<string, OriginalArtist>();
+    groups.forEach((bucket, key) => {
+      let best = '';
+      let bestN = 0;
+      bucket.forEach((n, ar) => {
+        if (n > bestN) {
+          bestN = n;
+          best = ar;
+        }
+      });
+      if (bestN >= 2) {
+        result.set(key, { artist: best, count: bestN });
+      }
+    });
+    return result;
+  }
+
+  // 原唱标签：标题非翻唱版本，且主歌手与同名聚类的最高频（原唱候选）一致。
+  private showOriginalBadge(track: TrackItem): boolean {
+    if (!this.isNonCoverTitle(track.title)) {
+      return false;
+    }
+    const key = this.normalizeTitle(track.title);
+    const orig = this.originalArtists.get(key);
+    return !!orig && this.mainArtist(track.artist) === orig.artist;
+  }
+
+  // 按音源分桶后轮询交错，避免单一源（如 MSCD）把其他源结果压到底部。
+  private interleaveBySource(items: TrackItem[]): TrackItem[] {
+    const buckets = new Map<string, TrackItem[]>();
+    for (const it of items) {
+      const k = it.pluginId || 'builtin_mscd';
+      let bucket = buckets.get(k);
+      if (!bucket) {
+        bucket = [];
+        buckets.set(k, bucket);
+      }
+      bucket.push(it);
+    }
+    const lists = Array.from(buckets.values());
+    const out: TrackItem[] = [];
+    let pushed = true;
+    while (pushed) {
+      pushed = false;
+      for (const list of lists) {
+        const head = list.shift();
+        if (head) {
+          out.push(head);
+          pushed = true;
+        }
+      }
+    }
+    return out;
+  }
+
+  // 稳定排序：原版候选置顶（桶内按音源交错），其余版本在后。
+  private sortOriginalFirst(items: TrackItem[]): TrackItem[] {
+    const originals: TrackItem[] = [];
+    const others: TrackItem[] = [];
+    for (const it of items) {
+      if (this.isNonCoverTitle(it.title)) {
+        originals.push(it);
+      } else {
+        others.push(it);
+      }
+    }
+    return this.interleaveBySource(originals).concat(this.interleaveBySource(others));
+  }
+
+  // 把同名同歌手、仅音源不同的结果合并为一条，保留首次出现顺序。
+  private mergeSearchGroups(items: TrackItem[]): SearchGroup[] {
+    const order: string[] = [];
+    const map = new Map<string, SearchGroup>();
+    for (const it of items) {
+      const key = this.normalizeTitle(it.title) + '|' + this.mainArtist(it.artist);
+      if (key === '|') {
+        continue;
+      }
+      let group = map.get(key);
+      if (!group) {
+        group = {
+          key: key,
+          title: it.title,
+          artist: it.artist,
+          coverUrl: it.coverUrl,
+          sources: [],
+          primary: it,
+        };
+        map.set(key, group);
+        order.push(key);
+      }
+      group.sources.push(it);
+      if (!group.coverUrl && it.coverUrl) {
+        group.coverUrl = it.coverUrl;
+      }
+    }
+    return order.map((k) => map.get(k) as SearchGroup);
+  }
+
+  // 搜索结果副标题：歌手 + 音源名；多音源时列出音源并标注数量。
+  private searchGroupSubtitle(group: SearchGroup): string {
+    const labels = Array.from(new Set(group.sources.map((s: TrackItem) => pluginSourceLabel(s.pluginId))));
+    if (group.sources.length > 1) {
+      return `${group.artist} · ${labels.join('/')} · ${group.sources.length}个音源`;
+    }
+    return `${group.artist} · ${labels[0] ?? ''}`;
+  }
+
+  // 点击搜索结果：单音源直接播放；多音源打开底部音源选择弹层。
+  private onSearchGroupTap(group: SearchGroup): void {
+    if (group.sources.length <= 1) {
+      this.playTrackKeepQueue(group.primary);
+      this.setFullPlayerVisible(true);
+      return;
+    }
+    this.sourcePickerGroup = group;
+    this.sourcePickerSources = group.sources.slice();
+    this.sourcePickerVisible = true;
+  }
+
+  // 弹层内选定某个音源后播放。
+  private pickSource(src: TrackItem): void {
+    this.sourcePickerVisible = false;
+    this.sourcePickerSources = [];
+    this.playTrackKeepQueue(src);
+    this.setFullPlayerVisible(true);
+  }
+
   private async runSearch(): Promise<void> {
     const q = this.searchQuery.trim();
     if (!q) {
@@ -1101,10 +1319,13 @@ struct Index {
     this.searchHasMore = true;
     try {
       const result = await PluginManager.getInstance().searchAll(q, this.settings, SEARCH_PAGE_SIZE, 1);
-      this.searchResults = result.items;
+      this.originalArtists = this.computeOriginalArtists(result.items);
+      this.searchResults = this.sortOriginalFirst(result.items);
+      this.searchGroups = this.mergeSearchGroups(this.searchResults);
       this.searchHasMore = result.hasMore;
     } catch {
       this.searchResults = [];
+      this.searchGroups = [];
       this.searchHasMore = false;
     } finally {
       this.searching = false;
@@ -1135,7 +1356,9 @@ struct Index {
           existing.add(items[i].id);
         }
       }
-      this.searchResults = merged;
+      this.originalArtists = this.computeOriginalArtists(merged);
+      this.searchResults = this.sortOriginalFirst(merged);
+      this.searchGroups = this.mergeSearchGroups(this.searchResults);
       this.searchPage = nextPage;
       this.searchHasMore = result.hasMore;
     } catch {
@@ -1158,6 +1381,11 @@ struct Index {
 
   private playTrack(track: TrackItem, list?: TrackItem[]): void {
     void AudioPlayerService.getInstance().playTrack(track, this.settings, list);
+  }
+
+  // 搜索结果点歌：保留当前歌单队列，仅把所选歌曲插入当前曲目之后，不整表替换队列。
+  private playTrackKeepQueue(track: TrackItem): void {
+    void AudioPlayerService.getInstance().playTrackKeepQueue(track, this.settings);
   }
 
   // 关闭跟随用单一 themeId；开启跟随则按系统深浅取 lightThemeId/darkThemeId。
@@ -1867,6 +2095,8 @@ struct Index {
       if (!v) {
         this.searchQuery = '';
         this.searchResults = [];
+        this.searchGroups = [];
+        this.originalArtists = new Map<string, OriginalArtist>();
         this.searching = false;
         this.searchLoadingMore = false;
         this.searchPage = 0;
@@ -2617,6 +2847,7 @@ struct Index {
       .constraintSize({ maxHeight: '64%' })
       .backgroundColor(this.theme.surface)
       .borderRadius({ topLeft: 26, topRight: 26 })
+      .zIndex(1)
       .transition(
         TransitionEffect.move(TransitionEdge.BOTTOM)
           .animation({ duration: 280, curve: Curve.EaseOut })
@@ -2697,40 +2928,50 @@ struct Index {
           } else if (this.searchResults.length === 0) {
             this.searchEmptyView()
           } else {
-            List({ space: 8 }) {
-              ForEach(this.searchResults, (track: TrackItem) => {
+            List({ space: 0 }) {
+              ForEach(this.searchGroups, (group: SearchGroup) => {
                 ListItem() {
                   Row({ space: 12 }) {
-                    Image(track.coverUrl)
-                      .width(48)
-                      .height(48)
-                      .borderRadius(10)
+                    Image(group.coverUrl)
+                      .width(46)
+                      .height(46)
+                      .borderRadius(8)
                       .backgroundColor(this.theme.surfaceSoft)
                     Column({ space: 3 }) {
-                      Text(track.title)
-                        .fontSize(14.5)
-                        .fontWeight(FontWeight.Bold)
-                        .fontColor(this.theme.textPrimary)
-                        .maxLines(1)
-                      Text(`${track.artist} · MSCD`)
+                      Row({ space: 6 }) {
+                        Text(group.title)
+                          .fontSize(15)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.theme.textPrimary)
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          .layoutWeight(1)
+                        if (this.showOriginalBadge(group.primary)) {
+                          Text('原唱')
+                            .fontSize(10)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor(this.theme.primary)
+                            .backgroundColor(this.theme.primarySoft)
+                            .borderRadius(4)
+                            .padding({ left: 5, right: 5, top: 1, bottom: 1 })
+                        }
+                      }
+                      Text(this.searchGroupSubtitle(group))
                         .fontSize(12)
                         .fontColor(this.theme.textSecondary)
                         .maxLines(1)
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
                     }
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
                   }
                   .width('100%')
-                  .padding(11)
-                  .backgroundColor(this.theme.surface)
-                  .borderRadius(this.theme.radiusCard)
-                  .border({ width: 1, color: this.theme.border })
+                  .padding({ left: 12, right: 12, top: 11, bottom: 11 })
                   .onClick(() => {
-                    this.playTrack(track, this.searchResults);
-                    this.setFullPlayerVisible(true);
+                    this.onSearchGroupTap(group);
                   })
                 }
-              })
+              }, (group: SearchGroup) => group.key)
 
               if (this.searchResults.length > 0) {
                 ListItem() {
@@ -3731,6 +3972,18 @@ struct Index {
 
       if (this.cacheSheetVisible) {
         this.cacheManagerSheet()
+      }
+
+      if (this.sourcePickerVisible) {
+        SourcePickerSheet({
+          title: this.sourcePickerGroup ? this.sourcePickerGroup.title : '选择音源',
+          sources: this.sourcePickerSources,
+          theme: this.theme,
+          onPick: (src: TrackItem) => this.pickSource(src),
+          onClose: () => {
+            this.sourcePickerVisible = false;
+          },
+        })
       }
 
       // EVA-01 Boot Splash
