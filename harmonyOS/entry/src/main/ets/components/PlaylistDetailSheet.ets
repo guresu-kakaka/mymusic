@@ -112,6 +112,10 @@ export struct PlaylistDetailSheet {
   onAddToFavorites: (tracks: TrackItem[]) => void = () => {};
   onAddTracksToPlaylist: (tracks: TrackItem[], playlistId: string) => void = () => {};
 
+  // 自建歌单“添加歌曲”候选：我喜欢 / 最近播放。
+  @Prop candidateFavorites: TrackItem[] = [];
+  @Prop candidateRecent: TrackItem[] = [];
+
   @StorageProp('safeTopVp') safeTopVp: number = 0;
   @StorageProp('safeBottomVp') safeBottomVp: number = 0;
   @State rematchRow: PlaylistTrackRow | null = null;
@@ -119,6 +123,9 @@ export struct PlaylistDetailSheet {
   @State addRow: PlaylistTrackRow | null = null;
   @State addSheetOpen: boolean = false;
   @State addBatchTracks: TrackItem[] = [];
+  // “添加歌曲”多选弹层：候选来自我喜欢 / 最近播放。
+  @State addTracksOpen: boolean = false;
+  @State addTracksSelected: string[] = [];
   // 多选模式：选中曲目 id 集合。
   @State multiSelect: boolean = false;
   @State selectedIds: string[] = [];
@@ -262,6 +269,120 @@ export struct PlaylistDetailSheet {
     this.addSheetOpen = false;
     this.addRow = null;
     this.addBatchTracks = [];
+  }
+
+  // ---- 自建歌单：从“我喜欢 / 最近播放”多选添加歌曲 ----
+
+  private existingTrackIds(): Set<string> {
+    const ids: Set<string> = new Set();
+    for (const row of this.playlist.items) {
+      if (row.track && row.track.id) {
+        ids.add(row.track.id);
+      }
+    }
+    return ids;
+  }
+
+  private favoriteCandidates(): TrackItem[] {
+    const exist = this.existingTrackIds();
+    return this.candidateFavorites.filter((t: TrackItem) => t && t.id && !exist.has(t.id));
+  }
+
+  private recentCandidates(): TrackItem[] {
+    const exist = this.existingTrackIds();
+    const favIds: Set<string> = new Set(this.favoriteCandidates().map((t: TrackItem) => t.id));
+    return this.candidateRecent.filter((t: TrackItem) => t && t.id && !exist.has(t.id) && !favIds.has(t.id));
+  }
+
+  private openAddTracksSheet(): void {
+    this.addTracksSelected = [];
+    this.addTracksOpen = true;
+  }
+
+  private closeAddTracksSheet(): void {
+    this.addTracksOpen = false;
+    this.addTracksSelected = [];
+  }
+
+  private isAddTrackSelected(id: string): boolean {
+    return this.addTracksSelected.indexOf(id) >= 0;
+  }
+
+  private toggleAddTrack(id: string): void {
+    const idx = this.addTracksSelected.indexOf(id);
+    if (idx >= 0) {
+      this.addTracksSelected.splice(idx, 1);
+    } else {
+      this.addTracksSelected.push(id);
+    }
+  }
+
+  private selectedCandidateTracks(): TrackItem[] {
+    const all: TrackItem[] = this.favoriteCandidates().concat(this.recentCandidates());
+    const sel: TrackItem[] = [];
+    for (const t of all) {
+      if (this.isAddTrackSelected(t.id)) {
+        sel.push(t);
+      }
+    }
+    return sel;
+  }
+
+  private confirmAddTracks(): void {
+    const tracks = this.selectedCandidateTracks();
+    if (tracks.length === 0) {
+      promptAction.showToast({ message: '先选择要加入的歌曲', duration: 1500 });
+      return;
+    }
+    this.onAddTracksToPlaylist(tracks, this.playlist.id);
+    this.closeAddTracksSheet();
+  }
+
+  @Builder
+  private addTrackRow(t: TrackItem) {
+    Row({ space: 12 }) {
+      Column() {
+        if (this.isAddTrackSelected(t.id)) {
+          AppIcon({ iconResource: $r('app.media.ic_check'), iconSize: 14, iconColor: this.theme.textOnPrimary })
+        }
+      }
+      .width(22)
+      .height(22)
+      .borderRadius(11)
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(this.isAddTrackSelected(t.id) ? this.theme.primary : this.theme.surfaceSoft)
+      .border({ width: this.isAddTrackSelected(t.id) ? 0 : 1, color: this.theme.border })
+
+      Column() {
+        AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 18, iconColor: this.theme.primary })
+      }
+      .width(40)
+      .height(40)
+      .borderRadius(10)
+      .backgroundColor(this.theme.primarySoft)
+      .justifyContent(FlexAlign.Center)
+
+      Column({ space: 2 }) {
+        Text(t.title)
+          .fontSize(14)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.theme.textPrimary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+        Text(t.artist)
+          .fontSize(11.5)
+          .fontColor(this.theme.textSecondary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .padding(10)
+    .backgroundColor(this.theme.surfaceSoft)
+    .borderRadius(12)
+    .onClick(() => this.toggleAddTrack(t.id))
   }
 
   private addSheetTitle(): string {
@@ -626,7 +747,7 @@ export struct PlaylistDetailSheet {
     return id.replace(/[^A-Za-z0-9_-]/g, '_');
   }
 
-  // 把相册临时 URI 拷贝到私有目录，返回可持久化的私有绝对路径；拷贝失败回退原 URI。
+  // 把相册临时 URI 拷贝到私有目录，返回可持久化的私有绝对路径；拷贝失败抛异常由调用方提示。
   private async persistPlaylistCover(photoUri: string, playlistId: string): Promise<string> {
     const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const dir = this.coverDir(ctx);
@@ -636,6 +757,18 @@ export struct PlaylistDetailSheet {
     let ext = dot > 0 ? seg.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '') : 'jpg';
     ext = ext.length > 0 && ext.length <= 4 ? ext : 'jpg';
     const dst = `${dir}/${this.sanitizeCoverId(playlistId)}.${ext}`;
+
+    // 首选：系统级拷贝，源支持相册 file://media URI。
+    try {
+      await fs.copyFile(photoUri, dst, 0);
+      if (fs.accessSync(dst)) {
+        return dst;
+      }
+    } catch (copyErr) {
+      // 落到 fd 手动拷贝兜底。
+    }
+
+    // 兜底：fd 循环读写。
     let srcFd = -1;
     let dstFd = -1;
     try {
@@ -646,7 +779,10 @@ export struct PlaylistDetailSheet {
       while ((readLen = fs.readSync(srcFd, buffer)) > 0) {
         fs.writeSync(dstFd, buffer, { length: readLen });
       }
-      return dst;
+      if (fs.accessSync(dst)) {
+        return dst;
+      }
+      throw new Error('封面文件未生成');
     } finally {
       if (srcFd >= 0) { try { fs.closeSync(srcFd); } catch { } }
       if (dstFd >= 0) { try { fs.closeSync(dstFd); } catch { } }
@@ -690,11 +826,12 @@ export struct PlaylistDetailSheet {
         return;
       }
       // 临时相册 URI 不落盘无法持久显示，先拷贝到私有目录再保存稳定路径。
-      let coverPath: string = result.photoUris[0];
+      let coverPath: string;
       try {
         coverPath = await this.persistPlaylistCover(result.photoUris[0], this.playlist.id);
-      } catch {
-        // 落盘失败时保留原临时 URI，由加载侧回退拼贴。
+      } catch (persistErr) {
+        promptAction.showToast({ message: '封面保存失败，请重试', duration: 1800 });
+        return;
       }
       const updated: UserPlaylist = {
         id: this.playlist.id,
@@ -711,7 +848,8 @@ export struct PlaylistDetailSheet {
       this.onUpdatePlaylist(updated);
     } catch (e) {
       // 用户取消返回空结果时静默；真正异常（选择器未拉起/权限等）给提示便于定位。
-      promptAction.showToast({ message: '选图失败，请重试', duration: 1800 });
+      const msg = e instanceof Error ? e.message : String(e);
+      promptAction.showToast({ message: `选图失败：${msg}`, duration: 2200 });
     }
   }
 
@@ -723,83 +861,98 @@ export struct PlaylistDetailSheet {
         .height('100%')
         .objectFit(ImageFit.Cover)
         .backgroundColor(this.theme.primarySoft)
+        .onClick(() => this.onCoverTap())
     } else {
       Column()
         .layoutWeight(1)
         .height('100%')
         .backgroundColor(this.theme.primarySoft)
+        .onClick(() => this.onCoverTap())
+    }
+  }
+
+  // 非虚拟歌单：点击封面从相册选图。
+  private onCoverTap(): void {
+    if (!this.simpleMode) {
+      void this.pickAndApplyCover();
     }
   }
 
   @Builder
   coverHeader() {
-    Stack({ alignContent: Alignment.BottomStart }) {
-      if (!this.simpleMode && this.coverImageUrl()) {
-        Image(this.coverImageUrl())
+    Column() {
+      Stack({ alignContent: Alignment.BottomStart }) {
+        if (!this.simpleMode && this.coverImageUrl()) {
+          Image(this.coverImageUrl())
+            .width('100%')
+            .height(300)
+            .objectFit(ImageFit.Cover)
+            .backgroundColor(this.theme.primarySoft)
+            .onClick(() => this.onCoverTap())
+        } else if (this.collageCovers().length >= 1) {
+          Column({ space: 2 }) {
+            Row({ space: 2 }) {
+              this.collageCell(0)
+              this.collageCell(1)
+              this.collageCell(2)
+            }
+            .layoutWeight(1)
+            Row({ space: 2 }) {
+              this.collageCell(3)
+              this.collageCell(4)
+              this.collageCell(5)
+            }
+            .layoutWeight(1)
+            Row({ space: 2 }) {
+              this.collageCell(6)
+              this.collageCell(7)
+              this.collageCell(8)
+            }
+            .layoutWeight(1)
+          }
           .width('100%')
           .height(300)
-          .objectFit(ImageFit.Cover)
+          .onClick(() => this.onCoverTap())
+        } else {
+          Column() {
+            AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 56, iconColor: this.theme.primary })
+          }
+          .width('100%')
+          .height(300)
+          .justifyContent(FlexAlign.Center)
           .backgroundColor(this.theme.primarySoft)
-      } else if (this.collageCovers().length >= 1) {
-        Column({ space: 2 }) {
-          Row({ space: 2 }) {
-            this.collageCell(0)
-            this.collageCell(1)
-            this.collageCell(2)
-          }
-          .layoutWeight(1)
-          Row({ space: 2 }) {
-            this.collageCell(3)
-            this.collageCell(4)
-            this.collageCell(5)
-          }
-          .layoutWeight(1)
-          Row({ space: 2 }) {
-            this.collageCell(6)
-            this.collageCell(7)
-            this.collageCell(8)
-          }
-          .layoutWeight(1)
+          .onClick(() => this.onCoverTap())
         }
-        .width('100%')
-        .height(300)
-      } else {
-        Column() {
-          AppIcon({ iconResource: $r('app.media.ic_playlist'), iconSize: 56, iconColor: this.theme.primary })
-        }
-        .width('100%')
-        .height(300)
-        .justifyContent(FlexAlign.Center)
-        .backgroundColor(this.theme.primarySoft)
+
+        // 顶部压暗渐变，保证状态栏与返回键可读。
+        Column()
+          .width('100%')
+          .height(this.safeTopVp + 58)
+          .linearGradient({
+            direction: GradientDirection.Bottom,
+            colors: [['rgba(0,0,0,0.42)', 0], ['rgba(0,0,0,0)', 1]],
+          })
+          .position({ x: 0, y: 0 })
+          .hitTestBehavior(HitTestMode.None)
+
+        // 底部过渡到页面底色，封面与信息区柔和衔接。
+        Column()
+          .width('100%')
+          .height(110)
+          .linearGradient({
+            direction: GradientDirection.Bottom,
+            colors: [[withAlpha(this.theme.bgBase, 0), 0], [this.theme.bgBase, 1]],
+          })
+          .position({ x: 0, y: 190 })
+          .hitTestBehavior(HitTestMode.None)
       }
-
-      // 顶部压暗渐变，保证状态栏与返回键可读。
-      Column()
-        .width('100%')
-        .height(this.safeTopVp + 58)
-        .linearGradient({
-          direction: GradientDirection.Bottom,
-          colors: [['rgba(0,0,0,0.42)', 0], ['rgba(0,0,0,0)', 1]],
-        })
-        .position({ x: 0, y: 0 })
-
-      // 底部过渡到页面底色，封面与信息区柔和衔接。
-      Column()
-        .width('100%')
-        .height(110)
-        .linearGradient({
-          direction: GradientDirection.Bottom,
-          colors: [[withAlpha(this.theme.bgBase, 0), 0], [this.theme.bgBase, 1]],
-        })
-        .position({ x: 0, y: 190 })
+      .width('100%')
+      .height(300)
     }
     .width('100%')
     .height(300)
-    .onClick(() => {
-      if (!this.simpleMode) {
-        this.pickAndApplyCover();
-      }
-    })
+    .backgroundColor(this.theme.primarySoft)
+    .onClick(() => this.onCoverTap())
   }
 
   @Builder
@@ -851,6 +1004,30 @@ export struct PlaylistDetailSheet {
         })
 
         if (!this.simpleMode) {
+          if (this.playlist.originPlatform === 'local') {
+            Row() {
+              AppIcon({ iconResource: $r('app.media.ic_upload'), iconSize: 21, iconColor: this.theme.textSecondary })
+            }
+            .width(44)
+            .height(44)
+            .borderRadius(22)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(this.theme.surface)
+            .border({ width: 1, color: this.theme.border })
+            .onClick(() => this.onCoverTap())
+
+            Row() {
+              AppIcon({ iconResource: $r('app.media.ic_plus'), iconSize: 21, iconColor: this.theme.textSecondary })
+            }
+            .width(44)
+            .height(44)
+            .borderRadius(22)
+            .justifyContent(FlexAlign.Center)
+            .backgroundColor(this.theme.surface)
+            .border({ width: 1, color: this.theme.border })
+            .onClick(() => this.openAddTracksSheet())
+          }
+
           Row() {
             AppIcon({
               iconResource: this.isFavPlaylist() ? $r('app.media.ic_heart') : $r('app.media.ic_heart_outline'),
@@ -1130,11 +1307,11 @@ export struct PlaylistDetailSheet {
     .width('100%')
   }
 
-  // 与首页 Dock 一致的官方沉浸液态玻璃：THIN 材质 + 低透明度染色。
+  // 与首页 Dock 一致的官方沉浸液态玻璃：ULTRA_THIN 强透明档位 + 低透明度染色。
   private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
     return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.10),
       colorInvert: false,
       applyShadow: false,
       interactive: true,
@@ -1207,6 +1384,23 @@ export struct PlaylistDetailSheet {
     .borderRadius(22)
     .clip(true)
     .systemMaterial(this.dockGlassMaterial())
+    .backdropBlur(10)
+    .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.10))
+    .linearGradient({
+      direction: GradientDirection.Top,
+      colors: [
+        [withAlpha('#FFFFFF', this.theme.isDark ? 0.16 : 0.30), 0.0],
+        [withAlpha('#FFFFFF', this.theme.isDark ? 0.05 : 0.09), 0.5],
+        [withAlpha('#FFFFFF', 0.0), 1.0],
+      ],
+    })
+    .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.14 : 0.45) })
+    .shadow({
+      radius: 14,
+      color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
+      offsetX: 0,
+      offsetY: 5,
+    })
     .onClick(() => {
       if (this.currentTrack) {
         this.onOpenPlayer();
@@ -1281,10 +1475,17 @@ export struct PlaylistDetailSheet {
         }
         .width('100%')
         .borderRadius(22)
-        // 与首页 Dock 完全一致：外层 14 模糊 + 低透明底色，内层再叠官方液态玻璃，
-        // 保证歌曲从后方穿过时播放条文字仍清晰。
-        .backdropBlur(14)
-        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
+        // 与首页 Dock 完全一致：弱模糊保留轮廓 + 顶部镜面高光，呈透明玻璃片质感。
+        .backdropBlur(8)
+        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.12 : 0.14))
+        .linearGradient({
+          direction: GradientDirection.Top,
+          colors: [
+            [withAlpha('#FFFFFF', this.theme.isDark ? 0.22 : 0.32), 0.0],
+            [withAlpha('#FFFFFF', this.theme.isDark ? 0.06 : 0.10), 0.5],
+            [withAlpha('#FFFFFF', 0.0), 1.0],
+          ],
+        })
         .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.70) })
         .shadow({
           radius: 18,
@@ -1363,8 +1564,14 @@ export struct PlaylistDetailSheet {
         }
         .width('100%')
         .padding({ left: 20, right: 20, bottom: 12 + this.safeBottomVp, top: 12 })
-        .backgroundColor(this.theme.surfaceElevated)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+          colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+          adaptiveColor: AdaptiveColor.AVERAGE,
+          scale: 1.0,
+        })
+        .backgroundColor(withAlpha(this.theme.surfaceElevated, this.theme.isDark ? 0.40 : 0.56))
         .border({ width: { top: 1 }, color: this.theme.borderStrong })
+        .clip(true)
         .transition(
           TransitionEffect.translate({ y: 60 })
             .combine(TransitionEffect.opacity(0))
@@ -1498,8 +1705,14 @@ export struct PlaylistDetailSheet {
         }
         .width('100%')
         .padding({ left: 16, right: 16, top: 16, bottom: 16 + this.safeBottomVp })
-        .backgroundColor(this.theme.surfaceElevated)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+          colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+          adaptiveColor: AdaptiveColor.AVERAGE,
+          scale: 1.0,
+        })
+        .backgroundColor(withAlpha(this.theme.surfaceElevated, this.theme.isDark ? 0.40 : 0.56))
         .border({ width: { top: 1 }, color: this.theme.borderStrong })
+        .clip(true)
         .transition(
           TransitionEffect.translate({ y: 60 })
             .combine(TransitionEffect.opacity(0))
@@ -1514,6 +1727,7 @@ export struct PlaylistDetailSheet {
             .width('100%')
             .height('100%')
             .backgroundColor('rgba(24,18,48,0.45)')
+            .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
             .onClick(() => {
               this.closeAddSheet();
             })
@@ -1600,13 +1814,128 @@ export struct PlaylistDetailSheet {
           }
           .width('86%')
           .padding(20)
-          .backgroundColor(this.theme.surface)
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+            colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+            adaptiveColor: AdaptiveColor.AVERAGE,
+            scale: 1.0,
+          })
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
           .borderRadius(22)
           .border({ width: 1, color: this.theme.border })
+          .clip(true)
+          .transition(
+            TransitionEffect.translate({ y: 24 })
+              .combine(TransitionEffect.opacity(0))
+              .animation({ duration: 260, curve: Curve.EaseOut })
+          )
         }
         .width('100%')
         .height('100%')
-        .transition(TransitionEffect.OPACITY)
+        .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
+      }
+
+      // 自建歌单：从“我喜欢 / 最近播放”多选添加歌曲。
+      if (this.addTracksOpen) {
+        Stack() {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('rgba(24,18,48,0.45)')
+            .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
+            .onClick(() => this.closeAddTracksSheet())
+
+          Column({ space: 14 }) {
+            Row({ space: 8 }) {
+              Text('添加歌曲')
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.theme.textPrimary)
+              Blank()
+              Text(this.addTracksSelected.length > 0 ? `已选 ${this.addTracksSelected.length} 首` : '')
+                .fontSize(12)
+                .fontColor(this.theme.textSecondary)
+            }
+            .width('100%')
+
+            if (this.favoriteCandidates().length === 0 && this.recentCandidates().length === 0) {
+              Text('我喜欢和最近播放中暂无可添加的歌曲')
+                .fontSize(13)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+                .textAlign(TextAlign.Center)
+                .padding({ top: 20, bottom: 20 })
+            } else {
+              Scroll() {
+                Column({ space: 14 }) {
+                  if (this.favoriteCandidates().length > 0) {
+                    Text('我喜欢')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.theme.textSecondary)
+                      .width('100%')
+                    ForEach(this.favoriteCandidates(), (t: TrackItem) => {
+                      this.addTrackRow(t)
+                    }, (t: TrackItem) => t.id)
+                  }
+                  if (this.recentCandidates().length > 0) {
+                    Text('最近播放')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor(this.theme.textSecondary)
+                      .width('100%')
+                    ForEach(this.recentCandidates(), (t: TrackItem) => {
+                      this.addTrackRow(t)
+                    }, (t: TrackItem) => t.id)
+                  }
+                }
+                .width('100%')
+              }
+              .height(280)
+            }
+
+            Row({ space: 10 }) {
+              Text('取消')
+                .layoutWeight(1)
+                .height(42)
+                .textAlign(TextAlign.Center)
+                .fontSize(14)
+                .fontColor(this.theme.textSecondary)
+                .backgroundColor(this.theme.surfaceSoft)
+                .borderRadius(this.theme.radiusPill)
+                .onClick(() => this.closeAddTracksSheet())
+              Text(`加入 ${this.addTracksSelected.length} 首`)
+                .layoutWeight(1)
+                .height(42)
+                .textAlign(TextAlign.Center)
+                .fontSize(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(this.theme.textOnPrimary)
+                .backgroundColor(this.theme.primary)
+                .borderRadius(this.theme.radiusPill)
+                .onClick(() => this.confirmAddTracks())
+            }
+            .width('100%')
+          }
+          .width('86%')
+          .padding(20)
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+            colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+            adaptiveColor: AdaptiveColor.AVERAGE,
+            scale: 1.0,
+          })
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
+          .borderRadius(22)
+          .border({ width: 1, color: this.theme.border })
+          .clip(true)
+          .transition(
+            TransitionEffect.translate({ y: 24 })
+              .combine(TransitionEffect.opacity(0))
+              .animation({ duration: 260, curve: Curve.EaseOut })
+          )
+        }
+        .width('100%')
+        .height('100%')
+        .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
       }
     }
     .width('100%')

@@ -57,7 +57,7 @@ interface CatRect {
   w: number;
 }
 
-const HOME_CATEGORIES: string[] = ['推荐', '播客', '华语', '欧美', '日语', '动漫'];
+const HOME_CATEGORIES: string[] = ['推荐', '华语', '欧美', '日语', '动漫'];
 
 const SEARCH_PAGE_SIZE: number = 20;
 
@@ -378,7 +378,7 @@ struct Index {
   @StorageProp('systemDark') @Watch('onSystemDarkChange') systemDark: boolean = false;
   @State settings: AppSettings = DEFAULT_SETTINGS;
   @State theme: ThemePalette = getThemeById('eva01');
-  @State rootTab: 'home' | 'mine' = 'home';
+  @State rootTab: 'home' | 'podcast' | 'mine' = 'home';
   @State homeCatIndex: number = 0;
   // 列表是否已向下滚动：仅滚动时启用顶部磨砂，静止时保持紧凑清晰。
   @State topScrolled: boolean = false;
@@ -422,6 +422,9 @@ struct Index {
   @State sourcePickerVisible: boolean = false;
   @State sourcePickerGroup: SearchGroup | null = null;
   @State sourcePickerSources: TrackItem[] = [];
+  // 搜索结果/曲目行快捷“加入歌单”选择弹层。
+  @State addToPlaylistVisible: boolean = false;
+  @State addToPlaylistTracks: TrackItem[] = [];
   @State searchHistory: string[] = [];
   // 同名聚类得到的原唱候选歌手（normTitle -> OriginalArtist），非响应式，随搜索结果一起刷新。
   private originalArtists: Map<string, OriginalArtist> = new Map<string, OriginalArtist>();
@@ -609,9 +612,6 @@ struct Index {
   }
 
   private async loadHomeCategory(cat: string): Promise<void> {
-    if (cat === '播客') {
-      return;
-    }
     const isFirstLoad = this.feedTracks.length === 0;
     this.loadingFeed = true;
     this.loadingMoreFeed = false;
@@ -664,19 +664,6 @@ struct Index {
       });
     }
     const cat = HOME_CATEGORIES[idx];
-    if (cat === '播客') {
-      // 播客为本地内容：旧视图先淡出，再切换并淡入上移，避免硬切。
-      animateTo({ duration: 170, curve: Curve.EaseIn }, () => {
-        this.feedFade = 0;
-      });
-      setTimeout(() => {
-        this.homeCatIndex = idx;
-        animateTo({ duration: 300, curve: Curve.EaseOut }, () => {
-          this.feedFade = 1;
-        });
-      }, 170);
-      return;
-    }
     this.homeCatIndex = idx;
     void this.loadHomeCategory(cat);
   }
@@ -686,10 +673,6 @@ struct Index {
       return;
     }
     const cat = HOME_CATEGORIES[this.homeCatIndex];
-    if (cat === '播客') {
-      // 播客为本地内容，不做在线分页。
-      return;
-    }
     this.loadingMoreFeed = true;
     await this.fetchFeedPage(cat, false);
     this.loadingMoreFeed = false;
@@ -1093,6 +1076,25 @@ struct Index {
     this.playlists = next;
     StorageService.getInstance().savePlaylists(next);
     promptAction.showToast({ message: `已加入「${target.name}」（${newRows.length} 首）`, duration: 1800 });
+  }
+
+  // 打开“加入歌单”选择弹层：支持单曲或批量曲目。
+  private openAddToPlaylistSheet(tracks: TrackItem[]): void {
+    if (tracks.length === 0) {
+      return;
+    }
+    this.addToPlaylistTracks = tracks.slice();
+    this.addToPlaylistVisible = true;
+  }
+
+  private closeAddToPlaylistSheet(): void {
+    this.addToPlaylistVisible = false;
+    this.addToPlaylistTracks = [];
+  }
+
+  // 仅本地自建歌单可作为落盘目标。
+  private localPlaylists(): UserPlaylist[] {
+    return this.playlists.filter((p: UserPlaylist) => p.originPlatform === 'local');
   }
 
   // 按卡片高度权重贪心分到左右两列，还原安卓错落瀑布流。
@@ -1664,16 +1666,40 @@ struct Index {
     animateTo({ duration, curve: Curve.EaseOut }, action);
   }
 
-  // 官方沉浸液态玻璃：THIN 材质 + 低透明度染色，保留触控光感与按压缩放形变。
+  // 官方沉浸液态玻璃：ULTRA_THIN 强透明档位 + 低透明度染色，保留后方轮廓与镜面光感。
   private dockGlassMaterial(): uiMaterial.ImmersiveMaterial {
     return new uiMaterial.ImmersiveMaterial({
-      style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      style: uiMaterial.ImmersiveStyle.ULTRA_THIN,
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.10),
       colorInvert: false,
       applyShadow: false,
       interactive: true,
       lightEffect: { color: '#FFFFFF' },
     });
+  }
+
+  // —— 内容区自绘透明玻璃片（官方沉浸材料在普通组件作用域内不生效，以下为统一兜底视觉）——
+  // 玻璃底色染色：浅色略提不透明保证文字可读，深色压深保证对比。
+  private glassTintColor(): string {
+    return withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40);
+  }
+  // 轻微折射模糊半径：对齐旧版底部 Dock 的柔化强度，保证文字可读。
+  private glassBlurRadius(): number {
+    return 14;
+  }
+  // 顶部镜面高光：由上到下的白色反光渐变，模拟玻璃上缘折射。
+  private glassHighlight(): Array<[ResourceColor, number]> {
+    const top = this.theme.isDark ? 0.16 : 0.30;
+    const mid = this.theme.isDark ? 0.05 : 0.09;
+    return [
+      [withAlpha('#FFFFFF', top), 0.0],
+      [withAlpha('#FFFFFF', mid), 0.5],
+      [withAlpha('#FFFFFF', 0.0), 1.0],
+    ];
+  }
+  // 玻璃细亮边：浅色提亮反光，深色弱描边。
+  private glassBorderColor(): string {
+    return withAlpha('#FFFFFF', this.theme.isDark ? 0.08 : 0.40);
   }
 
   // 推荐瀑布流卡片：比 Dock 略高的染色，保证文字在滚动穿透时仍清晰。
@@ -2070,12 +2096,10 @@ struct Index {
     }
   }
 
-  private switchTab(tab: 'home' | 'mine'): void {
+  private switchTab(tab: 'home' | 'podcast' | 'mine'): void {
     this.topScrolled = false;
-    this.runAnim(280, () => {
-      this.searchMode = false;
-      this.rootTab = tab;
-    });
+    this.searchMode = false;
+    this.rootTab = tab;
   }
 
   private onContentScroll(y: number): void {
@@ -2845,8 +2869,14 @@ struct Index {
       }
       .width('100%')
       .constraintSize({ maxHeight: '64%' })
-      .backgroundColor(this.theme.surface)
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+        colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+        adaptiveColor: AdaptiveColor.AVERAGE,
+        scale: 1.0,
+      })
+      .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
       .borderRadius({ topLeft: 26, topRight: 26 })
+      .clip(true)
       .zIndex(1)
       .transition(
         TransitionEffect.move(TransitionEdge.BOTTOM)
@@ -2859,7 +2889,7 @@ struct Index {
   }
 
   @Builder
-  dockTabItem(label: string, icon: Resource, tab: 'home' | 'mine') {
+  dockTabItem(label: string, icon: Resource, tab: 'home' | 'podcast' | 'mine') {
     Column({ space: 3 }) {
       AppIcon({
         iconResource: icon,
@@ -2872,8 +2902,8 @@ struct Index {
         .fontColor(this.rootTab === tab ? this.theme.primary : this.theme.textMuted)
     }
     .layoutWeight(1)
-    .height('100%')
     .justifyContent(FlexAlign.Center)
+    .height('100%')
     .onClick(() => {
       this.switchTab(tab);
     })
@@ -2915,6 +2945,7 @@ struct Index {
         // 全局简约音乐线条纹路（最底层，不拦截触摸，不随列表滚动）。
         this.backgroundPatternLayer()
         // Main Content Area（Stack 叠加，转场时新旧页面重叠，避免 Column 权重挤压）
+        Stack() {
         Stack() {
         if (this.searchMode) {
           if (this.searching) {
@@ -2964,6 +2995,40 @@ struct Index {
                     }
                     .layoutWeight(1)
                     .alignItems(HorizontalAlign.Start)
+
+                    Row() {
+                      AppIcon({
+                        iconResource: this.isFavoriteTrack(group.primary)
+                          ? $r('app.media.ic_heart')
+                          : $r('app.media.ic_heart_outline'),
+                        iconSize: 18,
+                        iconColor: this.isFavoriteTrack(group.primary)
+                          ? this.theme.primary
+                          : this.theme.textMuted,
+                      })
+                    }
+                    .width(36)
+                    .height(36)
+                    .borderRadius(18)
+                    .justifyContent(FlexAlign.Center)
+                    .onClick(() => {
+                      this.toggleFavoriteTrack(group.primary);
+                    })
+
+                    Row() {
+                      AppIcon({
+                        iconResource: $r('app.media.ic_playlist'),
+                        iconSize: 18,
+                        iconColor: this.theme.textMuted,
+                      })
+                    }
+                    .width(36)
+                    .height(36)
+                    .borderRadius(18)
+                    .justifyContent(FlexAlign.Center)
+                    .onClick(() => {
+                      this.openAddToPlaylistSheet([group.primary]);
+                    })
                   }
                   .width('100%')
                   .padding({ left: 12, right: 12, top: 11, bottom: 11 })
@@ -3010,35 +3075,17 @@ struct Index {
             })
             .transition(contentTransition())
           }
-        } else if (this.rootTab === 'home') {
+        }
+        }
+        .zIndex(10)
+        .width('100%')
+        .height('100%')
+        .hitTestBehavior(this.searchMode ? HitTestMode.Default : HitTestMode.None)
+
+        Stack() {
+          if (this.rootTab === 'home') {
           Column({ space: 10 }) {
-            if (HOME_CATEGORIES[this.homeCatIndex] === '播客') {
-              PodcastView({
-                theme: this.theme,
-                feeds: this.podcastFeeds,
-                podcastIndexApiKey: this.settings.podcastIndexApiKey,
-                podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
-                bottomInset: this.dockBottomInset(),
-                onOpenSettings: () => {
-                  this.setSettingsVisible(true);
-                },
-                onSaveFeeds: (next: PodcastFeed[]) => {
-                  this.podcastFeeds = next;
-                  StorageService.getInstance().savePodcastFeeds(next);
-                },
-                onPlayEpisode: (track: TrackItem, q: TrackItem[]) => {
-                  this.playTrack(track, q);
-                  this.setFullPlayerVisible(true);
-                },
-                onOpenEpisodeList: (title: string, subtitle: string, cover: string, tracks: TrackItem[]) => {
-                  this.openPodcastEpisodeList(title, subtitle, cover, tracks);
-                },
-              })
-                .layoutWeight(1)
-                .padding({ top: this.safeTopVp + 104 })
-                .opacity(this.feedFade)
-                .translate({ y: (1 - this.feedFade) * 16 })
-            } else if (this.loadingFeed && this.feedTracks.length === 0) {
+            if (this.loadingFeed && this.feedTracks.length === 0) {
               Column({ space: 8 }) {
                 LoadingProgress().width(30).height(30).color(this.theme.primary)
                 Text('正在刷新精选曲库...')
@@ -3120,8 +3167,35 @@ struct Index {
           }
           .width('100%')
           .height('100%')
-          .transition(contentTransition())
-        } else {
+          } else if (this.rootTab === 'podcast') {
+          Column({ space: 10 }) {
+            PodcastView({
+              theme: this.theme,
+              feeds: this.podcastFeeds,
+              podcastIndexApiKey: this.settings.podcastIndexApiKey,
+              podcastIndexApiSecret: this.settings.podcastIndexApiSecret,
+              bottomInset: this.dockBottomInset(),
+              onOpenSettings: () => {
+                this.setSettingsVisible(true);
+              },
+              onSaveFeeds: (next: PodcastFeed[]) => {
+                this.podcastFeeds = next;
+                StorageService.getInstance().savePodcastFeeds(next);
+              },
+              onPlayEpisode: (track: TrackItem, q: TrackItem[]) => {
+                this.playTrack(track, q);
+                this.setFullPlayerVisible(true);
+              },
+              onOpenEpisodeList: (title: string, subtitle: string, cover: string, tracks: TrackItem[]) => {
+                this.openPodcastEpisodeList(title, subtitle, cover, tracks);
+              },
+            })
+              .layoutWeight(1)
+              .padding({ top: this.safeTopVp + 64 })
+          }
+          .width('100%')
+          .height('100%')
+          } else {
           // Mine / Library Screen
           Scroll() {
             Column({ space: 14 }) {
@@ -3421,8 +3495,8 @@ struct Index {
           .align(Alignment.Top)
           .onScroll((_x: number, y: number) => this.onContentScroll(y))
           .onReachStart(() => this.onContentReachStart())
-          .transition(contentTransition())
-        }
+          }
+          }
         }
         .width('100%')
         .height('100%')
@@ -3439,12 +3513,10 @@ struct Index {
                 .fontSize(13.5)
                 .fontColor(this.theme.textPrimary)
                 .placeholderColor(this.theme.textMuted)
-                .backgroundBlurStyle(BlurStyle.Regular, {
-                  colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-                  adaptiveColor: AdaptiveColor.AVERAGE,
-                  scale: 1.0,
-                })
-                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.22))
+                .backdropBlur(this.glassBlurRadius())
+                .backgroundColor(this.glassTintColor())
+                .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+                .border({ width: 1, color: this.glassBorderColor() })
                 .borderRadius(19)
                 .clip(true)
                 .onChange((v: string) => {
@@ -3478,12 +3550,10 @@ struct Index {
               .layoutWeight(1)
               .height(38)
               .padding({ left: 14, right: 14 })
-              .backgroundBlurStyle(BlurStyle.Regular, {
-                colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-                adaptiveColor: AdaptiveColor.AVERAGE,
-                scale: 1.0,
-              })
-              .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.22))
+              .backdropBlur(this.glassBlurRadius())
+              .backgroundColor(this.glassTintColor())
+              .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+              .border({ width: 1, color: this.glassBorderColor() })
               .borderRadius(19)
               .clip(true)
               .onClick(() => {
@@ -3497,13 +3567,10 @@ struct Index {
               .height(38)
               .borderRadius(19)
               .justifyContent(FlexAlign.Center)
-              .backgroundBlurStyle(BlurStyle.Regular, {
-                colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-                adaptiveColor: AdaptiveColor.AVERAGE,
-                scale: 1.0,
-              })
-              .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.10 : 0.14))
-              .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.65) })
+              .backdropBlur(this.glassBlurRadius())
+              .backgroundColor(this.glassTintColor())
+              .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+              .border({ width: 1, color: this.glassBorderColor() })
               .clip(true)
               .onClick(() => {
                 this.setSettingsVisible(true);
@@ -3561,13 +3628,10 @@ struct Index {
               .padding({ top: 5, bottom: 5 })
               .borderRadius(20)
               .clip(true)
-              .backgroundBlurStyle(BlurStyle.Regular, {
-                colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-                adaptiveColor: AdaptiveColor.AVERAGE,
-                scale: 1.0,
-              })
-              .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.32 : 0.6))
-              .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.6) })
+              .backdropBlur(this.glassBlurRadius())
+              .backgroundColor(this.glassTintColor())
+              .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+              .border({ width: 1, color: this.glassBorderColor() })
 
               Text('换一批')
                 .fontSize(12)
@@ -3575,13 +3639,10 @@ struct Index {
                 .fontColor(this.theme.primary)
                 .padding({ left: 12, right: 12, top: 8, bottom: 8 })
                 .borderRadius(16)
-                .backgroundBlurStyle(BlurStyle.Regular, {
-                  colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
-                  adaptiveColor: AdaptiveColor.AVERAGE,
-                  scale: 1.0,
-                })
-                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.32 : 0.55))
-                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.6) })
+                .backdropBlur(this.glassBlurRadius())
+                .backgroundColor(this.glassTintColor())
+                .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+                .border({ width: 1, color: this.glassBorderColor() })
                 .onClick(() => {
                   if (HOME_CATEGORIES[this.homeCatIndex] === '推荐') {
                     this.recForceNext = true;
@@ -3669,54 +3730,51 @@ struct Index {
             .padding({ left: 14, right: 14, top: 10, bottom: 10 })
             .borderRadius(22)
             .clip(true)
-            .systemMaterial(this.dockGlassMaterial())
           }
-          .width('100%')
-          .constraintSize({ maxWidth: 520 })
+          .width('88%')
           .alignSelf(ItemAlign.Center)
           .borderRadius(22)
-          .backdropBlur(14)
-          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
-          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.08 : 0.40) })
+          .backdropBlur(this.glassBlurRadius())
+          .backgroundColor(this.glassTintColor())
+          .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+          .border({ width: 1, color: this.glassBorderColor() })
           .shadow({
             radius: 14,
             color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
             offsetX: 0,
             offsetY: 5,
           })
-
-          // 自定义透明底部 Tab：独立胶囊，不使用系统悬浮材质与 mask 渐变（浅色下会形成白色矩形）。
-          Column() {
-            Row() {
-              this.dockTabItem('首页', $r('app.media.ic_home'), 'home')
-              this.dockTabItem('我的', $r('app.media.ic_user'), 'mine')
-            }
-            .width('100%')
-            .height(58)
-            .borderRadius(29)
-            .clip(true)
-            .systemMaterial(this.dockGlassMaterial())
+        // 自绘 Tab 胶囊：背板与顶部搜索栏 / 迷你栏同一套浅色玻璃，不挂官方悬浮壳材料。
+        Column() {
+          Row() {
+            this.dockTabItem('首页', $r('app.media.ic_home'), 'home')
+            this.dockTabItem('播客', $r('app.media.ic_podcast'), 'podcast')
+            this.dockTabItem('我的', $r('app.media.ic_user'), 'mine')
           }
           .width('100%')
-          .constraintSize({ maxWidth: 520 })
-          .alignSelf(ItemAlign.Center)
+          .height(58)
           .borderRadius(29)
-          .backdropBlur(14)
-          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
-          .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.08 : 0.40) })
-          .shadow({
-            radius: 14,
-            color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
-            offsetX: 0,
-            offsetY: 5,
-          })
+          .clip(true)
+        }
+        .height(58)
+        .width('88%')
+        .alignSelf(ItemAlign.Center)
+        .borderRadius(29)
+        .backdropBlur(this.glassBlurRadius())
+        .backgroundColor(this.glassTintColor())
+        .linearGradient({ direction: GradientDirection.Top, colors: this.glassHighlight() })
+        .border({ width: 1, color: this.glassBorderColor() })
+        .shadow({
+          radius: 14,
+          color: withAlpha('#2A1B5E', this.theme.isDark ? 0.35 : 0.08),
+          offsetX: 0,
+          offsetY: 5,
+        })
+        .hitTestBehavior(HitTestMode.Transparent)
         }
         .width('100%')
-        // 左右统一内收（避免 width100% + 水平 margin 溢出贴边），底部避让手势条安全区。
         .padding({ left: 28, right: 28, bottom: 10 + this.safeBottomVp })
         }
-        .layoutWeight(1)
-        .width('100%')
       }
       .width('100%')
       .height('100%')
@@ -3747,6 +3805,8 @@ struct Index {
           },
           onToggleFavoritePlaylist: (pl: UserPlaylist) => this.togglePlaylistFavorite(pl),
           candidatePlaylists: this.playlists,
+          candidateFavorites: this.favorites,
+          candidateRecent: this.recentTracks,
           onAddToPlaylist: (t: TrackItem, id: string) => this.addTrackToPlaylist(t, id),
           onAddToFavorites: (tracks: TrackItem[]) => this.addTracksToFavorites(tracks),
           onAddTracksToPlaylist: (tracks: TrackItem[], id: string) => this.addTracksToPlaylist(tracks, id),
@@ -3832,9 +3892,15 @@ struct Index {
           }
           .width('82%')
           .padding(20)
-          .backgroundColor(this.theme.surface)
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+            colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+            adaptiveColor: AdaptiveColor.AVERAGE,
+            scale: 1.0,
+          })
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
           .borderRadius(22)
           .border({ width: 1, color: this.theme.border })
+          .clip(true)
           .transition(
             TransitionEffect.translate({ y: 24 })
               .combine(TransitionEffect.opacity(0))
@@ -3997,6 +4063,112 @@ struct Index {
           },
         })
         .transition(sheetTransition())
+      }
+
+      // 搜索结果快捷“加入歌单”选择弹层。
+      if (this.addToPlaylistVisible) {
+        Stack() {
+          Column()
+            .width('100%')
+            .height('100%')
+            .backgroundColor('rgba(24,18,48,0.45)')
+            .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
+            .onClick(() => this.closeAddToPlaylistSheet())
+
+          Column({ space: 14 }) {
+            Text(`加入歌单 · ${this.addToPlaylistTracks.length} 首`)
+              .fontSize(15)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.theme.textPrimary)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .width('100%')
+
+            if (this.localPlaylists().length === 0) {
+              Text('还没有自建歌单，可先在“我的”页新建')
+                .fontSize(13)
+                .fontColor(this.theme.textSecondary)
+                .width('100%')
+                .textAlign(TextAlign.Center)
+                .padding({ top: 20, bottom: 20 })
+            } else {
+              List({ space: 10 }) {
+                ForEach(this.localPlaylists(), (pl: UserPlaylist) => {
+                  ListItem() {
+                    Row({ space: 12 }) {
+                      if (StorageService.normalizePlaylistCover(pl.coverUrl)) {
+                        Image(StorageService.normalizePlaylistCover(pl.coverUrl))
+                          .width(44)
+                          .height(44)
+                          .borderRadius(10)
+                          .objectFit(ImageFit.Cover)
+                      } else {
+                        Column() {
+                          AppIcon({ iconResource: $r('app.media.ic_music_note'), iconSize: 19, iconColor: this.theme.primary })
+                        }
+                        .width(44)
+                        .height(44)
+                        .borderRadius(10)
+                        .backgroundColor(this.theme.primarySoft)
+                        .justifyContent(FlexAlign.Center)
+                      }
+                      Column({ space: 2 }) {
+                        Text(pl.name)
+                          .fontSize(14)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor(this.theme.textPrimary)
+                          .maxLines(1)
+                        Text(`${pl.items.length} 首`)
+                          .fontSize(11.5)
+                          .fontColor(this.theme.textSecondary)
+                      }
+                      .layoutWeight(1)
+                      .alignItems(HorizontalAlign.Start)
+                    }
+                    .width('100%')
+                    .padding(10)
+                    .backgroundColor(this.theme.surfaceSoft)
+                    .borderRadius(12)
+                    .onClick(() => {
+                      this.addTracksToPlaylist(this.addToPlaylistTracks, pl.id);
+                      this.closeAddToPlaylistSheet();
+                    })
+                  }
+                }, (pl: UserPlaylist) => pl.id)
+              }
+              .height(280)
+            }
+
+            Text('取消')
+              .width('100%')
+              .height(42)
+              .textAlign(TextAlign.Center)
+              .fontSize(14)
+              .fontColor(this.theme.textSecondary)
+              .backgroundColor(this.theme.surfaceSoft)
+              .borderRadius(this.theme.radiusPill)
+              .onClick(() => this.closeAddToPlaylistSheet())
+          }
+          .width('86%')
+          .padding(20)
+          .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+            colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+            adaptiveColor: AdaptiveColor.AVERAGE,
+            scale: 1.0,
+          })
+          .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
+          .borderRadius(22)
+          .border({ width: 1, color: this.theme.border })
+          .clip(true)
+          .transition(
+            TransitionEffect.translate({ y: 24 })
+              .combine(TransitionEffect.opacity(0))
+              .animation({ duration: 260, curve: Curve.EaseOut })
+          )
+        }
+        .width('100%')
+        .height('100%')
+        .transition(TransitionEffect.OPACITY.animation({ duration: 260, curve: Curve.EaseOut }))
       }
 
       // EVA-01 Boot Splash

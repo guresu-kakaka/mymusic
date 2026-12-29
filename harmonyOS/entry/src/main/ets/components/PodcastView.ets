@@ -130,7 +130,7 @@ export struct PodcastView {
   private podcastGlass(): uiMaterial.ImmersiveMaterial {
     return new uiMaterial.ImmersiveMaterial({
       style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.48),
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.18 : 0.12),
       colorInvert: false,
       applyShadow: false,
       interactive: true,
@@ -1055,9 +1055,17 @@ export struct PodcastView {
                 .borderRadius(this.theme.radiusCard)
                 .clip(true)
                 .systemMaterial(this.podcastGlass())
-                .backdropBlur(20)
-                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.50))
-                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.10 : 0.60) })
+                .backdropBlur(10)
+                .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.16 : 0.10))
+                .linearGradient({
+                  direction: GradientDirection.Top,
+                  colors: [
+                    [withAlpha('#FFFFFF', this.theme.isDark ? 0.16 : 0.30), 0.0],
+                    [withAlpha('#FFFFFF', this.theme.isDark ? 0.05 : 0.09), 0.5],
+                    [withAlpha('#FFFFFF', 0.0), 1.0],
+                  ],
+                })
+                .border({ width: 1, color: withAlpha('#FFFFFF', this.theme.isDark ? 0.14 : 0.45) })
                 .onClick(() => {
                   const allTracks = this.filteredEpisodes().map((x) => episodeToTrack(x));
                   this.onPlayEpisode(episodeToTrack(ep), allTracks);
@@ -1188,8 +1196,14 @@ export struct PodcastView {
         .width('92%')
         .constraintSize({ maxHeight: 560 })
         .margin({ bottom: 150 })
-        .backgroundColor(this.theme.bgBase)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+          colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+          adaptiveColor: AdaptiveColor.AVERAGE,
+          scale: 1.0,
+        })
+        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
         .borderRadius(20)
+        .clip(true)
         .alignItems(HorizontalAlign.Start)
         .transition(TransitionEffect.translate({ y: 120 }).animation({ duration: 240, curve: Curve.EaseOut }))
       }

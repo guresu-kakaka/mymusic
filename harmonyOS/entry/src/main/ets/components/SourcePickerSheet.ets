@@ -2,6 +2,17 @@ import { ThemePalette, TrackItem } from '../model/Types';
 import { AppIcon } from './AppIcon';
 import { pluginSourceLabel } from '../service/plugins/PluginManager';
 
+/** 将 #RRGGBB 转为 #AARRGGBB，用于叠加半透明主题光感。 */
+function withAlpha(hex: string, alpha: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) {
+    return hex;
+  }
+  const a = Math.max(0, Math.min(255, Math.round(alpha * 255)));
+  const ah = a.toString(16).padStart(2, '0').toUpperCase();
+  return `#${ah}${clean.toUpperCase()}`;
+}
+
 /**
  * 多音源选择底部弹层：同一首歌在不同音源下的多条结果，由用户选定后再播放。
  * 独立 @Component（而非 @Builder），确保行内点击事件在浮层上下文里稳定派发。
@@ -92,8 +103,14 @@ export struct SourcePickerSheet {
       }
       .width('100%')
       .constraintSize({ maxHeight: '64%' })
-      .backgroundColor(this.theme.surface)
+      .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+        colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+        adaptiveColor: AdaptiveColor.AVERAGE,
+        scale: 1.0,
+      })
+      .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
       .borderRadius({ topLeft: 26, topRight: 26 })
+      .clip(true)
       .zIndex(1)
     }
     .width('100%')

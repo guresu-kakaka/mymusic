@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.onkyo.unit01",
     "vendor": "onkyo",
-    "versionCode": 1007005,
-    "versionName": "1.7.5",
+    "versionCode": 1007007,
+    "versionName": "1.7.7",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

@@ -109,16 +109,102 @@ export struct FullPlayerSheet {
   private lyricResumeTimer: number = -1;
   private unregisterBack: (() => void) | null = null;
 
-  // 官方沉浸液态玻璃：THIN 材质 + 低透明染色 + 按压交互光感。
+  // 背景线条纹路：静态绘制一次，不随播放/歌词进度重绘，避免增加合成开销（#36）。
+  private bgPatternSettings: RenderingContextSettings = new RenderingContextSettings(true);
+  private bgPatternCtx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.bgPatternSettings);
+  private bgW: number = 0;
+  private bgH: number = 0;
+
+  // 玻璃圆钮背板：与底部 Dock 同档 THIN 强透明 + 对齐雾面底色，避免纯透明无玻璃质感。
   private immersiveGlass(): uiMaterial.ImmersiveMaterial {
     return new uiMaterial.ImmersiveMaterial({
       style: uiMaterial.ImmersiveStyle.THIN,
-      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.22 : 0.30),
+      materialColor: withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40),
       colorInvert: false,
       applyShadow: false,
       interactive: true,
       lightEffect: { color: '#FFFFFF' },
     });
+  }
+
+  private drawWaveBars(ctx: CanvasRenderingContext2D, x: number, yCenter: number,
+    heights: number[], gap: number, lineWidth: number, alpha: number): void {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = this.theme.primary;
+    ctx.lineWidth = lineWidth;
+    const step: number = gap + lineWidth;
+    for (let i = 0; i < heights.length; i++) {
+      const x0: number = x + i * step;
+      ctx.beginPath();
+      ctx.moveTo(x0, yCenter - heights[i] / 2);
+      ctx.lineTo(x0, yCenter + heights[i] / 2);
+      ctx.stroke();
+    }
+  }
+
+  private drawBackgroundPattern(): void {
+    const ctx: CanvasRenderingContext2D = this.bgPatternCtx;
+    const w: number = this.bgW;
+    const h: number = this.bgH;
+    if (w <= 0 || h <= 0) {
+      return;
+    }
+    ctx.clearRect(0, 0, w, h);
+    const dark: boolean = this.theme.isDark;
+    const baseA: number = dark ? 0.22 : 0.16;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // 右上角：黑胶/声波扩散同心弧，圆心在屏外，只露左下一段。
+    const cx1: number = w * 1.12;
+    const cy1: number = -h * 0.04;
+    const r1: number[] = [118, 158, 198, 238, 278];
+    for (let i = 0; i < r1.length; i++) {
+      ctx.globalAlpha = baseA * (1 - i * 0.14);
+      ctx.strokeStyle = this.theme.primary;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx1, cy1, r1[i], 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 左下角：更大、更淡的同心弧。
+    const cx2: number = -w * 0.24;
+    const cy2: number = h * 1.06;
+    const r2: number[] = [150, 205, 260];
+    for (let i = 0; i < r2.length; i++) {
+      ctx.globalAlpha = baseA * 0.72 * (1 - i * 0.18);
+      ctx.strokeStyle = this.theme.primary;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx2, cy2, r2[i], 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 左侧上部声波柱（与页面左右边距 28 对齐）。
+    this.drawWaveBars(ctx, 28, h * 0.20, [12, 22, 34, 20, 10], 7, 3, baseA * 1.05);
+    // 右侧偏下声波柱，右缘对齐 28。
+    const rightHeights: number[] = [10, 20, 32, 18, 9];
+    const totalW: number = rightHeights.length * 3 + (rightHeights.length - 1) * 7;
+    this.drawWaveBars(ctx, w - 28 - totalW, h * 0.82, rightHeights, 7, 3, baseA * 0.85);
+
+    ctx.globalAlpha = 1;
+  }
+
+  @Builder
+  backgroundPatternLayer() {
+    Canvas(this.bgPatternCtx)
+      .width('100%')
+      .height('100%')
+      .hitTestBehavior(HitTestMode.None)
+      // 换主题色/深浅色时重建并重新绘制。
+      .key(`${this.theme.primary}_${this.theme.isDark ? 1 : 0}`)
+      .onAreaChange((_oldArea: Area, newArea: Area) => {
+        this.bgW = newArea.width as number;
+        this.bgH = newArea.height as number;
+        this.drawBackgroundPattern();
+      })
+      .onReady(() => this.drawBackgroundPattern())
   }
 
   aboutToAppear(): void {
@@ -458,19 +544,19 @@ export struct FullPlayerSheet {
         .height('100%')
         .borderRadius(21)
         .systemMaterial(this.immersiveGlass())
-        .backdropBlur(18)
-        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.28 : 0.34))
+        .backdropBlur(14)
+        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.30 : 0.40))
         .linearGradient({
           direction: GradientDirection.LeftTop,
           colors: [
-            [withAlpha('#FFFFFF', this.theme.isDark ? 0.22 : 0.6), 0.0],
-            [withAlpha('#FFFFFF', this.theme.isDark ? 0.07 : 0.16), 0.45],
+            [withAlpha('#FFFFFF', this.theme.isDark ? 0.16 : 0.30), 0.0],
+            [withAlpha('#FFFFFF', this.theme.isDark ? 0.05 : 0.09), 0.5],
             [withAlpha(this.theme.primary, this.theme.isDark ? 0.30 : 0.22), 1.0],
           ],
         })
         .border({
           width: 1,
-          color: withAlpha('#FFFFFF', this.theme.isDark ? 0.18 : 0.8),
+          color: withAlpha('#FFFFFF', this.theme.isDark ? 0.14 : 0.45),
         })
         .clip(true)
 
@@ -494,6 +580,8 @@ export struct FullPlayerSheet {
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
+      // 全局简约音乐线条纹路（最底层，不拦截触摸，不随播放进度重绘）。
+      this.backgroundPatternLayer()
       Column() {
         // Header：圆形毛玻璃图标按钮（收起 / 歌词·黑胶切换），不显示文字。
         Row() {
@@ -1147,7 +1235,6 @@ export struct FullPlayerSheet {
       }
       .width('100%')
       .height('100%')
-      .backgroundColor(this.theme.bgBase)
 
       // Queue Drawer Overlay：半透明遮罩 + 底部圆角弹层，进出场带位移/淡入淡出。
       if (this.queueVisible) {
@@ -1251,8 +1338,14 @@ export struct FullPlayerSheet {
         }
         .width('100%')
         .constraintSize({ maxHeight: '62%' })
-        .backgroundColor(this.theme.surface)
+        .backgroundBlurStyle(BlurStyle.COMPONENT_THICK, {
+          colorMode: this.theme.isDark ? ThemeColorMode.DARK : ThemeColorMode.LIGHT,
+          adaptiveColor: AdaptiveColor.AVERAGE,
+          scale: 1.0,
+        })
+        .backgroundColor(withAlpha(this.theme.surface, this.theme.isDark ? 0.38 : 0.55))
         .borderRadius({ topLeft: 26, topRight: 26 })
+        .clip(true)
         .transition(
           TransitionEffect.move(TransitionEdge.BOTTOM)
             .animation({ duration: 280, curve: Curve.EaseOut })
@@ -1261,6 +1354,7 @@ export struct FullPlayerSheet {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(this.theme.bgBase)
   }
 }
 
