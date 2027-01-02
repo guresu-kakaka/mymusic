@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Modal,
   Pressable,
   ScrollView,
@@ -24,7 +25,164 @@ interface TabletPlaylistsViewProps {
   onOpenImport: () => void;
 }
 
-export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
+type PlayablePlaylistItem = PlaylistTrackItem & { track: LocalTrack };
+
+const TRACK_ROW_HEIGHT = 48;
+const QUEUE_ROW_HEIGHT = 54;
+
+interface PlaylistTrackRowProps {
+  item: PlayablePlaylistItem;
+  index: number;
+  isCurrent: boolean;
+  primaryColor: string;
+  primarySoft: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  borderColor: string;
+  onPlay: (track: LocalTrack) => void;
+  onOpenMenu: (item: PlayablePlaylistItem) => void;
+  onRemove: (item: PlayablePlaylistItem) => void;
+}
+
+const PlaylistTrackRow: React.FC<PlaylistTrackRowProps> = React.memo(
+  ({
+    item,
+    index,
+    isCurrent,
+    primaryColor,
+    primarySoft,
+    textPrimary,
+    textSecondary,
+    textMuted,
+    borderColor,
+    onPlay,
+    onOpenMenu,
+    onRemove,
+  }) => {
+    const track = item.track;
+    return (
+      <Pressable
+        onPress={() => onPlay(track)}
+        style={[
+          styles.trackRow,
+          {
+            backgroundColor: isCurrent ? primarySoft : 'transparent',
+            borderBottomColor: borderColor,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.rowIdx,
+            { color: isCurrent ? primaryColor : textMuted },
+          ]}
+        >
+          {isCurrent ? '▶' : index + 1}
+        </Text>
+        <View style={{ flex: 1.5 }}>
+          <Text
+            style={[
+              styles.rowTitle,
+              { color: isCurrent ? primaryColor : textPrimary },
+            ]}
+            numberOfLines={1}
+          >
+            {track.title}
+          </Text>
+        </View>
+        <Text
+          style={[styles.rowArtist, { color: textSecondary }]}
+          numberOfLines={1}
+        >
+          {track.artist}
+        </Text>
+        <Text style={[styles.rowDur, { color: textMuted }]}>
+          {track.durationMs > 0 ? formatDurationMs(track.durationMs) : '--:--'}
+        </Text>
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            onOpenMenu(item);
+          }}
+          hitSlop={8}
+          style={{ padding: 4 }}
+        >
+          <Ionicons name="ellipsis-vertical" size={16} color={textSecondary} />
+        </Pressable>
+        <Pressable
+          onPress={(e) => {
+            e.stopPropagation();
+            onRemove(item);
+          }}
+          hitSlop={8}
+          style={{ padding: 4 }}
+        >
+          <Ionicons name="trash-outline" size={16} color={textMuted} />
+        </Pressable>
+      </Pressable>
+    );
+  }
+);
+
+interface QueueTrackRowProps {
+  track: LocalTrack;
+  active: boolean;
+  primaryColor: string;
+  primarySoft: string;
+  surfaceSoft: string;
+  textPrimary: string;
+  textMuted: string;
+  radius: number;
+  onPlay: (track: LocalTrack) => void;
+}
+
+const QueueTrackRow: React.FC<QueueTrackRowProps> = React.memo(
+  ({
+    track,
+    active,
+    primaryColor,
+    primarySoft,
+    surfaceSoft,
+    textPrimary,
+    textMuted,
+    radius,
+    onPlay,
+  }) => (
+    <View style={styles.queueRowOuter}>
+      <Pressable
+        onPress={() => onPlay(track)}
+        style={[
+          styles.queueRow,
+          {
+            backgroundColor: active ? primarySoft : surfaceSoft,
+            borderRadius: radius,
+          },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.queueTitle,
+              { color: active ? primaryColor : textPrimary },
+            ]}
+            numberOfLines={1}
+          >
+            {track.title}
+          </Text>
+          <Text
+            style={[styles.queueArtist, { color: textMuted }]}
+            numberOfLines={1}
+          >
+            {track.artist}
+          </Text>
+        </View>
+      </Pressable>
+    </View>
+  )
+);
+
+export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = React.memo(({
   onOpenImport,
 }) => {
   const theme = useTheme();
@@ -34,7 +192,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
 
   const playlists = useAppStore((s) => s.playlists);
   const queue = useAppStore((s) => s.queue);
-  const currentTrack = useAppStore((s) => s.currentTrack);
+  const currentTrackId = useAppStore((s) => s.currentTrack?.id ?? null);
   const refreshLibrary = useAppStore((s) => s.refreshLibrary);
   const playTrack = useAppStore((s) => s.playTrack);
 
@@ -44,14 +202,19 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
 
   const [createVisible, setCreateVisible] = useState(false);
   const [newName, setNewName] = useState('');
-  const [actionItem, setActionItem] = useState<
-    (PlaylistTrackItem & { track: LocalTrack }) | null
-  >(null);
+  const [actionItem, setActionItem] = useState<PlayablePlaylistItem | null>(null);
 
-  const playableItems = playlistItems.filter(
-    (it): it is PlaylistTrackItem & { track: LocalTrack } => Boolean(it.track)
+  const playableItems = useMemo(
+    () =>
+      playlistItems.filter(
+        (it): it is PlayablePlaylistItem => Boolean(it.track)
+      ),
+    [playlistItems]
   );
-  const tracks = playableItems.map((it) => it.track);
+  const tracks = useMemo(
+    () => playableItems.map((it) => it.track),
+    [playableItems]
+  );
 
   const loadPlaylistTracks = useCallback(async (pl: Playlist) => {
     setSelectedPlaylist(pl);
@@ -105,35 +268,134 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
     );
   };
 
-  const removeItemById = async (itemId: number) => {
-    await PlaylistRepo.removeItem(itemId);
-    setPlaylistItems((prev) => prev.filter((it) => it.id !== itemId));
-    await refreshLibrary();
-  };
+  const removeItemById = useCallback(
+    async (itemId: number) => {
+      await PlaylistRepo.removeItem(itemId);
+      setPlaylistItems((prev) => prev.filter((it) => it.id !== itemId));
+      await refreshLibrary();
+    },
+    [refreshLibrary]
+  );
 
-  const confirmRemoveItem = (item: PlaylistTrackItem & { track: LocalTrack }) => {
-    Alert.alert(
-      t('playlist.removeTrackTitle'),
-      t('playlist.removeTrackConfirm', { title: item.track.title }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('common.delete'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await removeItemById(item.id);
-            } catch (err) {
-              Alert.alert(
-                t('common.failed'),
-                err instanceof Error ? err.message : t('common.failed')
-              );
-            }
+  const confirmRemoveItem = useCallback(
+    (item: PlayablePlaylistItem) => {
+      Alert.alert(
+        t('playlist.removeTrackTitle'),
+        t('playlist.removeTrackConfirm', { title: item.track.title }),
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          {
+            text: t('common.delete'),
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await removeItemById(item.id);
+              } catch (err) {
+                Alert.alert(
+                  t('common.failed'),
+                  err instanceof Error ? err.message : t('common.failed')
+                );
+              }
+            },
           },
-        },
-      ]
-    );
-  };
+        ]
+      );
+    },
+    [removeItemById, t]
+  );
+
+  const handlePlayPlaylistTrack = useCallback(
+    (track: LocalTrack) => {
+      void playTrack(track, tracks);
+    },
+    [playTrack, tracks]
+  );
+
+  const handlePlayQueueTrack = useCallback(
+    (track: LocalTrack) => {
+      void playTrack(track, queue);
+    },
+    [playTrack, queue]
+  );
+
+  const handleOpenMenu = useCallback((item: PlayablePlaylistItem) => {
+    setActionItem(item);
+  }, []);
+
+  const getTrackItemLayout = useCallback(
+    (_data: ArrayLike<PlayablePlaylistItem> | null | undefined, index: number) => ({
+      length: TRACK_ROW_HEIGHT,
+      offset: TRACK_ROW_HEIGHT * index,
+      index,
+    }),
+    []
+  );
+
+  const getQueueItemLayout = useCallback(
+    (_data: ArrayLike<LocalTrack> | null | undefined, index: number) => ({
+      length: QUEUE_ROW_HEIGHT,
+      offset: QUEUE_ROW_HEIGHT * index,
+      index,
+    }),
+    []
+  );
+
+  const renderPlaylistTrack = useCallback(
+    ({ item, index }: { item: PlayablePlaylistItem; index: number }) => (
+      <PlaylistTrackRow
+        item={item}
+        index={index}
+        isCurrent={currentTrackId === item.track.id}
+        primaryColor={theme.primary}
+        primarySoft={theme.primarySoft}
+        textPrimary={theme.textPrimary}
+        textSecondary={theme.textSecondary}
+        textMuted={theme.textMuted}
+        borderColor={theme.border}
+        onPlay={handlePlayPlaylistTrack}
+        onOpenMenu={handleOpenMenu}
+        onRemove={confirmRemoveItem}
+      />
+    ),
+    [
+      confirmRemoveItem,
+      currentTrackId,
+      handleOpenMenu,
+      handlePlayPlaylistTrack,
+      theme.border,
+      theme.primary,
+      theme.primarySoft,
+      theme.textMuted,
+      theme.textPrimary,
+      theme.textSecondary,
+    ]
+  );
+
+  const renderQueueTrack = useCallback(
+    ({ item }: { item: LocalTrack }) => (
+      <QueueTrackRow
+        track={item}
+        active={currentTrackId === item.id}
+        primaryColor={theme.primary}
+        primarySoft={theme.primarySoft}
+        surfaceSoft={theme.surfaceSoft}
+        textPrimary={theme.textPrimary}
+        textMuted={theme.textMuted}
+        radius={endfield ? 0 : 10}
+        onPlay={handlePlayQueueTrack}
+      />
+    ),
+    [
+      currentTrackId,
+      endfield,
+      handlePlayQueueTrack,
+      theme.primary,
+      theme.primarySoft,
+      theme.surfaceSoft,
+      theme.textMuted,
+      theme.textPrimary,
+    ]
+  );
 
   // Mode B: 3-Column Playlist Editor & Queue View (Image 3 inspired)
   if (selectedPlaylist) {
@@ -294,90 +556,33 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
             </Pressable>
           </View>
 
-          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-            {loadingTracks ? (
-              <View style={styles.centerBox}>
-                <ActivityIndicator color={theme.primary} />
-              </View>
-            ) : playableItems.length === 0 ? (
-              <View style={styles.centerBox}>
-                <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
-                  {t('lib.playlistEmptyTracks')}
-                </Text>
-              </View>
-            ) : (
-              playableItems.map((item, idx) => {
-                const track = item.track;
-                const isCur = currentTrack?.id === track.id;
-                return (
-                  <Pressable
-                    key={String(item.id)}
-                    onPress={() => void playTrack(track, tracks)}
-                    style={[
-                      styles.trackRow,
-                      {
-                        backgroundColor: isCur ? theme.primarySoft : 'transparent',
-                        borderBottomColor: theme.border,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.rowIdx,
-                        { color: isCur ? theme.primary : theme.textMuted },
-                      ]}
-                    >
-                      {isCur ? '▶' : idx + 1}
-                    </Text>
-                    <View style={{ flex: 1.5 }}>
-                      <Text
-                        style={[
-                          styles.rowTitle,
-                          { color: isCur ? theme.primary : theme.textPrimary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {track.title}
-                      </Text>
-                    </View>
-                    <Text
-                      style={[styles.rowArtist, { color: theme.textSecondary }]}
-                      numberOfLines={1}
-                    >
-                      {track.artist}
-                    </Text>
-                    <Text style={[styles.rowDur, { color: theme.textMuted }]}>
-                      {track.durationMs > 0 ? formatDurationMs(track.durationMs) : '--:--'}
-                    </Text>
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        setActionItem(item);
-                      }}
-                      hitSlop={8}
-                      style={{ padding: 4 }}
-                    >
-                      <Ionicons
-                        name="ellipsis-vertical"
-                        size={16}
-                        color={theme.textSecondary}
-                      />
-                    </Pressable>
-                    <Pressable
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        confirmRemoveItem(item);
-                      }}
-                      hitSlop={8}
-                      style={{ padding: 4 }}
-                    >
-                      <Ionicons name="trash-outline" size={16} color={theme.textMuted} />
-                    </Pressable>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
+          {loadingTracks ? (
+            <View style={styles.centerBox}>
+              <ActivityIndicator color={theme.primary} />
+            </View>
+          ) : playableItems.length === 0 ? (
+            <View style={styles.centerBox}>
+              <Text style={{ color: theme.textSecondary, fontSize: 13 }}>
+                {t('lib.playlistEmptyTracks')}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              style={{ flex: 1 }}
+              data={playableItems}
+              keyExtractor={(item) => String(item.id)}
+              renderItem={renderPlaylistTrack}
+              getItemLayout={getTrackItemLayout}
+              extraData={currentTrackId}
+              initialNumToRender={18}
+              maxToRenderPerBatch={14}
+              windowSize={7}
+              updateCellsBatchingPeriod={25}
+              removeClippedSubviews
+              showsVerticalScrollIndicator
+              keyboardShouldPersistTaps="handled"
+            />
+          )}
         </View>
 
         {/* Right Column: Live Play Queue */}
@@ -399,59 +604,33 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
               {t('common.songsCount', { count: queue.length })}
             </Text>
           </View>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{ gap: 6 }}
-            showsVerticalScrollIndicator={false}
-          >
-            {queue.length === 0 ? (
-              <Text
-                style={{
-                  color: theme.textMuted,
-                  fontSize: 12,
-                  textAlign: 'center',
-                  marginTop: 28,
-                }}
-              >
-                {t('tablet.queueEmptyShort')}
-              </Text>
-            ) : (
-              queue.map((q, i) => {
-                const active = currentTrack?.id === q.id;
-                return (
-                  <Pressable
-                    key={`q_${q.id}_${i}`}
-                    onPress={() => void playTrack(q, queue)}
-                    style={[
-                      styles.queueRow,
-                      {
-                        backgroundColor: active ? theme.primarySoft : theme.surfaceSoft,
-                        borderRadius: endfield ? 0 : 10,
-                      },
-                    ]}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.queueTitle,
-                          { color: active ? theme.primary : theme.textPrimary },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {q.title}
-                      </Text>
-                      <Text
-                        style={[styles.queueArtist, { color: theme.textMuted }]}
-                        numberOfLines={1}
-                      >
-                        {q.artist}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
+          {queue.length === 0 ? (
+            <Text
+              style={{
+                color: theme.textMuted,
+                fontSize: 12,
+                textAlign: 'center',
+                marginTop: 28,
+              }}
+            >
+              {t('tablet.queueEmptyShort')}
+            </Text>
+          ) : (
+            <FlatList
+              style={{ flex: 1 }}
+              data={queue}
+              keyExtractor={(q, i) => `${q.id}_${i}`}
+              renderItem={renderQueueTrack}
+              getItemLayout={getQueueItemLayout}
+              extraData={currentTrackId}
+              initialNumToRender={16}
+              maxToRenderPerBatch={12}
+              windowSize={5}
+              updateCellsBatchingPeriod={25}
+              removeClippedSubviews
+              showsVerticalScrollIndicator={false}
+            />
+          )}
         </View>
 
         <TrackActionSheetModal
@@ -666,7 +845,7 @@ export const TabletPlaylistsView: React.FC<TabletPlaylistsViewProps> = ({
       </Modal>
     </ScrollView>
   );
-};
+});
 
 const styles = StyleSheet.create({
   gridContent: {
@@ -807,16 +986,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   trackRow: {
+    height: TRACK_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 10,
     paddingHorizontal: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: 8,
   },
   rowIdx: {
-    width: 24,
+    width: 28,
     textAlign: 'center',
     fontSize: 12,
     fontWeight: '700',
@@ -834,8 +1013,14 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     fontSize: 11.5,
   },
+  queueRowOuter: {
+    height: QUEUE_ROW_HEIGHT,
+    paddingBottom: 6,
+  },
   queueRow: {
-    padding: 8,
+    flex: 1,
+    paddingHorizontal: 8,
+    justifyContent: 'center',
   },
   queueTitle: {
     fontSize: 12.5,

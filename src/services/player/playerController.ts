@@ -7,11 +7,28 @@ import TrackPlayer, {
 import { LocalTrack, RepeatMode } from '@/types';
 import { localTrackToMeta, PlayHistoryRepo, TrackRepo } from '@/db/repositories';
 import { PluginManager } from '@/plugins/manager';
+import { resolveBilibiliProgressiveMp4 } from '@/plugins/builtin/bilibiliAudioPlugin';
 import { AKColors } from '@/theme/tokens';
 import { CacheManager } from './cacheManager';
 import { parseLrc } from './lrcParser';
 import { extractPodcastExtra } from '@/services/podcast/podcastTranslator';
 
+const DEFAULT_MEDIA_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+interface ActivePlaybackRecoveryState {
+  trackId: string;
+  resolvedPluginId: string;
+  triedPlugins: Set<string>;
+  remainingFallbackUrls: string[];
+  headers?: Record<string, string>;
+  mimeType?: string;
+  biliBvid?: string;
+  triedProgressiveMp4: boolean;
+  attempts: number;
+}
+
+let activeRecoveryState: ActivePlaybackRecoveryState | null = null;
 let isPlayerInitialized = false;
 let notificationPermRequested = false;
 
@@ -113,6 +130,29 @@ export async function extractCoverAccentColor(
   }
 }
 
+async function loadAndPlayUrlInTrackPlayer(
+  track: LocalTrack,
+  url: string,
+  headers?: Record<string, string>,
+  mimeType?: string
+): Promise<void> {
+  const userAgent = headers?.['User-Agent'] || DEFAULT_MEDIA_USER_AGENT;
+  await TrackPlayer.reset();
+  await TrackPlayer.add({
+    id: track.id,
+    url,
+    title: track.title,
+    artist: track.artist,
+    album: track.album ?? undefined,
+    artwork: track.coverUrl ?? undefined,
+    duration: track.durationMs > 0 ? track.durationMs / 1000 : undefined,
+    headers,
+    userAgent,
+    contentType: mimeType,
+  });
+  await TrackPlayer.play();
+}
+
 export async function resolveAndPlayTrack(
   track: LocalTrack,
   onFallbackNotice?: (msg: string) => void
@@ -127,8 +167,11 @@ export async function resolveAndPlayTrack(
   const cachedPath = await CacheManager.verifyCachedPath(track);
   let playedUrl = cachedPath;
   let headers: Record<string, string> | undefined;
+  let mimeType: string | undefined;
   let usedFallback = false;
   let fromCache = Boolean(cachedPath);
+
+  activeRecoveryState = null;
 
   if (!playedUrl) {
     // Direct stream playback for podcast RSS audio enclosures
@@ -147,27 +190,99 @@ export async function resolveAndPlayTrack(
       }
       playedUrl = resolved.source.url;
       headers = resolved.source.headers;
+      mimeType = resolved.source.mimeType;
       usedFallback = resolved.usedFallback;
+
+      activeRecoveryState = {
+        trackId: track.id,
+        resolvedPluginId: resolved.resolvedPluginId,
+        triedPlugins: new Set([resolved.resolvedPluginId]),
+        remainingFallbackUrls: [...(resolved.source.fallbackUrls ?? [])],
+        headers,
+        mimeType,
+        biliBvid: resolved.source.biliBvid,
+        triedProgressiveMp4: false,
+        attempts: 0,
+      };
+
       if (usedFallback) {
         onFallbackNotice?.(`原音源不可用，已自动切换至 ${resolved.resolvedPluginId}`);
       }
     }
   }
 
-  await TrackPlayer.reset();
-  await TrackPlayer.add({
-    id: track.id,
-    url: playedUrl,
-    title: track.title,
-    artist: track.artist,
-    album: track.album ?? undefined,
-    artwork: track.coverUrl ?? undefined,
-    duration: track.durationMs > 0 ? track.durationMs / 1000 : undefined,
-    headers,
-  });
-  await TrackPlayer.play();
+  await loadAndPlayUrlInTrackPlayer(track, playedUrl, headers, mimeType);
 
   return { playedUrl, usedFallback, fromCache };
+}
+
+/**
+ * Automatic ExoPlayer runtime recovery: if an audio stream URL fails asynchronously inside
+ * Android ExoPlayer (403/410/502/codec error on .m4s or edge CDN), transparently fail over to:
+ *   1. Backup CDN URL (e.g. Bilibili backup mirror)
+ *   2. Bilibili progressive MP4 (platform=html5) if .m4s failed on older ExoPlayer
+ *   3. Next alternative music plugin (excluding failed plugin)
+ */
+export async function tryRecoverPlaybackError(
+  track: LocalTrack,
+  onStatus?: (msg: string) => void
+): Promise<boolean> {
+  if (!track || track.pluginId === 'builtin_podcast' || track.cachedPath) {
+    return false;
+  }
+  const st = activeRecoveryState;
+  if (!st || st.trackId !== track.id || st.attempts >= 3) {
+    return false;
+  }
+  st.attempts += 1;
+
+  // 1. Try next backup CDN URL from the same resolved source (instant, 0 API calls)
+  if (st.remainingFallbackUrls.length > 0) {
+    const nextUrl = st.remainingFallbackUrls.shift()!;
+    onStatus?.('主节点异常，正在秒切备用线路...');
+    await loadAndPlayUrlInTrackPlayer(track, nextUrl, st.headers, st.mimeType);
+    return true;
+  }
+
+  // 2. If Bilibili DASH .m4s failed on ExoPlayer, try Bilibili progressive MP4 (100% ExoPlayer compatible!)
+  if (st.biliBvid && !st.triedProgressiveMp4) {
+    st.triedProgressiveMp4 = true;
+    const mp4 = await resolveBilibiliProgressiveMp4(st.biliBvid);
+    if (mp4?.url) {
+      onStatus?.('正在切换兼容流播放...');
+      await loadAndPlayUrlInTrackPlayer(track, mp4.url, mp4.headers, 'video/mp4');
+      return true;
+    }
+  }
+
+  // 3. Evict broken stream from cache and re-resolve from remaining enabled plugins
+  const meta = localTrackToMeta(track);
+  PluginManager.invalidateMediaCache(meta);
+  const nextResolved = await PluginManager.resolveMediaSourceWithFallback(
+    meta,
+    8,
+    st.triedPlugins
+  );
+  if (!nextResolved?.source?.url) {
+    return false;
+  }
+
+  st.resolvedPluginId = nextResolved.resolvedPluginId;
+  st.triedPlugins.add(nextResolved.resolvedPluginId);
+  st.remainingFallbackUrls = [...(nextResolved.source.fallbackUrls ?? [])];
+  st.headers = nextResolved.source.headers;
+  st.mimeType = nextResolved.source.mimeType;
+  st.biliBvid = nextResolved.source.biliBvid;
+  st.triedProgressiveMp4 = false;
+
+  onStatus?.(`线路异常，已自动切换至 ${nextResolved.resolvedPluginId}`);
+  await loadAndPlayUrlInTrackPlayer(
+    track,
+    nextResolved.source.url,
+    nextResolved.source.headers,
+    nextResolved.source.mimeType
+  );
+  return true;
 }
 
 export async function syncNativeRepeatMode(mode: RepeatMode): Promise<void> {

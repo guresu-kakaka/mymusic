@@ -16,6 +16,8 @@ export interface MediaSourceResult {
   headers?: Record<string, string>;
   quality?: 'standard' | 'high' | 'lossless';
   mimeType?: string;
+  fallbackUrls?: string[];
+  biliBvid?: string;
 }
 
 export interface SearchTracksResult {

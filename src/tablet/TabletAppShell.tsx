@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -39,63 +39,41 @@ const TABLET_TABS: Array<{ key: TabletTabKey; labelKey: I18nKey }> = [
   { key: 'favorites', labelKey: 'nav.favorites' },
 ];
 
-export const TabletAppShell: React.FC = () => {
-  const theme = useTheme();
-  const { t } = useI18n();
-  const endfield = isEndfieldTheme(theme);
-  const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
-  const glassTransparency = useAppStore(
-    (s) => s.settings.glassTransparency ?? 62
-  );
-  const glass = getGlassPalette(theme, glassTransparency);
-
-  const currentTrack = useAppStore((s) => s.currentTrack);
-  const isPlaying = useAppStore((s) => s.isPlaying);
+const TabletLeftProgressBar: React.FC<{
+  hasTrack: boolean;
+  trackBg: string;
+  fillBg: string;
+}> = React.memo(({ hasTrack, trackBg, fillBg }) => {
   const positionMs = useAppStore((s) => s.positionMs);
   const durationMs = useAppStore((s) => s.durationMs);
-  const lyrics = useAppStore((s) => s.lyrics);
-  const bilingualSubtitles = useAppStore((s) => s.bilingualSubtitles);
-  const favorites = useAppStore((s) => s.favorites);
-  const repeatMode = useAppStore((s) => s.settings.repeatMode);
-
-  const togglePlayPause = useAppStore((s) => s.togglePlayPause);
-  const playNext = useAppStore((s) => s.playNext);
-  const playPrevious = useAppStore((s) => s.playPrevious);
-  const setRepeatMode = useAppStore((s) => s.setRepeatMode);
-  const toggleFavoriteCurrent = useAppStore((s) => s.toggleFavoriteCurrent);
-  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
-  const queueDrawerVisible = useAppStore((s) => s.queueDrawerVisible);
-  const setQueueDrawerVisible = useAppStore((s) => s.setQueueDrawerVisible);
-  const themePickerVisible = useAppStore((s) => s.themePickerVisible);
-  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
-  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
-  const requestArtistSearch = useAppStore((s) => s.requestArtistSearch);
-
-  const [activeTab, setActiveTab] = useState<TabletTabKey>('home');
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-
-  useEffect(() => {
-    if (pendingSearchQuery) {
-      setActiveTab('search');
-    }
-  }, [pendingSearchQuery]);
-
-  const isFav = Boolean(
-    currentTrack &&
-      (currentTrack.isFavorite || favorites.some((f) => f.id === currentTrack.id))
-  );
-
   const progress =
-    currentTrack && durationMs > 0
+    hasTrack && durationMs > 0
       ? Math.min(1, Math.max(0, positionMs / durationMs))
       : 0;
-
-  const isPodcast = Boolean(
-    currentTrack && currentTrack.pluginId === 'builtin_podcast'
+  return (
+    <View style={[styles.leftProgressBg, { backgroundColor: trackBg }]}>
+      <View
+        style={[
+          styles.leftProgressFill,
+          { width: `${progress * 100}%`, backgroundColor: fillBg },
+        ]}
+      />
+    </View>
   );
+});
 
-  // Build 5-6 line live mini-lyrics window for the left persistent dock (New Image 1 & 2)
+const TabletLeftMiniLyrics: React.FC<{
+  hasTrack: boolean;
+  isPodcast: boolean;
+  primaryColor: string;
+  mutedColor: string;
+  onPress: () => void;
+}> = React.memo(({ hasTrack, isPodcast, primaryColor, mutedColor, onPress }) => {
+  const { t } = useI18n();
+  const positionMs = useAppStore((s) => s.positionMs);
+  const lyrics = useAppStore((s) => s.lyrics);
+  const bilingualSubtitles = useAppStore((s) => s.bilingualSubtitles);
+
   const miniLyricLines = useMemo(() => {
     if (isPodcast && bilingualSubtitles.length > 0) {
       let idx = 0;
@@ -121,6 +99,88 @@ export const TabletAppShell: React.FC = () => {
     return [];
   }, [isPodcast, bilingualSubtitles, lyrics, positionMs]);
 
+  return (
+    <Pressable onPress={onPress} style={styles.leftLyricsBox}>
+      {miniLyricLines.length > 0 ? (
+        miniLyricLines.map((line, i) => (
+          <Text
+            key={i}
+            numberOfLines={2}
+            style={[
+              styles.miniLyricText,
+              {
+                color: line.active ? primaryColor : mutedColor,
+                fontWeight: line.active ? '800' : '500',
+                fontSize: line.active ? 13.5 : 12,
+              },
+            ]}
+          >
+            {line.text}
+          </Text>
+        ))
+      ) : (
+        <Text style={[styles.miniLyricPlaceholder, { color: mutedColor }]}>
+          {hasTrack
+            ? isPodcast
+              ? t('player.tapPodcastHint')
+              : t('player.tapMusicHint')
+            : t('player.tapLyricsHint')}
+        </Text>
+      )}
+    </Pressable>
+  );
+});
+
+export const TabletAppShell: React.FC = () => {
+  const theme = useTheme();
+  const { t } = useI18n();
+  const endfield = isEndfieldTheme(theme);
+  const glassEnabled = useAppStore((s) => s.settings.glassEffectEnabled);
+  const glassTransparency = useAppStore(
+    (s) => s.settings.glassTransparency ?? 62
+  );
+  const glass = getGlassPalette(theme, glassTransparency);
+
+  const currentTrack = useAppStore((s) => s.currentTrack);
+  const isPlaying = useAppStore((s) => s.isPlaying);
+  const favorites = useAppStore((s) => s.favorites);
+  const repeatMode = useAppStore((s) => s.settings.repeatMode);
+
+  const togglePlayPause = useAppStore((s) => s.togglePlayPause);
+  const playNext = useAppStore((s) => s.playNext);
+  const playPrevious = useAppStore((s) => s.playPrevious);
+  const setRepeatMode = useAppStore((s) => s.setRepeatMode);
+  const toggleFavoriteCurrent = useAppStore((s) => s.toggleFavoriteCurrent);
+  const setPlayerModalVisible = useAppStore((s) => s.setPlayerModalVisible);
+  const queueDrawerVisible = useAppStore((s) => s.queueDrawerVisible);
+  const setQueueDrawerVisible = useAppStore((s) => s.setQueueDrawerVisible);
+  const themePickerVisible = useAppStore((s) => s.themePickerVisible);
+  const setThemePickerVisible = useAppStore((s) => s.setThemePickerVisible);
+  const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
+  const requestArtistSearch = useAppStore((s) => s.requestArtistSearch);
+
+  const [activeTab, setActiveTab] = useState<TabletTabKey>('home');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+
+  const handleOpenImport = useCallback(() => setImportOpen(true), []);
+  const handleGoPodcasts = useCallback(() => setActiveTab('podcasts'), []);
+
+  useEffect(() => {
+    if (pendingSearchQuery) {
+      setActiveTab('search');
+    }
+  }, [pendingSearchQuery]);
+
+  const isFav = Boolean(
+    currentTrack &&
+      (currentTrack.isFavorite || favorites.some((f) => f.id === currentTrack.id))
+  );
+
+  const isPodcast = Boolean(
+    currentTrack && currentTrack.pluginId === 'builtin_podcast'
+  );
+
   const cycleRepeat = () => {
     const order: RepeatMode[] = ['queue', 'track', 'shuffle'];
     const next = order[(order.indexOf(repeatMode) + 1) % order.length];
@@ -134,13 +194,13 @@ export const TabletAppShell: React.FC = () => {
         ? 'repeat-outline'
         : 'repeat';
 
-  const handleOpenFullPlayer = () => {
-    if (currentTrack) {
+  const handleOpenFullPlayer = useCallback(() => {
+    if (useAppStore.getState().currentTrack) {
       setPlayerModalVisible(true);
     } else {
       setQueueDrawerVisible(true);
     }
-  };
+  }, [setPlayerModalVisible, setQueueDrawerVisible]);
 
   return (
     <SafeAreaView
@@ -284,56 +344,21 @@ export const TabletAppShell: React.FC = () => {
               ) : null}
             </Pressable>
 
-            <View
-              style={[
-                styles.leftProgressBg,
-                { backgroundColor: theme.border },
-              ]}
-            >
-              <View
-                style={[
-                  styles.leftProgressFill,
-                  {
-                    width: `${progress * 100}%`,
-                    backgroundColor: theme.primary,
-                  },
-                ]}
-              />
-            </View>
+            <TabletLeftProgressBar
+              hasTrack={Boolean(currentTrack)}
+              trackBg={theme.border}
+              fillBg={theme.primary}
+            />
           </View>
 
-          {/* Live Scrolling Mini-Lyrics Area — TAP TO ENTER FULLSCREEN PLAYER */}
-          <Pressable
+          {/* Live Scrolling Mini-Lyrics Area — isolated so 1Hz progress ticks NEVER re-render right workspace */}
+          <TabletLeftMiniLyrics
+            hasTrack={Boolean(currentTrack)}
+            isPodcast={isPodcast}
+            primaryColor={theme.primary}
+            mutedColor={theme.textMuted}
             onPress={handleOpenFullPlayer}
-            style={styles.leftLyricsBox}
-          >
-            {miniLyricLines.length > 0 ? (
-              miniLyricLines.map((line, i) => (
-                <Text
-                  key={i}
-                  numberOfLines={2}
-                  style={[
-                    styles.miniLyricText,
-                    {
-                      color: line.active ? theme.primary : theme.textMuted,
-                      fontWeight: line.active ? '800' : '500',
-                      fontSize: line.active ? 13.5 : 12,
-                    },
-                  ]}
-                >
-                  {line.text}
-                </Text>
-              ))
-            ) : (
-              <Text style={[styles.miniLyricPlaceholder, { color: theme.textMuted }]}>
-                {currentTrack
-                  ? isPodcast
-                    ? t('player.tapPodcastHint')
-                    : t('player.tapMusicHint')
-                  : t('player.tapLyricsHint')}
-              </Text>
-            )}
-          </Pressable>
+          />
 
           {/* Left Bottom Frosted Glass Transport Capsule */}
           <View
@@ -487,11 +512,11 @@ export const TabletAppShell: React.FC = () => {
           {/* Full-Height Main Content Canvas */}
           <View style={styles.canvasArea}>
             {activeTab === 'home' ? (
-              <TabletHomeView onGoPodcasts={() => setActiveTab('podcasts')} />
+              <TabletHomeView onGoPodcasts={handleGoPodcasts} />
             ) : activeTab === 'search' ? (
               <TabletTrackTableView mode="search" />
             ) : activeTab === 'playlists' ? (
-              <TabletPlaylistsView onOpenImport={() => setImportOpen(true)} />
+              <TabletPlaylistsView onOpenImport={handleOpenImport} />
             ) : activeTab === 'podcasts' ? (
               <PodcastTabView />
             ) : activeTab === 'cache' ? (

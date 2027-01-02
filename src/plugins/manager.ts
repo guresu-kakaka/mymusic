@@ -565,30 +565,39 @@ class PluginManagerImpl {
     }
   }
 
+  invalidateMediaCache(track: TrackMeta): void {
+    const key = this.getMediaCacheKey(track);
+    this.mediaUrlCache.delete(key);
+  }
+
   async resolveMediaSourceWithFallback(
     track: TrackMeta,
-    maxFallbacks = 8
+    maxFallbacks = 8,
+    excludePluginIds?: Set<string>
   ): Promise<{
     source: MediaSourceResult;
     resolvedPluginId: string;
     usedFallback: boolean;
   } | null> {
     const cacheKey = this.getMediaCacheKey(track);
-    const cachedHit = this.mediaUrlCache.get(cacheKey);
-    if (cachedHit && Date.now() < cachedHit.expiresAt) {
-      return {
-        source: cachedHit.source,
-        resolvedPluginId: cachedHit.resolvedPluginId,
-        usedFallback: cachedHit.usedFallback,
-      };
+    const hasExclusions = Boolean(excludePluginIds && excludePluginIds.size > 0);
+    if (!hasExclusions) {
+      const cachedHit = this.mediaUrlCache.get(cacheKey);
+      if (cachedHit && Date.now() < cachedHit.expiresAt) {
+        return {
+          source: cachedHit.source,
+          resolvedPluginId: cachedHit.resolvedPluginId,
+          usedFallback: cachedHit.usedFallback,
+        };
+      }
+
+      const existingPromise = this.inFlightMediaResolves.get(cacheKey);
+      if (existingPromise) {
+        return existingPromise;
+      }
     }
 
-    const existingPromise = this.inFlightMediaResolves.get(cacheKey);
-    if (existingPromise) {
-      return existingPromise;
-    }
-
-    const task = this.resolveMediaSourceUncached(track, maxFallbacks)
+    const task = this.resolveMediaSourceUncached(track, maxFallbacks, excludePluginIds)
       .then((res) => {
         if (res) {
           this.mediaUrlCache.set(cacheKey, {
@@ -603,16 +612,21 @@ class PluginManagerImpl {
         return res;
       })
       .finally(() => {
-        this.inFlightMediaResolves.delete(cacheKey);
+        if (!hasExclusions) {
+          this.inFlightMediaResolves.delete(cacheKey);
+        }
       });
 
-    this.inFlightMediaResolves.set(cacheKey, task);
+    if (!hasExclusions) {
+      this.inFlightMediaResolves.set(cacheKey, task);
+    }
     return task;
   }
 
   private async resolveMediaSourceUncached(
     track: TrackMeta,
-    maxFallbacks = 8
+    maxFallbacks = 8,
+    excludePluginIds?: Set<string>
   ): Promise<{
     source: MediaSourceResult;
     resolvedPluginId: string;
@@ -649,6 +663,7 @@ class PluginManagerImpl {
         const res = await withTimeout(
           fetch(url, {
             method: 'GET',
+            credentials: 'omit',
             headers: {
               ...(headers || {}),
               Range: probeRange,
@@ -673,18 +688,20 @@ class PluginManagerImpl {
         if (totalBytes > 0 && totalBytes < minBytes) {
           return false;
         }
-        if (res.status === 206 && typeof res.arrayBuffer === 'function') {
-          const chunk = await res.arrayBuffer();
-          if (chunk.byteLength < 64) return false;
+        // On React Native Android, OkHttp already fetches the tiny 1KB 206 body before resolving fetch();
+        // NEVER invoke res.arrayBuffer() here (it triggers RN's slow/fragile FileReader bridge).
+        if (res.status === 206 && cl && Number(cl) < 64) {
+          return false;
         }
         return res.ok || res.status === 206;
       } catch {
-        // Reject streams whose 1.35MB Range probe gets reset/aborted (e.g. 25s fake-length CDN cutoffs)
+        // Reject streams whose Range probe gets reset/aborted (e.g. 25s fake-length CDN cutoffs)
         return false;
       }
     };
 
     const tryPrimary = async () => {
+      if (excludePluginIds?.has(track.pluginId)) return null;
       const primary = this.getPlugin(track.pluginId);
       if (!primary) return null;
       try {
@@ -717,21 +734,23 @@ class PluginManagerImpl {
       return null;
     };
 
-    // Automatic fallback order: QQ Studio/Tang (-4), Kuwo Studio Original (-3), non-fish LX sources (-2), MSCD (-1), others (0), fish last (2)
+    // Automatic fallback order: QQ Studio (-4), Kuwo Official/Xinghai (-3), MSCD/NetEase (-2.8),
+    // Bilibili High-Bitrate Audio (-2.5), non-fish LX (-1.5), others (0), fish last (2).
+    // Fast native sources stay in the top 4 so legacy LX scripts never crowd them out or starve OkHttp!
     const others = this.listEnabled()
-      .filter((p) => p.plugin.id !== track.pluginId)
+      .filter((p) => p.plugin.id !== track.pluginId && !excludePluginIds?.has(p.plugin.id))
       .sort((a, b) => {
         const rank = (id: string) =>
           id === 'builtin_qq_vkeys'
             ? -4
             : id === 'builtin_kuwo_studio'
               ? -3
-              : id === 'builtin_bilibili_audio'
-                ? -2.5
-                : id.startsWith('lx_') && !id.startsWith('lx_fish')
-                  ? -2
-                  : id === 'builtin_mscd'
-                    ? -1
+              : id === 'builtin_mscd'
+                ? -2.8
+                : id === 'builtin_bilibili_audio'
+                  ? -2.5
+                  : id.startsWith('lx_') && !id.startsWith('lx_fish')
+                    ? -1.5
                     : id.startsWith('lx_fish')
                       ? 2
                       : 0;

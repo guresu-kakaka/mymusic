@@ -50,6 +50,11 @@ export async function PlaybackService(): Promise<void> {
     );
   });
 
+  TrackPlayer.addEventListener(Event.PlaybackError, (event) => {
+    const state = useAppStore.getState();
+    void state.handlePlaybackError(event?.message || event?.code || 'playback_error');
+  });
+
   TrackPlayer.addEventListener(Event.RemoteDuck, async (event) => {
     if (event.paused || event.permanent) {
       await TrackPlayer.pause();

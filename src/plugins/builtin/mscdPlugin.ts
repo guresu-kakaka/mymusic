@@ -210,23 +210,34 @@ async function resolveFromMetingUrl(
     br,
   });
 
-  // Use HEAD to follow the 302 redirect cleanly without downloading audio bytes
+  // Use lightweight Range GET (instead of HEAD, which many Meting PHP nodes reject with 405/empty!)
   try {
     const res = await withTimeout(
       fetch(metingUrl, {
-        method: 'HEAD',
+        method: 'GET',
         redirect: 'follow',
-        headers: { 'User-Agent': USER_AGENT },
+        credentials: 'omit',
+        headers: {
+          'User-Agent': USER_AGENT,
+          Range: 'bytes=0-1023',
+        },
       }),
       4000,
-      'MSCD.metingUrlHead'
+      'MSCD.metingUrlRange'
     );
-    const finalUrl = upgradeToHttps(res.url);
-    if (finalUrl && finalUrl !== upgradeToHttps(metingUrl)) {
-      return finalUrl;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('application/json')) {
+      return null;
     }
-    if (res.ok) {
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
+    const finalUrl = upgradeToHttps(res.url);
+    if (
+      (res.status === 200 || res.status === 206) &&
+      finalUrl &&
+      !/music\.163\.com\/404/i.test(finalUrl)
+    ) {
+      if (finalUrl !== upgradeToHttps(metingUrl)) {
+        return finalUrl;
+      }
       if (ct.includes('audio/') || ct.includes('octet-stream')) {
         return upgradeToHttps(metingUrl);
       }
@@ -235,6 +246,35 @@ async function resolveFromMetingUrl(
     // Fall through to Netease fallback
   }
 
+  return null;
+}
+
+async function resolveFromNeteaseOuter(trackId: string): Promise<string | null> {
+  const outerUrl = `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(trackId)}.mp3`;
+  try {
+    const res = await withTimeout(
+      fetch(outerUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        credentials: 'omit',
+        headers: { 'User-Agent': USER_AGENT, Range: 'bytes=0-1023' },
+      }),
+      3500,
+      'MSCD.neteaseOuter'
+    );
+    const finalUrl = upgradeToHttps(res.url);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (
+      (res.status === 200 || res.status === 206) &&
+      finalUrl &&
+      !/music\.163\.com\/404/i.test(finalUrl) &&
+      !ct.includes('text/html')
+    ) {
+      return finalUrl;
+    }
+  } catch {
+    // ignore
+  }
   return null;
 }
 
@@ -555,6 +595,7 @@ export const mscdPlugin: MusicPlugin = {
     const racers: Array<Promise<string | null>> = [
       ...metingMirrors.map((b) => resolveFromMetingUrl(b, track.id, quality)),
       resolveFromNeteaseApi(neteaseBase, track.id, quality),
+      resolveFromNeteaseOuter(track.id),
     ];
 
     const winner = await new Promise<string | null>((resolve) => {

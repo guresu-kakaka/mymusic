@@ -187,6 +187,7 @@ export async function verifyFullAudioStream(
       fetch(url, {
         method: 'GET',
         redirect: 'follow',
+        credentials: 'omit',
         headers: {
           'User-Agent': USER_AGENT,
           ...(headers || {}),
@@ -213,11 +214,10 @@ export async function verifyFullAudioStream(
     if (bytes > 0 && bytes < minBytes) {
       return { ok: false, finalUrl, bytes, mime: ct };
     }
-    if (res.status === 206 && typeof res.arrayBuffer === 'function') {
-      const chunk = await res.arrayBuffer();
-      if (chunk.byteLength < 64) {
-        return { ok: false, finalUrl, bytes, mime: ct };
-      }
+    // On React Native Android, OkHttp already fetches the 1KB 206 body before resolving fetch();
+    // NEVER call res.arrayBuffer() here because RN's FileReader bridge can fail or buffer full 200 responses!
+    if (res.status === 206 && cl && Number(cl) < 64) {
+      return { ok: false, finalUrl, bytes, mime: ct };
     }
 
     return {

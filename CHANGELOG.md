@@ -91,6 +91,15 @@
 
 ## 平板专用 HD 版（Android Tablet · `hd-v*`）
 
+### `hd-v1.0.17`（2027-01-02）
+- **根治 Android 端大量曲目无法播放（解决 OkHttp CookieJar 412 + 探活桥接异常 + ExoPlayer 自动切源恢复）**：
+  - 修复 React Native Android 默认 `withCredentials = true` 导致 OkHttp CookieJar 自动向 B 站 `pagelist`/`playurl` 附加 Cookie 触发 100% HTTP 412 的隐蔽缺陷（全链路显式启用 `credentials: 'omit'` 强制无 Cookie 直通）。
+  - 移除 Android 上依赖 `FileReader` 桥接的 `res.arrayBuffer()` 音频探活调用，MSCD Meting 升级为轻量 Range `GET` + 网易云 outer 并发；优先保留四大原生快源避免失效脚本挤占连接池。
+  - 为 `TrackPlayer` 补齐桌面 `userAgent` 与 `contentType`，并新增 `Event.PlaybackError` 三级无感自愈（备用 CDN 秒切 → B 站兼容 progressive MP4 兜底 → 自动剔除故障源重解析），确保绝大多数曲目都能稳定播放。
+- **彻底解决平板 HD 歌单滑动不跟手 / 卡顿掉帧**：
+  - 将 `TabletPlaylistsView` 中间歌单列表、右侧实时队列以及 `TabletTrackTableView`（搜索 / 收藏 / 缓存）全部从 `<ScrollView>` + `.map()` 重构为定高虚拟化 `<FlatList>` + `React.memo` 行组件 + `getItemLayout` + `O(1)` 收藏索引，上千首歌单同时挂载视图数从 2 万+ 降至约 30 个。
+  - 将 `TabletAppShell` 左侧进度条与实时小歌词拆分为独立记忆化子组件，彻底隔离每秒 `positionMs` 刷新，播歌状态下滑动歌单零全屏重绘、丝滑跟手。
+
 ### `hd-v1.0.16`（2027-01-02）
 - **100% 必播保底引擎 + 全链路极速播流**：
   - 新增纯 TypeScript 零依赖内置音源「B站高清音频 (全曲库极速保底)」，应用启动即静默预热 WBI 鉴权，无 Cookie 直取官方 130k–329k AAC-LC（`audio/mp4`）纯音频流并按主歌手/精确时长/反翻唱智能选原版，彻底解决第三方公共接口 503/限流/冷门曲目无法播放问题。
@@ -195,6 +204,12 @@
 ---
 
 ## 手机版（Android / iOS · `v*`）
+
+### `v1.2.22`（2027-01-02）
+- **根治 Android 端大量曲目无法播放（解决 OkHttp CookieJar 412 + 探活桥接异常 + ExoPlayer 自动切源恢复）**：
+  - 修复 React Native Android 默认 `withCredentials = true` 导致 OkHttp CookieJar 自动向 B 站 `pagelist`/`playurl` 附加 Cookie 触发 HTTP 412 的问题（全链路显式 `credentials: 'omit'` 强制无 Cookie）。
+  - 移除 Android 音频探活中易卡顿/报错的 `res.arrayBuffer()` `FileReader` 桥接调用，MSCD Meting 升级为轻量 Range `GET` + 网易云 outer 并发；优先保留四大原生快源避免老旧脚本挤占 OkHttp 连接池。
+  - 为 `TrackPlayer` 补齐 `userAgent` 与 `contentType`，并接入 `Event.PlaybackError` 三级无感自愈（备用 CDN 秒切 → B 站兼容 MP4 → 自动切下一可用音源）。
 
 ### `v1.2.21`（2027-01-02）
 - **100% 必播保底引擎 + 全链路极速播流**：

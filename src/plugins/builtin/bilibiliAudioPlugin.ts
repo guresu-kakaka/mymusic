@@ -172,6 +172,7 @@ async function ensureBiliAuth(): Promise<BiliAuthContext | null> {
       const [spiRes, navRes] = await Promise.all([
         withTimeout(
           fetch('https://api.bilibili.com/x/frontend/finger/spi', {
+            credentials: 'omit',
             headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
           }),
           4000,
@@ -179,6 +180,7 @@ async function ensureBiliAuth(): Promise<BiliAuthContext | null> {
         ),
         withTimeout(
           fetch('https://api.bilibili.com/x/web-interface/nav', {
+            credentials: 'omit',
             headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
           }),
           4000,
@@ -359,6 +361,7 @@ async function searchBiliCandidates(
   );
   const res = await withTimeout(
     fetch(`https://api.bilibili.com/x/web-interface/wbi/search/type?${qs}`, {
+      credentials: 'omit',
       headers: {
         'User-Agent': UA_DESKTOP,
         Referer: BILIBILI_REFERER,
@@ -376,14 +379,68 @@ async function searchBiliCandidates(
   return Array.isArray(json?.data?.result) ? json.data.result : [];
 }
 
+export async function resolveBilibiliProgressiveMp4(bvid: string): Promise<{
+  url: string;
+  headers: Record<string, string>;
+} | null> {
+  if (!bvid) return null;
+  try {
+    const pRes = await withTimeout(
+      fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(bvid)}`, {
+        credentials: 'omit',
+        headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
+      }),
+      3200,
+      'Bili.pagelist.mp4'
+    );
+    if (!pRes.ok) return null;
+    const pJson = (await pRes.json()) as { data?: Array<{ cid?: number }> };
+    const cid = pJson?.data?.[0]?.cid;
+    if (!cid) return null;
+
+    const aRes = await withTimeout(
+      fetch(
+        `https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=64&platform=html5&high_quality=1`,
+        {
+          credentials: 'omit',
+          headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
+        }
+      ),
+      3600,
+      'Bili.playurl.mp4'
+    );
+    if (!aRes.ok) return null;
+    const aJson = (await aRes.json()) as {
+      data?: { durl?: Array<{ url?: string }> };
+    };
+    const mp4Url = aJson?.data?.durl?.[0]?.url;
+    if (!mp4Url || !/^https?:\/\//i.test(mp4Url)) return null;
+    return {
+      url: mp4Url.replace(/^http:\/\//i, 'https://'),
+      headers: {
+        Referer: BILIBILI_REFERER,
+        Origin: 'https://www.bilibili.com',
+        'User-Agent': UA_DESKTOP,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function resolveDashAudioByBvid(bvid: string): Promise<{
   url: string;
   backupUrls: string[];
   bandwidth: number;
+  bvid: string;
+  cid: number;
 } | null> {
-  // IMPORTANT: pagelist & playurl MUST be called WITHOUT Cookie to avoid Bilibili HTTP 412 WAF!
+  // IMPORTANT: On React Native Android, XMLHttpRequest.withCredentials defaults to TRUE!
+  // We MUST pass `credentials: 'omit'` so Android OkHttp uses CookieJar.NO_COOKIES
+  // and never attaches stored bilibili cookies (which would trigger HTTP 412 on playurl!).
   const pRes = await withTimeout(
     fetch(`https://api.bilibili.com/x/player/pagelist?bvid=${encodeURIComponent(bvid)}`, {
+      credentials: 'omit',
       headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
     }),
     3200,
@@ -397,7 +454,10 @@ async function resolveDashAudioByBvid(bvid: string): Promise<{
   const aRes = await withTimeout(
     fetch(
       `https://api.bilibili.com/x/player/playurl?bvid=${encodeURIComponent(bvid)}&cid=${cid}&qn=64&fnval=16`,
-      { headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER } }
+      {
+        credentials: 'omit',
+        headers: { 'User-Agent': UA_DESKTOP, Referer: BILIBILI_REFERER },
+      }
     ),
     3600,
     'Bili.playurl'
@@ -424,13 +484,24 @@ async function resolveDashAudioByBvid(bvid: string): Promise<{
   const primaryUrl = best?.baseUrl || best?.base_url || aJson?.data?.durl?.[0]?.url;
   if (!primaryUrl || !/^https?:\/\//i.test(primaryUrl)) return null;
 
-  const backupUrls = (best?.backupUrl || best?.backup_url || []).filter((u) =>
-    /^https?:\/\//i.test(u)
-  );
+  // Collect alternate audio streams & backup CDN hosts so ExoPlayer can fail over instantly on 403/502
+  const backups = new Set<string>();
+  for (const u of best?.backupUrl || best?.backup_url || []) {
+    if (/^https?:\/\//i.test(u)) backups.add(u.replace(/^http:\/\//i, 'https://'));
+  }
+  for (const alt of audios.slice(1, 3)) {
+    const au = alt.baseUrl || alt.base_url;
+    if (au && /^https?:\/\//i.test(au)) backups.add(au.replace(/^http:\/\//i, 'https://'));
+  }
+  const cleanPrimary = primaryUrl.replace(/^http:\/\//i, 'https://');
+  backups.delete(cleanPrimary);
+
   return {
-    url: primaryUrl.replace(/^http:\/\//i, 'https://'),
-    backupUrls: backupUrls.map((u) => u.replace(/^http:\/\//i, 'https://')),
+    url: cleanPrimary,
+    backupUrls: Array.from(backups),
     bandwidth: Number(best?.bandwidth || 0),
+    bvid,
+    cid,
   };
 }
 
@@ -447,6 +518,8 @@ export async function resolveBilibiliMediaSource(
     if (dash) {
       return {
         url: dash.url,
+        fallbackUrls: dash.backupUrls,
+        biliBvid: dash.bvid,
         quality: dash.bandwidth >= 180_000 ? 'high' : 'standard',
         mimeType: 'audio/mp4',
         headers: {
@@ -487,6 +560,8 @@ export async function resolveBilibiliMediaSource(
     if (dash) {
       return {
         url: dash.url,
+        fallbackUrls: dash.backupUrls,
+        biliBvid: dash.bvid,
         quality: dash.bandwidth >= 180_000 ? 'high' : 'standard',
         mimeType: 'audio/mp4',
         headers: {

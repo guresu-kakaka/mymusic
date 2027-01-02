@@ -55,6 +55,7 @@ import {
   resolveAndPlayTrack,
   syncNativeRepeatMode,
   syncPlaybackRate,
+  tryRecoverPlaybackError,
 } from '@/services/player/playerController';
 import { findActiveLyricIndex } from '@/services/player/lrcParser';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
@@ -231,6 +232,7 @@ interface AppStoreState {
 
   // Player actions
   playTrack: (trackOrMeta: LocalTrack | TrackMeta, queueList?: Array<LocalTrack | TrackMeta>) => Promise<void>;
+  handlePlaybackError: (reason?: string) => Promise<void>;
   togglePlayPause: () => Promise<void>;
   playNext: (manualSkip?: boolean) => Promise<void>;
   playPrevious: () => Promise<void>;
@@ -604,6 +606,33 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       const message = err instanceof Error ? err.message : '音频播放失败';
       set({ isLoadingTrack: false, isPlaying: false, statusBanner: message });
       get().triggerMascot('source_error', `PRTS // ${message}`);
+    }
+  },
+
+  handlePlaybackError: async (reason?: string) => {
+    const seq = playRequestSeq;
+    const track = get().currentTrack;
+    if (!track) return;
+    try {
+      const recovered = await tryRecoverPlaybackError(track, (notice) => {
+        if (seq === playRequestSeq) {
+          set({ statusBanner: notice });
+        }
+      });
+      if (seq !== playRequestSeq) return;
+      if (recovered) {
+        set({ isPlaying: true, isLoadingTrack: false });
+      } else {
+        set({
+          isPlaying: false,
+          isLoadingTrack: false,
+          statusBanner: `《${track.title}》播放中断（${reason || '流异常'}），请点击重试或切换下一首`,
+        });
+      }
+    } catch {
+      if (seq === playRequestSeq) {
+        set({ isPlaying: false, isLoadingTrack: false });
+      }
     }
   },
 

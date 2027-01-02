@@ -91,10 +91,10 @@ describe('bilibiliAudioPlugin (pure TS MD5, scoring & DASH M4A resolution)', () 
     expect(parseBiliDurationSec('1:02:03')).toBe(3723);
   });
 
-  it('resolves high-bitrate DASH M4A audio without Cookie on pagelist/playurl', async () => {
-    const seenHeaders: Record<string, Record<string, string>> = {};
+  it('resolves high-bitrate DASH M4A audio with credentials:omit (zero Android CookieJar 412)', async () => {
+    const seenInits: Array<{ url: string; init?: RequestInit }> = [];
     global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
-      seenHeaders[url] = (init?.headers as Record<string, string>) || {};
+      seenInits.push({ url, init });
       if (url.includes('/finger/spi')) {
         return { ok: true, json: async () => ({ data: { b_3: 'test-buvid3', b_4: 'test-buvid4' } }) };
       }
@@ -169,9 +169,16 @@ describe('bilibiliAudioPlugin (pure TS MD5, scoring & DASH M4A resolution)', () 
     expect(src?.mimeType).toBe('audio/mp4');
     expect(src?.quality).toBe('high');
     expect(src?.headers?.Referer).toBe('https://www.bilibili.com/');
+    expect(src?.biliBvid).toBe('BV1testUnravel');
+    expect(src?.fallbackUrls).toContain('https://upos-sz-mirrorhw.bilivideo.com/high320.m4s');
 
-    const playurlEntry = Object.entries(seenHeaders).find(([u]) => u.includes('/x/player/playurl'));
+    // EVERY Bilibili request must pass credentials:'omit' so React Native Android OkHttp uses CookieJar.NO_COOKIES!
+    expect(seenInits.length).toBeGreaterThanOrEqual(3);
+    for (const entry of seenInits) {
+      expect(entry.init?.credentials).toBe('omit');
+    }
+    const playurlEntry = seenInits.find((e) => e.url.includes('/x/player/playurl'));
     expect(playurlEntry).toBeDefined();
-    expect(playurlEntry?.[1]?.Cookie).toBeUndefined();
+    expect((playurlEntry?.init?.headers as Record<string, string>)?.Cookie).toBeUndefined();
   });
 });

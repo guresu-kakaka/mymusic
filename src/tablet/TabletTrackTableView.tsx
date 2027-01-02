@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -22,7 +23,130 @@ interface TabletTrackTableViewProps {
   mode: 'search' | 'favorites' | 'cache';
 }
 
-export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
+const TABLE_ROW_HEIGHT = 60;
+
+interface TableTrackRowProps {
+  item: TrackMeta | LocalTrack;
+  index: number;
+  isCurrent: boolean;
+  isFav: boolean;
+  primaryColor: string;
+  primarySoft: string;
+  surfaceSoft: string;
+  textPrimary: string;
+  textSecondary: string;
+  textMuted: string;
+  borderColor: string;
+  coralColor: string;
+  onPlay: (item: TrackMeta | LocalTrack) => void;
+  onOpenAction: (item: TrackMeta | LocalTrack) => void;
+}
+
+const TableTrackRow: React.FC<TableTrackRowProps> = React.memo(
+  ({
+    item,
+    index,
+    isCurrent,
+    isFav,
+    primaryColor,
+    primarySoft,
+    surfaceSoft,
+    textPrimary,
+    textSecondary,
+    textMuted,
+    borderColor,
+    coralColor,
+    onPlay,
+    onOpenAction,
+  }) => (
+    <Pressable
+      onPress={() => onPlay(item)}
+      style={[
+        styles.row,
+        {
+          backgroundColor: isCurrent ? primarySoft : 'transparent',
+          borderBottomColor: borderColor,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          styles.rowIndex,
+          { color: isCurrent ? primaryColor : textMuted },
+        ]}
+      >
+        {isCurrent ? '▶' : String(index + 1)}
+      </Text>
+
+      <View style={[styles.rowCover, { backgroundColor: surfaceSoft }]}>
+        {item.coverUrl ? (
+          <Image
+            source={{ uri: item.coverUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            recyclingKey={item.id}
+          />
+        ) : (
+          <Ionicons name="musical-note" size={16} color={primaryColor} />
+        )}
+      </View>
+
+      <View style={styles.rowTitleCol}>
+        <Text
+          style={[
+            styles.rowTitle,
+            { color: isCurrent ? primaryColor : textPrimary },
+          ]}
+          numberOfLines={1}
+        >
+          {item.title}
+        </Text>
+        <View style={[styles.sourceChip, { backgroundColor: surfaceSoft }]}>
+          <Text style={{ color: textMuted, fontSize: 10, fontWeight: '700' }}>
+            {item.pluginId.replace(/^builtin_/, '').toUpperCase()}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={[styles.rowArtist, { color: textSecondary }]} numberOfLines={1}>
+        {item.artist}
+      </Text>
+
+      <Text style={[styles.rowDuration, { color: textMuted }]}>
+        {(item.durationMs ?? 0) > 0
+          ? formatDurationMs(item.durationMs ?? 0)
+          : '--:--'}
+      </Text>
+
+      <Pressable
+        onPress={(e) => {
+          e.stopPropagation();
+          onOpenAction(item);
+        }}
+        hitSlop={8}
+        style={styles.rowIcon}
+      >
+        <Ionicons
+          name={isFav ? 'heart' : 'heart-outline'}
+          size={18}
+          color={isFav ? coralColor : textMuted}
+        />
+      </Pressable>
+      <Pressable
+        onPress={(e) => {
+          e.stopPropagation();
+          onOpenAction(item);
+        }}
+        hitSlop={8}
+        style={styles.rowIcon}
+      >
+        <Ionicons name="ellipsis-vertical" size={17} color={textSecondary} />
+      </Pressable>
+    </Pressable>
+  )
+);
+
+export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = React.memo(({
   mode,
 }) => {
   const theme = useTheme();
@@ -31,9 +155,8 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
 
   const favorites = useAppStore((s) => s.favorites);
   const cachedTracks = useAppStore((s) => s.cachedTracks);
-  const currentTrack = useAppStore((s) => s.currentTrack);
+  const currentTrackId = useAppStore((s) => s.currentTrack?.id ?? null);
   const playTrack = useAppStore((s) => s.playTrack);
-  const toggleFavoriteTrack = useAppStore((s) => s.toggleFavoriteCurrent);
   const searchHistory = useAppStore((s) => s.searchHistory);
   const addSearchHistory = useAppStore((s) => s.addSearchHistory);
   const pendingSearchQuery = useAppStore((s) => s.pendingSearchQuery);
@@ -44,6 +167,11 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
   const [searchResults, setSearchResults] = useState<TrackMeta[]>([]);
   const [searchNote, setSearchNote] = useState<string | null>(null);
   const [actionTrack, setActionTrack] = useState<TrackMeta | LocalTrack | null>(null);
+
+  const favoriteIdSet = useMemo(
+    () => new Set(favorites.map((f) => f.id)),
+    [favorites]
+  );
 
   const runSearch = async (raw?: string) => {
     const q = (raw ?? query).trim();
@@ -88,9 +216,60 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
         ? t('lib.myFavorites')
         : t('lib.offlineCache');
 
-  const handlePlayRow = (item: TrackMeta | LocalTrack) => {
-    void playTrack(item, rows.length > 0 ? rows : [item]);
-  };
+  const handlePlayRow = useCallback(
+    (item: TrackMeta | LocalTrack) => {
+      void playTrack(item, rows.length > 0 ? rows : [item]);
+    },
+    [playTrack, rows]
+  );
+
+  const handleOpenAction = useCallback((item: TrackMeta | LocalTrack) => {
+    setActionTrack(item);
+  }, []);
+
+  const getItemLayout = useCallback(
+    (_data: ArrayLike<TrackMeta | LocalTrack> | null | undefined, index: number) => ({
+      length: TABLE_ROW_HEIGHT,
+      offset: TABLE_ROW_HEIGHT * index,
+      index,
+    }),
+    []
+  );
+
+  const renderRow = useCallback(
+    ({ item, index }: { item: TrackMeta | LocalTrack; index: number }) => (
+      <TableTrackRow
+        item={item}
+        index={index}
+        isCurrent={currentTrackId === item.id}
+        isFav={favoriteIdSet.has(item.id)}
+        primaryColor={theme.primary}
+        primarySoft={theme.primarySoft}
+        surfaceSoft={theme.surfaceSoft}
+        textPrimary={theme.textPrimary}
+        textSecondary={theme.textSecondary}
+        textMuted={theme.textMuted}
+        borderColor={theme.border}
+        coralColor={theme.coral}
+        onPlay={handlePlayRow}
+        onOpenAction={handleOpenAction}
+      />
+    ),
+    [
+      currentTrackId,
+      favoriteIdSet,
+      handleOpenAction,
+      handlePlayRow,
+      theme.border,
+      theme.coral,
+      theme.primary,
+      theme.primarySoft,
+      theme.surfaceSoft,
+      theme.textMuted,
+      theme.textPrimary,
+      theme.textSecondary,
+    ]
+  );
 
   return (
     <View style={styles.root}>
@@ -209,18 +388,17 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
         </View>
       ) : null}
 
-      {/* Wide Track Table (New Image 2 inspired) */}
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={[
+      {/* Virtualized Wide Track Table */}
+      <View
+        style={[
           styles.tableContainer,
           {
+            flex: 1,
             backgroundColor: theme.surface,
             borderColor: theme.border,
             borderRadius: endfield ? 0 : 18,
           },
         ]}
-        showsVerticalScrollIndicator={false}
       >
         {searching ? (
           <View style={styles.centerBox}>
@@ -246,127 +424,23 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
             </Text>
           </View>
         ) : (
-          rows.map((item, idx) => {
-            const isCurrent = currentTrack?.id === item.id;
-            const isFav = favorites.some((f) => f.id === item.id);
-            return (
-              <Pressable
-                key={`${item.id}_${idx}`}
-                onPress={() => handlePlayRow(item)}
-                style={[
-                  styles.row,
-                  {
-                    backgroundColor: isCurrent
-                      ? theme.primarySoft
-                      : 'transparent',
-                    borderBottomColor: theme.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.rowIndex,
-                    { color: isCurrent ? theme.primary : theme.textMuted },
-                  ]}
-                >
-                  {isCurrent ? '▶' : String(idx + 1)}
-                </Text>
-
-                <View
-                  style={[
-                    styles.rowCover,
-                    { backgroundColor: theme.surfaceSoft },
-                  ]}
-                >
-                  {item.coverUrl ? (
-                    <Image
-                      source={{ uri: item.coverUrl }}
-                      style={StyleSheet.absoluteFill}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <Ionicons
-                      name="musical-note"
-                      size={16}
-                      color={theme.primary}
-                    />
-                  )}
-                </View>
-
-                <View style={styles.rowTitleCol}>
-                  <Text
-                    style={[
-                      styles.rowTitle,
-                      { color: isCurrent ? theme.primary : theme.textPrimary },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.title}
-                  </Text>
-                  <View
-                    style={[
-                      styles.sourceChip,
-                      { backgroundColor: theme.surfaceSoft },
-                    ]}
-                  >
-                    <Text
-                      style={{
-                        color: theme.textMuted,
-                        fontSize: 10,
-                        fontWeight: '700',
-                      }}
-                    >
-                      {item.pluginId.replace(/^builtin_/, '').toUpperCase()}
-                    </Text>
-                  </View>
-                </View>
-
-                <Text
-                  style={[styles.rowArtist, { color: theme.textSecondary }]}
-                  numberOfLines={1}
-                >
-                  {item.artist}
-                </Text>
-
-                <Text style={[styles.rowDuration, { color: theme.textMuted }]}>
-                  {(item.durationMs ?? 0) > 0
-                    ? formatDurationMs(item.durationMs ?? 0)
-                    : '--:--'}
-                </Text>
-
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    setActionTrack(item);
-                  }}
-                  hitSlop={8}
-                  style={styles.rowIcon}
-                >
-                  <Ionicons
-                    name={isFav ? 'heart' : 'heart-outline'}
-                    size={18}
-                    color={isFav ? theme.coral : theme.textMuted}
-                  />
-                </Pressable>
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    setActionTrack(item);
-                  }}
-                  hitSlop={8}
-                  style={styles.rowIcon}
-                >
-                  <Ionicons
-                    name="ellipsis-vertical"
-                    size={17}
-                    color={theme.textSecondary}
-                  />
-                </Pressable>
-              </Pressable>
-            );
-          })
+          <FlatList
+            style={{ flex: 1 }}
+            data={rows}
+            keyExtractor={(item, idx) => `${item.id}_${idx}`}
+            renderItem={renderRow}
+            getItemLayout={getItemLayout}
+            extraData={`${currentTrackId || ''}_${favoriteIdSet.size}`}
+            initialNumToRender={16}
+            maxToRenderPerBatch={12}
+            windowSize={7}
+            updateCellsBatchingPeriod={25}
+            removeClippedSubviews
+            showsVerticalScrollIndicator
+            keyboardShouldPersistTaps="handled"
+          />
         )}
-      </ScrollView>
+      </View>
 
       <TrackActionSheetModal
         visible={Boolean(actionTrack)}
@@ -375,7 +449,7 @@ export const TabletTrackTableView: React.FC<TabletTrackTableViewProps> = ({
       />
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   root: {
@@ -440,10 +514,10 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
   },
   row: {
+    height: TABLE_ROW_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 10,
     paddingHorizontal: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: 10,
