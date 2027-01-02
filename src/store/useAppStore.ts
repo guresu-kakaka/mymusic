@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 import {
   AppSettings,
@@ -37,6 +37,7 @@ import {
   AppUpdateCheckResult,
   checkAppUpdate,
   downloadAndInstallAndroidApk,
+  isInAppApkInstallSupported,
   triggerInstallLocalApk,
 } from '@/services/updater/appUpdater';
 import { ManagedPlugin, PluginManager } from '@/plugins/manager';
@@ -977,6 +978,17 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
     const info = get().availableUpdate;
     if (!info || !info.hasUpdate || get().downloadingUpdate) return;
 
+    if (!isInAppApkInstallSupported()) {
+      set({
+        updateError:
+          Platform.OS === 'ios'
+            ? '当前系统受限于应用商店规则暂不支持直装 APK，请在应用内查看版本详情（不跳转外部网页）。'
+            : '当前运行环境未启用原生安装器，请使用 Android 正式版安装包进行应用内更新。',
+        updateModalVisible: true,
+      });
+      return;
+    }
+
     set({
       downloadingUpdate: true,
       updateError: null,
@@ -987,6 +999,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         totalBytes: 0,
         percent: 0,
         usingMirror: true,
+        mirrorLabel: '正在连接高速镜像...',
       },
     });
 

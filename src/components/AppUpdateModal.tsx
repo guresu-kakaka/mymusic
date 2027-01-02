@@ -1,8 +1,6 @@
 import React from 'react';
 import {
-  Linking,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +9,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppStore } from '@/store/useAppStore';
-import { isInAppApkInstallSupported } from '@/services/updater/appUpdater';
 import { formatBytes } from '@/theme/tokens';
 import { getCardShadow, isEndfieldTheme, useTheme } from '@/theme/themes';
 import { useI18n } from '@/i18n';
@@ -43,18 +40,11 @@ export const AppUpdateModal: React.FC = () => {
 
   if (!visible || !info) return null;
 
-  const canInAppInstall =
-    Platform.OS === 'android' && info.isDirectApk && isInAppApkInstallSupported();
   const cardRadius = endfield ? 0 : theme.radiusCard;
   const btnRadius = endfield ? 0 : theme.radiusPill;
 
   const handlePrimaryUpdate = () => {
-    if (canInAppInstall) {
-      void startDownload();
-    } else {
-      void Linking.openURL(info.downloadUrl);
-      closeModal();
-    }
+    void startDownload();
   };
 
   return (
@@ -210,9 +200,10 @@ export const AppUpdateModal: React.FC = () => {
               </View>
               <View style={styles.progressMetaRow}>
                 <Text style={[styles.progressMeta, { color: theme.textSecondary }]}>
-                  {progress.usingMirror
-                    ? t('update.usingMirror')
-                    : t('update.directDownload')}
+                  {progress.mirrorLabel ||
+                    (progress.usingMirror
+                      ? t('update.usingMirror')
+                      : t('update.directDownload'))}
                 </Text>
                 <Text
                   style={[
@@ -339,9 +330,7 @@ export const AppUpdateModal: React.FC = () => {
                 <Text style={[styles.primaryBtnText, { color: theme.textOnPrimary }]}>
                   {errorText
                     ? t('update.retryDownload')
-                    : canInAppInstall
-                      ? t('update.updateNowVer', { ver: info.latestVersion })
-                      : t('update.openDownloadVer', { ver: info.latestVersion })}
+                    : t('update.updateNowVer', { ver: info.latestVersion })}
                 </Text>
               </Pressable>
 

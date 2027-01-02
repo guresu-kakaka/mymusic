@@ -491,20 +491,26 @@ export struct SettingsSheet {
       return;
     }
     if (!info.downloadUrl) {
-      UpdateService.getInstance().openReleasePage(info.releaseUrl);
+      this.updateTip = '暂未获取到安装包直链，请稍后在应用内点击重试';
       return;
     }
     this.downloadBusy = true;
     this.updateProgress = 0;
-    this.updateTip = '正在下载安装包…';
+    this.updateTip = '正在连接高速镜像下载安装包…';
     try {
-      await UpdateService.getInstance().downloadHap(info.downloadUrl, (pct: number) => {
-        this.updateProgress = pct;
-      });
-      this.updateTip = '安装包已下载；受系统限制需在 Release 页手动安装';
-      UpdateService.getInstance().openReleasePage(info.releaseUrl);
-    } catch {
-      this.updateTip = '下载失败，请前往 Release 页获取安装包';
+      const savedPath = await UpdateService.getInstance().downloadHap(
+        info.downloadUrl,
+        (pct: number) => {
+          this.updateProgress = pct;
+        },
+        (label: string) => {
+          this.updateTip = `${label}下载中…`;
+        }
+      );
+      this.updateTip = `新版本安装包已在应用内下载完成（${savedPath}），无需跳转 GitHub`;
+    } catch (e) {
+      const err = e as Error;
+      this.updateTip = err && err.message ? err.message : '所有线路下载均未成功，请检查网络后在应用内点击重试';
     } finally {
       this.downloadBusy = false;
     }
@@ -1119,7 +1125,7 @@ export struct SettingsSheet {
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(this.theme.textPrimary)
-              Text('有新版本时在设置页给出提示')
+              Text('有新版本时在应用内提示并支持直接下载（不跳转 GitHub）')
                 .fontSize(11.5)
                 .fontColor(this.theme.textSecondary)
             }
@@ -1151,17 +1157,6 @@ export struct SettingsSheet {
                 } else {
                   void this.checkUpdate();
                 }
-              })
-
-            Button('Release 页面')
-              .height(42)
-              .borderRadius(this.theme.radiusPill)
-              .backgroundColor(this.theme.surfaceSoft)
-              .fontColor(this.theme.textPrimary)
-              .fontSize(13.5)
-              .onClick(() => {
-                const info = this.updateInfo;
-                this.openOfficial(info?.releaseUrl || `https://github.com/guresu-kakaka/mymusic/releases`);
               })
           }
           .width('100%')

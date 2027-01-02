@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -23,8 +22,6 @@ import {
 import { CacheManager } from '@/services/player/cacheManager';
 import { DesktopLyricsBridge } from '@/services/player/desktopLyrics';
 import {
-  APP_REPO_NAME,
-  APP_REPO_OWNER,
   CURRENT_APP_VERSION,
   requestAndroidBatteryKeepAlive,
 } from '@/services/updater/appUpdater';
@@ -1191,29 +1188,6 @@ export const SettingsScreen: React.FC = () => {
                         : t('settings.checkUpdateBtn')}
               </Text>
             </Pressable>
-
-            {Platform.OS === 'ios' ? (
-              <Pressable
-                onPress={() => {
-                  void Linking.openURL(
-                    `https://github.com/${APP_REPO_OWNER}/${APP_REPO_NAME}/actions`
-                  );
-                }}
-                style={[
-                  styles.outlineBtn,
-                  {
-                    flex: 1,
-                    backgroundColor: theme.surfaceSoft,
-                    borderColor: theme.border,
-                    borderRadius: theme.radiusPill,
-                  },
-                ]}
-              >
-                <Text style={[styles.outlineBtnText, { color: theme.textPrimary }]}>
-                  {t('settings.viewIpaBuilds')}
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
         </View>
       </ScrollView>
