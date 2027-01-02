@@ -6,6 +6,7 @@ import {
 } from '@/types';
 import { loadSettings } from '@/db/settingsStorage';
 import { withTimeout } from '../runtime';
+import { extractPrimaryArtist } from './bilibiliAudioPlugin';
 
 const VKEYS_TENCENT_BASE = 'https://api.vkeys.cn/v2/music/tencent';
 const VKEYS_LYRIC_BASE = 'https://api.vkeys.cn/v2/music/tencent/lyric';
@@ -260,9 +261,18 @@ export const qqVkeysPlugin: MusicPlugin = {
 
   async getMediaSource(track: TrackMeta): Promise<MediaSourceResult | null> {
     const extra = (track.extra ?? {}) as Record<string, unknown>;
-    const targetMid = String(extra.songmid || track.id || '').trim();
-    const searchPhrase = `${track.title} ${track.artist}`.trim();
+    let targetMid = String(extra.songmid || track.id || '').trim();
+    const firstArtist = extractPrimaryArtist(track.artist);
+    const searchPhrase = `${track.title} ${firstArtist}`.trim();
     if (!targetMid && !searchPhrase) return null;
+
+    if (!targetMid || /^\d+$/.test(targetMid)) {
+      const sbHits = await searchQQSmartboxMobile(searchPhrase || track.title, 6);
+      const sbHit =
+        sbHits.find((h) => normalizeCmp(h.title) === normalizeCmp(track.title)) ??
+        sbHits[0];
+      if (sbHit?.id) targetMid = sbHit.id;
+    }
 
     const candidates = qualityCandidatesForSetting();
     const wantTitle = normalizeCmp(track.title);

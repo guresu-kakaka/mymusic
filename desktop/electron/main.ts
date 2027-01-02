@@ -29,6 +29,7 @@ import {
   importCustomPluginFromUrl,
   importExternalPlaylist,
   prefetchTrackStream,
+  prewarmBilibiliAuth,
   resolveTrackStream,
   searchAllSources,
   syncMscdConfig,
@@ -604,6 +605,7 @@ function registerIpcHandlers(): void {
 app.whenReady().then(async () => {
   localStore.load();
   await localAudioProxy.start();
+  prewarmBilibiliAuth();
   registerIpcHandlers();
   createMainWindow();
   setupTray();

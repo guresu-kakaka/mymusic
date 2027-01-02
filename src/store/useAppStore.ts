@@ -537,23 +537,28 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         durationMs: target.durationMs,
       });
 
-      // Silently pre-resolve the upcoming track's URL in background so next-track skip is instant
+      // Silently pre-resolve the next 2 tracks in background so next-track skip is 0ms instant
       if (mobilePrefetchTimer) clearTimeout(mobilePrefetchTimer);
       mobilePrefetchTimer = setTimeout(() => {
         if (playRequestSeq !== seq) return;
         const st = get();
         if (st.queue.length <= 1 || st.settings.repeatMode === 'track') return;
-        const upcomingIdx = (st.queueIndex + 1) % st.queue.length;
-        const upcoming = st.queue[upcomingIdx];
-        if (
-          upcoming &&
-          upcoming.id !== target.id &&
-          !upcoming.cachedPath &&
-          upcoming.pluginId !== 'builtin_podcast'
-        ) {
-          void PluginManager.prefetchMediaSource(localTrackToMeta(upcoming));
+        const canPrefetch = (t?: LocalTrack): t is LocalTrack =>
+          Boolean(t && t.id !== target.id && !t.cachedPath && t.pluginId !== 'builtin_podcast');
+        const upcoming1 = st.queue[(st.queueIndex + 1) % st.queue.length];
+        if (canPrefetch(upcoming1)) {
+          void PluginManager.prefetchMediaSource(localTrackToMeta(upcoming1));
         }
-      }, 1200);
+        if (st.queue.length > 2) {
+          const upcoming2 = st.queue[(st.queueIndex + 2) % st.queue.length];
+          if (canPrefetch(upcoming2) && upcoming2.id !== upcoming1?.id) {
+            setTimeout(() => {
+              if (playRequestSeq !== seq) return;
+              void PluginManager.prefetchMediaSource(localTrackToMeta(upcoming2));
+            }, 1100);
+          }
+        }
+      }, 650);
 
       lastPushedDesktopKey = '';
       syncDesktopLyricsDisplay(

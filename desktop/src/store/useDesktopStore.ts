@@ -538,18 +538,26 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
       lastLyricKey = '';
       pushDesktopLyricIfEnabled(get(), 0);
 
-      // Silently pre-resolve the upcoming track's URL in background so next-track skip is instant
+      // Silently pre-resolve the next 2 tracks in background so next-track skip is 0ms instant
       if (nextPrefetchTimer) clearTimeout(nextPrefetchTimer);
       nextPrefetchTimer = setTimeout(() => {
         if (seq !== playSeq || !window.onkyo?.prefetchStream) return;
         const st = get();
         if (st.queue.length <= 1 || st.settings.repeatMode === 'track') return;
-        const upcomingIdx = (st.queueIndex + 1) % st.queue.length;
-        const upcoming = st.queue[upcomingIdx];
-        if (upcoming && upcoming.id !== track.id) {
-          void window.onkyo.prefetchStream(upcoming).catch(() => {});
+        const upcoming1 = st.queue[(st.queueIndex + 1) % st.queue.length];
+        if (upcoming1 && upcoming1.id !== track.id) {
+          void window.onkyo.prefetchStream(upcoming1).catch(() => {});
         }
-      }, 1200);
+        if (st.queue.length > 2) {
+          const upcoming2 = st.queue[(st.queueIndex + 2) % st.queue.length];
+          if (upcoming2 && upcoming2.id !== track.id && upcoming2.id !== upcoming1?.id) {
+            setTimeout(() => {
+              if (seq !== playSeq || !window.onkyo?.prefetchStream) return;
+              void window.onkyo.prefetchStream(upcoming2).catch(() => {});
+            }, 1100);
+          }
+        }
+      }, 650);
     } catch (err) {
       if (seq !== playSeq) return;
       set({ isLoadingTrack: false, isPlaying: false });

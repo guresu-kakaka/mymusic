@@ -6,11 +6,42 @@ import {
 } from '@/types';
 import { loadSettings } from '@/db/settingsStorage';
 import { withTimeout } from '../runtime';
+import { extractPrimaryArtist } from './bilibiliAudioPlugin';
 
 const OIAPI_KUWO_BASE = 'https://oiapi.net/api/Kuwo';
 const CHANGQING_KW_BASE = 'https://musicapi.haitangw.net/music/kw.php';
+const XINGHAI_KW_API = 'https://yy.zddyr.top/lx/api/';
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+function encodeBase64Ascii(str: string): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
+  let out = '';
+  let i = 0;
+  while (i < str.length) {
+    const c1 = str.charCodeAt(i++) & 0xff;
+    if (i === str.length) {
+      out += chars.charAt(c1 >> 2);
+      out += chars.charAt((c1 & 0x3) << 4);
+      out += '==';
+      break;
+    }
+    const c2 = str.charCodeAt(i++) & 0xff;
+    if (i === str.length) {
+      out += chars.charAt(c1 >> 2);
+      out += chars.charAt(((c1 & 0x3) << 4) | ((c2 & 0xf0) >> 4));
+      out += chars.charAt((c2 & 0xf) << 2);
+      out += '=';
+      break;
+    }
+    const c3 = str.charCodeAt(i++) & 0xff;
+    out += chars.charAt(c1 >> 2);
+    out += chars.charAt(((c1 & 0x3) << 4) | ((c2 & 0xf0) >> 4));
+    out += chars.charAt(((c2 & 0xf) << 2) | ((c3 & 0xc0) >> 6));
+    out += chars.charAt(c3 & 0x3f);
+  }
+  return out;
+}
 
 export const NON_ORIGINAL_VOCAL_RE =
   /(伴奏|ktv|消音|纯音乐|钢琴版|吉他版|古筝|翻唱|cover|串烧|dj版|remix|变速|加速|降调|0\.8x|片段|铃声|前奏|教学|和声伴奏|原版伴奏|\(原唱|（原唱)/i;
@@ -128,21 +159,29 @@ export function computeMinFullAudioBytes(
   }
   const durSec = expectedDurationMs && expectedDurationMs >= 75_000 ? expectedDurationMs / 1000 : 180;
   if (isFlac) {
-    return Math.max(4_200_000, Math.round(durSec * 28_000));
+    return Math.max(4_000_000, Math.round(durSec * 26_000));
   }
-  return Math.max(1_550_000, Math.round(durSec * 8_500));
+  const floor = durSec < 150 ? 1_050_000 : 1_450_000;
+  return Math.max(floor, Math.round(durSec * 7_500));
 }
 
 export async function verifyFullAudioStream(
   url: string,
   expectedDurationMs?: number,
   headers?: Record<string, string>,
-  timeoutMs = 7000
+  timeoutMs = 5500
 ): Promise<{ ok: boolean; finalUrl: string; bytes: number; mime: string }> {
-  // Probe at 1.35MB for normal songs (>=75s or unknown duration) to catch BOTH 481KB VIP trials
-  // AND dishonest CDNs (e.g. kw-er.kuwo.cn) that report 9.6MB at byte 0 then ECONNRESET at 1.0MB (~25s)!
+  // Duration-aware Range probe:
+  //   - <75s interlude: bytes=0-1023
+  //   - 75s..150s shorter songs: bytes=900000-901023 (passes 1.1MB+ full songs, rejects 481KB trials)
+  //   - >=150s or unknown: bytes=1350000-1351023 (also catches dishonest 1.0MB/25s ECONNRESET CDNs!)
   const isShortInterlude = Boolean(expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000);
-  const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
+  const isMediumSong = Boolean(expectedDurationMs && expectedDurationMs >= 75_000 && expectedDurationMs < 150_000);
+  const probeRange = isShortInterlude
+    ? 'bytes=0-1023'
+    : isMediumSong
+      ? 'bytes=900000-901023'
+      : 'bytes=1350000-1351023';
   try {
     const res = await withTimeout(
       fetch(url, {
@@ -214,7 +253,7 @@ async function fetchOiapiKuwoItems(keyword: string): Promise<OiapiKuwoItem[]> {
     const url = `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(clean)}`;
     const res = await withTimeout(
       fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-      7000,
+      4200,
       'KuwoStudio.search'
     );
     if (!res.ok) return [];
@@ -228,7 +267,51 @@ async function fetchOiapiKuwoItems(keyword: string): Promise<OiapiKuwoItem[]> {
   }
 }
 
-function mapOiapiItem(item: OiapiKuwoItem, listIndex: number, queryUsed: string): TrackMeta | null {
+async function fetchKuwoOfficialRsItems(keyword: string): Promise<OiapiKuwoItem[]> {
+  const clean = keyword.trim();
+  if (!clean) return [];
+  try {
+    const url = `http://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(clean)}&pn=0&rn=12&ft=music&rformat=json&encoding=utf8`;
+    const res = await withTimeout(
+      fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+      3600,
+      'KuwoOfficial.search'
+    );
+    if (!res.ok) return [];
+    const raw = await res.text();
+    const idx = raw.indexOf("'abslist':[");
+    if (idx < 0) return [];
+    const parts = raw.slice(idx).split(/'AARTIST':/);
+    const items: OiapiKuwoItem[] = [];
+    for (let i = 1; i < parts.length; i++) {
+      const seg = parts[i];
+      const get = (k: string): string => {
+        const m = seg.match(new RegExp(`'${k}':'((?:[^'\\\\]|\\\\.)*)'`));
+        return m ? m[1].replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim() : '';
+      };
+      const rid = (get('DC_TARGETID') || get('MUSICRID') || get('MP3RID')).replace(/^(MUSIC|MP3)_/i, '');
+      const song = get('SONGNAME') || get('NAME');
+      if (!rid || !/^\d+$/.test(rid) || !song) continue;
+      items.push({
+        rid,
+        song,
+        singer: get('ARTIST') || 'Unknown Artist',
+        album: get('ALBUM') || undefined,
+        time: Number(get('DURATION') || 0),
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+function mapOiapiItem(
+  item: OiapiKuwoItem,
+  listIndex: number,
+  queryUsed: string,
+  fromOiapi: boolean
+): TrackMeta | null {
   const rid = String(item.rid || '').replace(/^MUSIC_/i, '').trim();
   const title = String(item.song || '').trim();
   if (!rid || !title) return null;
@@ -244,8 +327,8 @@ function mapOiapiItem(item: OiapiKuwoItem, listIndex: number, queryUsed: string)
     coverUrl: cover,
     extra: {
       rid,
-      oiapiQuery: queryUsed,
-      oiapiIndex: listIndex + 1,
+      oiapiQuery: fromOiapi ? queryUsed : '',
+      oiapiIndex: fromOiapi ? listIndex + 1 : 0,
       source: 'kuwo_studio',
     },
   };
@@ -260,28 +343,44 @@ export async function searchKuwoStudioTracks(
   const clean = query.trim();
   if (!clean) return [];
 
-  // Query oiapi once first (avoids per-IP concurrency throttling) and fall back to title-only if empty/code:-2
   const tokens = clean.split(/\s+/).filter(Boolean);
   let usedQuery = clean;
   let artistHint = explicitArtistHint?.trim() || '';
-  let rawItems = await fetchOiapiKuwoItems(clean);
 
-  if (rawItems.length === 0) {
+  // Query official Kuwo r.s (~680ms, always alive) AND oiapi concurrently so oiapi code:-2 never breaks Kuwo!
+  const [rsItems, oiItems] = await Promise.all([
+    fetchKuwoOfficialRsItems(clean),
+    fetchOiapiKuwoItems(clean),
+  ]);
+  let combined: Array<{ item: OiapiKuwoItem; fromOiapi: boolean; oiIdx: number }> = [
+    ...oiItems.map((item, idx) => ({ item, fromOiapi: true, oiIdx: idx })),
+    ...rsItems.map((item) => ({ item, fromOiapi: false, oiIdx: -1 })),
+  ];
+
+  if (combined.length === 0) {
     const fallbackTitle = (explicitTitleFallback?.trim() || (tokens.length >= 2 ? tokens[0] : '')).trim();
     if (fallbackTitle && fallbackTitle !== clean) {
       usedQuery = fallbackTitle;
       if (!artistHint && tokens.length >= 2) {
         artistHint = tokens.slice(1).join(' ');
       }
-      rawItems = await fetchOiapiKuwoItems(fallbackTitle);
+      const [rs2, oi2] = await Promise.all([
+        fetchKuwoOfficialRsItems(fallbackTitle),
+        fetchOiapiKuwoItems(fallbackTitle),
+      ]);
+      combined = [
+        ...oi2.map((item, idx) => ({ item, fromOiapi: true, oiIdx: idx })),
+        ...rs2.map((item) => ({ item, fromOiapi: false, oiIdx: -1 })),
+      ];
     }
   }
 
   const mapped: Array<{ track: TrackMeta; score: number }> = [];
   const seenRid = new Set<string>();
 
-  for (let i = 0; i < rawItems.length; i++) {
-    const t = mapOiapiItem(rawItems[i], i, usedQuery);
+  for (let i = 0; i < combined.length; i++) {
+    const { item, fromOiapi, oiIdx } = combined[i];
+    const t = mapOiapiItem(item, oiIdx, usedQuery, fromOiapi);
     if (!t || seenRid.has(t.id)) continue;
     seenRid.add(t.id);
 
@@ -333,8 +432,9 @@ export const kuwoStudioPlugin: MusicPlugin = {
         .replace(/\s+/g, ' ')
         .trim();
       const baseTitle = cleanTitle || track.title;
+      const firstArtist = extractPrimaryArtist(track.artist);
       const hits = await searchKuwoStudioTracks(
-        `${baseTitle} ${track.artist}`.trim(),
+        `${baseTitle} ${firstArtist}`.trim(),
         10,
         baseTitle,
         track.artist
@@ -377,13 +477,13 @@ export const kuwoStudioPlugin: MusicPlugin = {
               { lv: 'exhigh', tag: 'high' },
             ];
 
-    // Race all Changqing levels AND oiapi bitrates concurrently with 1 fast retry on transient upstream error
+    // Race Changqing levels, Xinghai Kuwo backend, AND oiapi bitrates concurrently
     const racers: Array<Promise<MediaSourceResult | null>> = changqingLevels.map(
       async ({ lv, tag }) => {
         const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
         for (let attempt = 0; attempt < 2; attempt++) {
           const t0 = Date.now();
-          const verified = await verifyFullAudioStream(url, track.durationMs, undefined, attempt === 0 ? 8500 : 6500);
+          const verified = await verifyFullAudioStream(url, track.durationMs, undefined, attempt === 0 ? 5500 : 4500);
           if (verified.ok) {
             return {
               url: verified.finalUrl,
@@ -391,10 +491,53 @@ export const kuwoStudioPlugin: MusicPlugin = {
               mimeType: verified.mime,
             };
           }
-          if (Date.now() - t0 > 4500) break;
+          if (Date.now() - t0 > 3500) break;
         }
         return null;
       }
+    );
+
+    // Fast Xinghai Kuwo backend racer (works reliably when Changqing/Oiapi time out!)
+    racers.push(
+      (async (): Promise<MediaSourceResult | null> => {
+        try {
+          const token = encodeBase64Ascii(
+            JSON.stringify({
+              device_id: 'lx-' + Math.random().toString(36).slice(2, 10),
+              ip: '0.0.0.0',
+              timestamp: Math.floor(Date.now() / 1000),
+              random: Math.random().toString(36).slice(2, 12),
+            })
+          );
+          const qs =
+            `source=kw&name=${encodeURIComponent(track.title || '')}` +
+            `&singer=${encodeURIComponent(track.artist || '')}` +
+            `&songmid=${encodeURIComponent(rid)}&interval=&albumName=${encodeURIComponent(track.album || '')}&quality=128k`;
+          const res = await withTimeout(
+            fetch(`${XINGHAI_KW_API}?${qs}`, {
+              headers: {
+                'X-Token': token,
+                'X-Client': 'lx-aggregate/11.7',
+                'User-Agent': 'LX-Music-Mobile',
+              },
+            }),
+            4000,
+            'KuwoStudio.xinghai'
+          );
+          if (!res.ok) return null;
+          const json = (await res.json()) as { code?: number; url?: string };
+          if (Number(json?.code) !== 200 || !json?.url) return null;
+          const verified = await verifyFullAudioStream(json.url, track.durationMs, undefined, 4500);
+          if (!verified.ok) return null;
+          return {
+            url: verified.finalUrl,
+            quality: verified.mime.includes('flac') ? 'lossless' : 'standard',
+            mimeType: verified.mime,
+          };
+        } catch {
+          return null;
+        }
+      })()
     );
 
     if (oiapiQuery && oiapiIndex > 0) {

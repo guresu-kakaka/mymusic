@@ -75,6 +75,16 @@ export const BUILTIN_PLUGINS: CustomPluginRecord[] = [
     createdAt: 2,
   },
   {
+    id: 'builtin_bilibili_audio',
+    name: 'B站高清音频 (全曲库极速保底)',
+    version: '1.0.0',
+    code: '',
+    enabled: true,
+    priority: 25,
+    isBuiltin: true,
+    createdAt: 3,
+  },
+  {
     id: 'builtin_jamendo',
     name: 'Jamendo (CC 免费曲库)',
     version: '1.0.0',
@@ -82,7 +92,7 @@ export const BUILTIN_PLUGINS: CustomPluginRecord[] = [
     enabled: true,
     priority: 40,
     isBuiltin: true,
-    createdAt: 3,
+    createdAt: 4,
   },
 ];
 

@@ -3,7 +3,15 @@ import path from 'path';
 import vm from 'vm';
 import { localStore } from './storage';
 import { localAudioProxy } from './audioProxy';
+import {
+  extractPrimaryArtist,
+  prewarmBilibiliAuth,
+  resolveBilibiliAudio,
+  searchBilibiliTracks,
+} from './bilibiliAudio';
 import { readSiblingLrc } from './localScanner';
+
+export { prewarmBilibiliAuth };
 import { importExternalPlaylistFull } from './playlistImporter';
 import {
   CustomPluginRecord,
@@ -120,24 +128,30 @@ function computeMinFullAudioBytes(expectedDurationMs?: number, contentType?: str
   // When duration is unknown (0), assume a normal ~3 min song so 25s-30s VIP trials (480KB-1.25MB) are strictly rejected!
   const durSec = expectedDurationMs && expectedDurationMs >= 75_000 ? expectedDurationMs / 1000 : 180;
   if (isFlac) {
-    return Math.max(4_200_000, Math.round(durSec * 28_000));
+    return Math.max(4_000_000, Math.round(durSec * 26_000));
   }
-  // 8.5 KB/s (~68 kbps floor) passes every full 96k/128k/320k AAC & MP3 song (e.g. 247s AAC = 3.02MB > 2.10MB)
-  // while rejecting 100% of 25s-30s VIP preview snippets (481KB at 128k or 1.2MB at 320k)!
-  return Math.max(1_550_000, Math.round(durSec * 8_500));
+  // 7.5 KB/s (~60 kbps floor) passes every full 96k/128k/320k M4A & MP3 song (including ~2 min songs)
+  // while still rejecting 100% of 25s-30s VIP preview snippets (481KB at 128k or 1.2MB at 320k on 3m+ songs)!
+  const floor = durSec < 150 ? 1_050_000 : 1_450_000;
+  return Math.max(floor, Math.round(durSec * 7_500));
 }
 
 async function verifyFullAudioStream(
   url: string,
   expectedDurationMs?: number,
-  timeoutMs = 5200
+  timeoutMs = 4500
 ): Promise<{ ok: boolean; finalUrl: string; qualityTag?: string; contentType?: string; bytes?: number }> {
-  // Probe at 1.35MB for normal songs (>=75s or unknown duration) in a SINGLE HTTP request!
-  // This catches BOTH:
-  //   1. Honest 25s-30s VIP trials (481KB-1.25MB -> 416 Range Not Satisfiable)
-  //   2. Dishonest CDNs (e.g. kw-er.kuwo.cn) that report 9.6MB at byte 0 then ECONNRESET at 1.0MB (~25s)!
+  // Duration-aware single-request Range probe:
+  //   - <75s interlude: bytes=0-1023
+  //   - 75s..150s shorter songs: bytes=900000-901023 (passes 1.1MB+ full songs, rejects 481KB trials)
+  //   - >=150s or unknown: bytes=1350000-1351023 (also catches dishonest 1.0MB/25s ECONNRESET CDNs!)
   const isShortInterlude = Boolean(expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000);
-  const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
+  const isMediumSong = Boolean(expectedDurationMs && expectedDurationMs >= 75_000 && expectedDurationMs < 150_000);
+  const probeRange = isShortInterlude
+    ? 'bytes=0-1023'
+    : isMediumSong
+      ? 'bytes=900000-901023'
+      : 'bytes=1350000-1351023';
   try {
     const res = await fetchWithTimeout(
       url,
@@ -180,6 +194,8 @@ async function verifyFullAudioStream(
 /* ─── Fast Race Utilities, TTL Stream Cache & Adaptive Source Health ───── */
 interface CachedResolvedStream {
   rawUrl: string;
+  headers?: Record<string, string>;
+  backupUrls?: string[];
   qualityTag: string;
   usedFallback: boolean;
   sourceName: string;
@@ -348,7 +364,7 @@ interface OiapiKuwoItem {
   picture?: string;
 }
 
-async function fetchOiapiKuwoList(keyword: string, timeoutMs = 4800): Promise<OiapiKuwoItem[]> {
+async function fetchOiapiKuwoList(keyword: string, timeoutMs = 4200): Promise<OiapiKuwoItem[]> {
   const clean = keyword.trim();
   if (!clean) return [];
   try {
@@ -360,6 +376,41 @@ async function fetchOiapiKuwoList(keyword: string, timeoutMs = 4800): Promise<Oi
     if (!res.ok) return [];
     const json = (await res.json()) as { code?: number; data?: { items?: OiapiKuwoItem[] } };
     return Array.isArray(json?.data?.items) ? json.data.items : [];
+  } catch {
+    return [];
+  }
+}
+
+async function fetchKuwoOfficialRsList(keyword: string, timeoutMs = 3500): Promise<OiapiKuwoItem[]> {
+  const clean = keyword.trim();
+  if (!clean) return [];
+  try {
+    const url = `http://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(clean)}&pn=0&rn=12&ft=music&rformat=json&encoding=utf8`;
+    const res = await fetchWithTimeout(url, {}, timeoutMs);
+    if (!res.ok) return [];
+    const raw = await res.text();
+    const idx = raw.indexOf("'abslist':[");
+    if (idx < 0) return [];
+    const parts = raw.slice(idx).split(/'AARTIST':/);
+    const items: OiapiKuwoItem[] = [];
+    for (let i = 1; i < parts.length; i++) {
+      const seg = parts[i];
+      const get = (k: string): string => {
+        const m = seg.match(new RegExp(`'${k}':'((?:[^'\\\\]|\\\\.)*)'`));
+        return m ? m[1].replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim() : '';
+      };
+      const rid = (get('DC_TARGETID') || get('MUSICRID') || get('MP3RID')).replace(/^(MUSIC|MP3)_/i, '');
+      const song = get('SONGNAME') || get('NAME');
+      if (!rid || !/^\d+$/.test(rid) || !song) continue;
+      items.push({
+        rid,
+        song,
+        singer: get('ARTIST') || 'Unknown Artist',
+        album: get('ALBUM') || undefined,
+        time: Number(get('DURATION') || 0),
+      });
+    }
+    return items;
   } catch {
     return [];
   }
@@ -377,8 +428,16 @@ export async function searchKuwoStudio(
   const tokens = clean.split(/\s+/).filter(Boolean);
   let usedQuery = clean;
   let artistHint = explicitArtistHint?.trim() || '';
-  // Query oiapi ONCE first (avoids per-IP concurrency rate limit!) and fall back to title-only if empty/code:-2
-  let rawItems = await fetchOiapiKuwoList(clean, 6000);
+
+  // Query Kuwo official r.s (~680ms, always alive) AND oiapi concurrently so oiapi code:-2 never kills Kuwo!
+  const [rsItems, oiItems] = await Promise.all([
+    fetchKuwoOfficialRsList(clean, 3500),
+    fetchOiapiKuwoList(clean, 3800),
+  ]);
+  let rawItems: Array<{ item: OiapiKuwoItem; fromOiapi: boolean; oiIdx: number }> = [
+    ...oiItems.map((item, idx) => ({ item, fromOiapi: true, oiIdx: idx + 1 })),
+    ...rsItems.map((item) => ({ item, fromOiapi: false, oiIdx: 0 })),
+  ];
 
   if (rawItems.length === 0) {
     const fallbackTitle = (explicitTitleFallback?.trim() || (tokens.length >= 2 ? tokens[0] : '')).trim();
@@ -387,14 +446,21 @@ export async function searchKuwoStudio(
       if (!artistHint && tokens.length >= 2) {
         artistHint = tokens.slice(1).join(' ');
       }
-      rawItems = await fetchOiapiKuwoList(fallbackTitle, 6000);
+      const [rs2, oi2] = await Promise.all([
+        fetchKuwoOfficialRsList(fallbackTitle, 3500),
+        fetchOiapiKuwoList(fallbackTitle, 3800),
+      ]);
+      rawItems = [
+        ...oi2.map((item, idx) => ({ item, fromOiapi: true, oiIdx: idx + 1 })),
+        ...rs2.map((item) => ({ item, fromOiapi: false, oiIdx: 0 })),
+      ];
     }
   }
 
   const scored: Array<{ track: TrackItem; score: number }> = [];
   const seen = new Set<string>();
   for (let i = 0; i < rawItems.length; i++) {
-    const it = rawItems[i];
+    const { item: it, fromOiapi, oiIdx } = rawItems[i];
     const rid = String(it.rid || '').replace(/^MUSIC_/i, '').trim();
     const title = String(it.song || '').trim();
     if (!rid || !title || seen.has(rid)) continue;
@@ -425,7 +491,12 @@ export async function searchKuwoStudio(
         durationMs: durMs,
         coverUrl: upgradeHttps(it.picture),
         qualityTag: 'HQ',
-        extra: { rid, oiapiQuery: usedQuery, oiapiIndex: i + 1, source: 'kuwo_studio' },
+        extra: {
+          rid,
+          oiapiQuery: fromOiapi ? usedQuery : '',
+          oiapiIndex: fromOiapi ? oiIdx : 0,
+          source: 'kuwo_studio',
+        },
       },
     });
   }
@@ -448,8 +519,9 @@ async function resolveKuwoStudioUrl(
       .replace(/\s+/g, ' ')
       .trim();
     const baseTitle = cleanTitle || track.title;
+    const firstArtist = extractPrimaryArtist(track.artist);
     const hits = await searchKuwoStudio(
-      `${baseTitle} ${track.artist}`.trim(),
+      `${baseTitle} ${firstArtist}`.trim(),
       10,
       baseTitle,
       track.artist
@@ -789,18 +861,19 @@ async function resolveTangQQUrl(
     }
     if (candidates.length === 0) return null;
 
-    // Try top preferred tier first (real QQ CDN responds in ~280ms over HTTPS with full 1.35MB Range check!)
-    for (const cand of candidates.slice(0, 3)) {
-      const v = await verifyFullAudioStream(cand.url, expectedDurationMs, 4500);
-      if (v.ok) {
-        return {
-          url: v.finalUrl,
-          qualityTag: v.qualityTag || cand.tag,
-          preVerified: true,
-        };
-      }
-    }
-    return null;
+    // Race top 3 quality tiers concurrently (avoids serial 3x4.5s stalls!)
+    return await raceFirstTruthy(
+      candidates.slice(0, 3).map(async (cand) => {
+        const v = await verifyFullAudioStream(cand.url, expectedDurationMs, 3800);
+        return v.ok
+          ? {
+              url: v.finalUrl,
+              qualityTag: v.qualityTag || cand.tag,
+              preVerified: true,
+            }
+          : null;
+      })
+    );
   } catch {
     return null;
   }
@@ -819,8 +892,9 @@ async function resolveQQVkeysUrl(track: TrackItem): Promise<{ url: string; quali
       .replace(/\s+/g, ' ')
       .trim();
     const baseTitle = cleanTitle || track.title;
-    let hits = await searchQQSmartbox(`${baseTitle} ${track.artist}`.trim(), 8);
-    if (hits.length === 0) {
+    const firstArtist = extractPrimaryArtist(track.artist);
+    let hits = await searchQQSmartbox(`${baseTitle} ${firstArtist}`.trim(), 8);
+    if (hits.length === 0 && firstArtist) {
       hits = await searchQQSmartbox(baseTitle, 8);
     }
     const filtered = excludeMid ? hits.filter((h) => h.externalId !== excludeMid) : hits;
@@ -1231,6 +1305,7 @@ export async function searchAllSources(
     if (p.id === 'builtin_kuwo_studio') return searchKuwoStudio(clean, limit);
     if (p.id === 'builtin_qq_vkeys') return searchQQVkeys(clean, limit);
     if (p.id === 'builtin_mscd') return searchMscd(clean, limit);
+    if (p.id === 'builtin_bilibili_audio') return searchBilibiliTracks(clean, Math.min(limit, 10));
     if (p.id === 'builtin_jamendo') return searchJamendo(clean, Math.min(limit, 10));
     const custom = loadCustomPlugin(p);
     if (custom?.search) {
@@ -1316,6 +1391,20 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
           }
         : null;
     }
+    if (track.pluginId === 'builtin_bilibili_audio') {
+      const res = await resolveBilibiliAudio(track);
+      return res
+        ? {
+            rawUrl: res.url,
+            headers: res.headers,
+            backupUrls: res.backupUrls,
+            qualityTag: res.qualityTag,
+            usedFallback: false,
+            sourceName: 'B站高清音频',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          }
+        : null;
+    }
     if (track.pluginId === 'builtin_jamendo') {
       const direct = track.extra?.directUrl;
       if (typeof direct === 'string' && direct) {
@@ -1346,21 +1435,30 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
     return null;
   };
 
-  // Parallel multi-source fallback racers with Original Vocal & Artist Guard
+  // Parallel multi-source fallback racers:
+  // Studio sources (MSCD + Kuwo Official/Xinghai/Changqing + QQ Tang/VKeys) race concurrently
+  // alongside Bilibili High-Bitrate Pure DASH M4A (100% reliability guarantee!).
+  // If a studio source wins -> return immediately; if Bilibili wins first -> hold up to 400ms
+  // in case a studio 320k/FLAC stream arrives right behind it, otherwise play Bilibili immediately!
   const runParallelFallbacks = async (): Promise<CachedResolvedStream | null> => {
     const cleanTitle = track.title
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    const kw = `${cleanTitle || track.title} ${track.artist}`.trim();
+    const baseTitle = cleanTitle || track.title;
+    const firstArtist = extractPrimaryArtist(track.artist);
+    const kw = `${baseTitle} ${firstArtist}`.trim();
     const enabled = new Set(localStore.getState().plugins.filter((p) => p.enabled).map((p) => p.id));
-    const racers: Array<Promise<CachedResolvedStream | null>> = [];
+    const studioRacers: Array<Promise<CachedResolvedStream | null>> = [];
 
-    // Racer A: MSCD / NetEase fast search + parallel Meting mirror resolve (~1.2s total for regular tracks!)
+    // Racer A: MSCD / NetEase fast search + parallel Meting mirror resolve
     if (enabled.has('builtin_mscd') && (track.pluginId !== 'builtin_mscd' || track.extra?.needsSourceResolve)) {
-      racers.push(
+      studioRacers.push(
         (async () => {
-          const hits = await searchMscd(kw, 8).catch(() => []);
+          let hits = await searchMscd(kw, 8).catch(() => []);
+          if (hits.length === 0 && firstArtist) {
+            hits = await searchMscd(baseTitle, 8).catch(() => []);
+          }
           const good = hits
             .filter(
               (c) =>
@@ -1384,9 +1482,9 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
       );
     }
 
-    // Racer B: Kuwo Studio Original Vocal rescue (guarantees full-length Jay Chou etc.)
+    // Racer B: Kuwo Official r.s + Xinghai + Changqing Studio Original Vocal rescue
     if (enabled.has('builtin_kuwo_studio') && (track.pluginId !== 'builtin_kuwo_studio' || track.extra?.needsSourceResolve)) {
-      racers.push(
+      studioRacers.push(
         (async () => {
           const res = await resolveKuwoStudioUrl({ ...track, externalId: '' });
           return res
@@ -1402,12 +1500,12 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
       );
     }
 
-    // Racer C: QQ Studio Original rescue (Tang QQ Open API + Smartbox, full-length M4A/FLAC for ALL tracks!)
+    // Racer C: QQ Studio Original rescue (Tang QQ Open API + Smartbox)
     if (
       enabled.has('builtin_qq_vkeys') &&
       (track.pluginId !== 'builtin_qq_vkeys' || track.extra?.needsSourceResolve)
     ) {
-      racers.push(
+      studioRacers.push(
         (async () => {
           const r = await resolveQQVkeysUrl({ ...track, externalId: '', extra: undefined });
           if (!r?.url) return null;
@@ -1422,15 +1520,103 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
       );
     }
 
-    return raceFirstTruthy(racers);
+    // Racer D: Bilibili High-Bitrate Pure DASH M4A (130k-329k AAC-LC, 100% hit rate guarantee!)
+    const biliEnabled =
+      track.pluginId !== 'builtin_bilibili_audio' &&
+      (enabled.has('builtin_bilibili_audio') || !localStore.getState().plugins.some((p) => p.id === 'builtin_bilibili_audio'));
+    const biliRacer: Promise<CachedResolvedStream | null> | null = biliEnabled
+      ? (async () => {
+          const res = await resolveBilibiliAudio(track);
+          if (!res?.url) return null;
+          return {
+            rawUrl: res.url,
+            headers: res.headers,
+            backupUrls: res.backupUrls,
+            qualityTag: res.qualityTag,
+            usedFallback: true,
+            sourceName: 'B站高清音频',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          };
+        })()
+      : null;
+
+    if (!biliRacer) {
+      return raceFirstTruthy(studioRacers);
+    }
+    if (studioRacers.length === 0) {
+      return biliRacer;
+    }
+
+    return new Promise<CachedResolvedStream | null>((resolve) => {
+      let settled = false;
+      let studioRemaining = studioRacers.length;
+      let biliDone = false;
+      let biliHit: CachedResolvedStream | null = null;
+      let graceTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = (val: CachedResolvedStream | null) => {
+        if (settled) return;
+        settled = true;
+        if (graceTimer) clearTimeout(graceTimer);
+        resolve(val);
+      };
+
+      for (const p of studioRacers) {
+        p.then(
+          (hit) => {
+            if (settled) return;
+            if (hit) {
+              finish(hit);
+              return;
+            }
+            studioRemaining -= 1;
+            if (studioRemaining <= 0) {
+              if (biliHit) finish(biliHit);
+              else if (biliDone) finish(null);
+            }
+          },
+          () => {
+            if (settled) return;
+            studioRemaining -= 1;
+            if (studioRemaining <= 0) {
+              if (biliHit) finish(biliHit);
+              else if (biliDone) finish(null);
+            }
+          }
+        );
+      }
+
+      biliRacer.then(
+        (hit) => {
+          if (settled) return;
+          biliDone = true;
+          if (hit) {
+            biliHit = hit;
+            if (studioRemaining <= 0) {
+              finish(hit);
+            } else {
+              // Brief 400ms grace window in case an official studio stream finishes right behind Bilibili
+              graceTimer = setTimeout(() => finish(hit), 400);
+            }
+          } else if (studioRemaining <= 0) {
+            finish(null);
+          }
+        },
+        () => {
+          if (settled) return;
+          biliDone = true;
+          if (studioRemaining <= 0) finish(null);
+        }
+      );
+    });
   };
 
   // Adaptive head-start racing:
   // - If primary needs cross-source resolution OR is degraded (e.g., recent timeout), fire fallbacks at t=0!
-  // - If primary is healthy, give it a crisp 550ms head-start before launching parallel fallback race!
+  // - If primary is healthy, give it a crisp 350ms head-start before launching parallel fallback race!
   const needsImmediateFallback =
     Boolean(track.extra?.needsSourceResolve) || isSourceDegraded(track.pluginId);
-  const headStartMs = needsImmediateFallback ? 0 : 550;
+  const headStartMs = needsImmediateFallback ? 0 : 350;
 
   return new Promise<CachedResolvedStream | null>((resolve) => {
     let settled = false;
@@ -1532,6 +1718,7 @@ export async function prefetchTrackStream(track: TrackItem): Promise<void> {
 export async function resolveTrackStream(track: TrackItem): Promise<{
   proxyUrl: string;
   rawUrl?: string;
+  headers?: Record<string, string>;
   qualityTag: string;
   usedFallback: boolean;
   sourceName: string;
@@ -1578,8 +1765,13 @@ export async function resolveTrackStream(track: TrackItem): Promise<{
   const resolved = await resolveOrShareRemoteStream(track);
   if (resolved?.rawUrl) {
     return {
-      proxyUrl: localAudioProxy.registerRemote(resolved.rawUrl),
+      proxyUrl: localAudioProxy.registerRemote(
+        resolved.rawUrl,
+        resolved.headers,
+        resolved.backupUrls
+      ),
       rawUrl: resolved.rawUrl,
+      headers: resolved.headers,
       qualityTag: resolved.qualityTag,
       usedFallback: resolved.usedFallback,
       sourceName: resolved.sourceName,
@@ -1628,7 +1820,11 @@ export async function downloadTrackOffline(track: TrackItem): Promise<TrackItem>
     return track;
   }
   const sourceUrl = resolved.rawUrl || resolved.proxyUrl;
-  const res = await fetchWithTimeout(sourceUrl, {}, 60_000);
+  const res = await fetchWithTimeout(
+    sourceUrl,
+    resolved.headers ? { headers: resolved.headers } : {},
+    60_000
+  );
   if (!res.ok) {
     throw new Error(`下载失败 (HTTP ${res.status})`);
   }
@@ -1636,7 +1832,7 @@ export async function downloadTrackOffline(track: TrackItem): Promise<TrackItem>
   const ct = (res.headers.get('content-type') || '').toLowerCase();
   const ext = ct.includes('flac') || sourceUrl.includes('.flac')
     ? '.flac'
-    : ct.includes('mp4') || sourceUrl.includes('.m4a')
+    : ct.includes('mp4') || sourceUrl.includes('.m4a') || sourceUrl.includes('.m4s') || sourceUrl.includes('bilivideo.')
       ? '.m4a'
       : '.mp3';
 

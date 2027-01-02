@@ -9,6 +9,11 @@ import { hasFlag, setFlag } from '@/db/settingsStorage';
 import { internetArchivePlugin } from './builtin/internetArchivePlugin';
 import { jamendoPlugin } from './builtin/jamendoPlugin';
 import {
+  bilibiliAudioPlugin,
+  extractPrimaryArtist,
+  prewarmBilibiliAuth,
+} from './builtin/bilibiliAudioPlugin';
+import {
   artistsCompatible,
   computeMinFullAudioBytes,
   isNonOriginalVocalVariant,
@@ -44,6 +49,7 @@ const BUILTIN_PLUGINS: MusicPlugin[] = [
   kuwoStudioPlugin,
   mscdPlugin,
   qqVkeysPlugin,
+  bilibiliAudioPlugin,
   jamendoPlugin,
   internetArchivePlugin,
 ];
@@ -190,6 +196,7 @@ class PluginManagerImpl {
     }
 
     this.initialized = true;
+    prewarmBilibiliAuth();
     return this.listAll();
   }
 
@@ -623,12 +630,21 @@ class PluginManagerImpl {
       url: string,
       headers?: Record<string, string>
     ): Promise<boolean> => {
-      // Probe at 1.35MB for normal songs (>=75s or unknown duration) so BOTH 25s-30s VIP trials
-      // AND CDNs that cut off TCP at 1.0MB (25s) are rejected before ExoPlayer plays them!
+      // Duration-aware Range probe:
+      //   - <75s interlude: bytes=0-1023
+      //   - 75s..150s shorter songs: bytes=900000-901023 (passes 1.1MB+ full songs, rejects 481KB trials)
+      //   - >=150s or unknown: bytes=1350000-1351023 (also catches 1.0MB/25s ECONNRESET CDNs)
       const isShortInterlude = Boolean(
         track.durationMs && track.durationMs > 0 && track.durationMs < 75_000
       );
-      const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
+      const isMediumSong = Boolean(
+        track.durationMs && track.durationMs >= 75_000 && track.durationMs < 150_000
+      );
+      const probeRange = isShortInterlude
+        ? 'bytes=0-1023'
+        : isMediumSong
+          ? 'bytes=900000-901023'
+          : 'bytes=1350000-1351023';
       try {
         const res = await withTimeout(
           fetch(url, {
@@ -681,8 +697,10 @@ class PluginManagerImpl {
         if (
           res &&
           isLikelyPlayableUrl(res.url) &&
-          // Kuwo Studio already verified bytes inside getMediaSource; skip duplicate Range roundtrip
-          (primary.id === 'builtin_kuwo_studio' || (await verifyStreamNotDead(res.url, res.headers)))
+          // Kuwo Studio & Bilibili Audio already return verified/signed CDN streams; skip duplicate Range roundtrip
+          (primary.id === 'builtin_kuwo_studio' ||
+            primary.id === 'builtin_bilibili_audio' ||
+            (await verifyStreamNotDead(res.url, res.headers)))
         ) {
           this.markSourceHealthy(primary.id);
           return {
@@ -708,13 +726,15 @@ class PluginManagerImpl {
             ? -4
             : id === 'builtin_kuwo_studio'
               ? -3
-              : id.startsWith('lx_') && !id.startsWith('lx_fish')
-                ? -2
-                : id === 'builtin_mscd'
-                  ? -1
-                  : id.startsWith('lx_fish')
-                    ? 2
-                    : 0;
+              : id === 'builtin_bilibili_audio'
+                ? -2.5
+                : id.startsWith('lx_') && !id.startsWith('lx_fish')
+                  ? -2
+                  : id === 'builtin_mscd'
+                    ? -1
+                    : id.startsWith('lx_fish')
+                      ? 2
+                      : 0;
         const diff = rank(a.plugin.id) - rank(b.plugin.id);
         return diff !== 0 ? diff : a.record.priority - b.record.priority;
       })
@@ -724,17 +744,44 @@ class PluginManagerImpl {
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+    const baseTitle = cleanTitle || track.title;
+    const firstArtist = extractPrimaryArtist(track.artist);
 
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
+      // Smart built-in sources handle their own multi-query search, scoring & verification directly
+      if (
+        plugin.id === 'builtin_bilibili_audio' ||
+        plugin.id === 'builtin_kuwo_studio' ||
+        plugin.id === 'builtin_qq_vkeys'
+      ) {
+        const src = await withTimeout(
+          plugin.getMediaSource({ ...track, id: '', extra: undefined }),
+          8000,
+          `directFallback:${plugin.id}`
+        );
+        if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');
+        if (plugin.id !== 'builtin_kuwo_studio' && plugin.id !== 'builtin_bilibili_audio') {
+          const alive = await verifyStreamNotDead(src.url, src.headers);
+          if (!alive) throw new Error('dead_stream');
+        }
+        this.markSourceHealthy(plugin.id);
+        return {
+          source: src,
+          resolvedPluginId: plugin.id,
+          usedFallback: true,
+        };
+      }
+
+      const searchQuery = `${baseTitle} ${firstArtist}`.trim();
       let searchRes = await withTimeout(
-        plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 8),
-        5500,
+        plugin.searchTracks(searchQuery, 1, 8),
+        4500,
         `search:${plugin.id}`
       );
-      if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
+      if (searchRes.items.length === 0 && firstArtist) {
         searchRes = await withTimeout(
-          plugin.searchTracks(cleanTitle, 1, 8),
-          5000,
+          plugin.searchTracks(baseTitle, 1, 8),
+          4000,
           `search2:${plugin.id}`
         );
       }
@@ -746,7 +793,7 @@ class PluginManagerImpl {
           !isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title)
       );
       if (!best) {
-        const wantTitle = normalizeCompareText(cleanTitle || track.title);
+        const wantTitle = normalizeCompareText(baseTitle);
         best = searchRes.items.find(
           (cand) =>
             normalizeCompareText(cand.title) === wantTitle &&
@@ -757,14 +804,12 @@ class PluginManagerImpl {
       if (!best) throw new Error('no_original_vocal_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
-        9500,
+        7500,
         `source:${plugin.id}`
       );
       if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');
-      if (plugin.id !== 'builtin_kuwo_studio') {
-        const alive = await verifyStreamNotDead(src.url, src.headers);
-        if (!alive) throw new Error('dead_stream');
-      }
+      const alive = await verifyStreamNotDead(src.url, src.headers);
+      if (!alive) throw new Error('dead_stream');
       this.markSourceHealthy(plugin.id);
       return {
         source: src,
@@ -775,26 +820,69 @@ class PluginManagerImpl {
 
     const runFallbacks = async () => {
       if (others.length === 0) return null;
+      const studioOthers = others.filter((o) => o.plugin.id !== 'builtin_bilibili_audio');
+      const biliEntry = others.find((o) => o.plugin.id === 'builtin_bilibili_audio');
+
       return await new Promise<{
         source: MediaSourceResult;
         resolvedPluginId: string;
         usedFallback: boolean;
       } | null>((resolve) => {
-        let remaining = others.length;
+        let studioRemaining = studioOthers.length;
+        let biliDone = !biliEntry;
+        let biliHit: {
+          source: MediaSourceResult;
+          resolvedPluginId: string;
+          usedFallback: boolean;
+        } | null = null;
         let settled = false;
-        for (const { plugin } of others) {
+        let graceTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const finish = (
+          val: {
+            source: MediaSourceResult;
+            resolvedPluginId: string;
+            usedFallback: boolean;
+          } | null
+        ) => {
+          if (settled) return;
+          settled = true;
+          if (graceTimer) clearTimeout(graceTimer);
+          resolve(val);
+        };
+
+        for (const { plugin } of studioOthers) {
           void tryFallbackPlugin(plugin).then(
             (hit) => {
-              if (!settled) {
-                settled = true;
-                resolve(hit);
+              if (!settled) finish(hit);
+            },
+            () => {
+              studioRemaining -= 1;
+              if (!settled && studioRemaining <= 0) {
+                if (biliHit) finish(biliHit);
+                else if (biliDone) finish(null);
+              }
+            }
+          );
+        }
+
+        if (biliEntry) {
+          void tryFallbackPlugin(biliEntry.plugin).then(
+            (hit) => {
+              biliDone = true;
+              if (settled) return;
+              biliHit = hit;
+              if (studioRemaining <= 0) {
+                finish(hit);
+              } else {
+                // Hold max 400ms for any official studio stream finishing right behind Bilibili
+                graceTimer = setTimeout(() => finish(hit), 400);
               }
             },
             () => {
-              remaining -= 1;
-              if (!settled && remaining <= 0) {
-                settled = true;
-                resolve(null);
+              biliDone = true;
+              if (!settled && studioRemaining <= 0) {
+                finish(null);
               }
             }
           );
@@ -804,8 +892,8 @@ class PluginManagerImpl {
 
     // Adaptive head-start racing:
     // - Degraded primary (recent timeout/error): 0ms head-start — launch fallbacks immediately in parallel!
-    // - Healthy primary: crisp 550ms head-start before launching parallel fallback race.
-    const headStartMs = this.isSourceDegraded(track.pluginId) ? 0 : 550;
+    // - Healthy primary: crisp 350ms head-start before launching parallel fallback race.
+    const headStartMs = this.isSourceDegraded(track.pluginId) ? 0 : 350;
     const primaryHitOrNull = await new Promise<{
       source: MediaSourceResult;
       resolvedPluginId: string;

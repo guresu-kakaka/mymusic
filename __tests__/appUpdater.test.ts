@@ -58,13 +58,13 @@ describe('appUpdater in-app update guarantees', () => {
     global.fetch = originalFetch;
   });
 
-  it('keeps PHONE_APP_VERSION unchanged at 1.2.20 and builds exact direct APK URLs', () => {
-    expect(PHONE_APP_VERSION).toBe('1.2.20');
-    expect(buildDirectApkUrl('1.2.20', false)).toBe(
-      'https://github.com/guresu-kakaka/mymusic/releases/download/v1.2.20/OnkyoUnit01-v1.2.20.apk'
+  it('keeps PHONE_APP_VERSION synced at 1.2.21 and builds exact direct APK URLs', () => {
+    expect(PHONE_APP_VERSION).toBe('1.2.21');
+    expect(buildDirectApkUrl('1.2.21', false)).toBe(
+      'https://github.com/guresu-kakaka/mymusic/releases/download/v1.2.21/OnkyoUnit01-v1.2.21.apk'
     );
-    expect(buildDirectApkUrl('hd-v1.0.15', true)).toBe(
-      'https://github.com/guresu-kakaka/mymusic/releases/download/hd-v1.0.15/OnkyoUnit01-HD-hd-v1.0.15.apk'
+    expect(buildDirectApkUrl('hd-v1.0.16', true)).toBe(
+      'https://github.com/guresu-kakaka/mymusic/releases/download/hd-v1.0.16/OnkyoUnit01-HD-hd-v1.0.16.apk'
     );
   });
 

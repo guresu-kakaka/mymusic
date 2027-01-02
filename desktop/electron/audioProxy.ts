@@ -7,6 +7,7 @@ interface ProxyEntry {
   kind: 'remote' | 'file';
   target: string;
   headers?: Record<string, string>;
+  backupUrls?: string[];
 }
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -14,6 +15,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
+  '.m4s': 'audio/mp4',
   '.mp4': 'audio/mp4',
   '.ogg': 'audio/ogg',
   '.opus': 'audio/opus',
@@ -62,9 +64,13 @@ export class LocalAudioProxy {
     }
   }
 
-  registerRemote(url: string, headers?: Record<string, string>): string {
+  registerRemote(
+    url: string,
+    headers?: Record<string, string>,
+    backupUrls?: string[]
+  ): string {
     const token = `r_${++this.seq}_${Date.now().toString(36)}`;
-    this.entries.set(token, { kind: 'remote', target: url, headers });
+    this.entries.set(token, { kind: 'remote', target: url, headers, backupUrls });
     this.pruneOld();
     return `http://127.0.0.1:${this.port}/stream/${token}`;
   }
@@ -124,7 +130,7 @@ export class LocalAudioProxy {
       return;
     }
 
-    await this.serveRemote(entry.target, entry.headers, req, res);
+    await this.serveRemote(entry.target, entry.headers, entry.backupUrls, req, res);
   }
 
   private serveFile(filePath: string, req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -173,6 +179,11 @@ export class LocalAudioProxy {
   }
 
   private inferAudioMime(targetUrl: string, rawContentType: string | null): string {
+    // Bilibili DASH audio (.m4s) is pure AAC-LC inside ISO BMFF MP4, but CDN labels it video/mp4 or octet-stream;
+    // normalize to audio/mp4 so Chromium <audio> decodes & seeks cleanly!
+    if (/\.m4s(\?|$)/i.test(targetUrl) || /bilivideo\./i.test(targetUrl)) {
+      return 'audio/mp4';
+    }
     const raw = (rawContentType || '').toLowerCase().split(';')[0].trim();
     if (raw.startsWith('audio/')) {
       return raw === 'audio/x-aac' ? 'audio/aac' : raw;
@@ -189,6 +200,7 @@ export class LocalAudioProxy {
   private async serveRemote(
     targetUrl: string,
     customHeaders: Record<string, string> | undefined,
+    backupUrls: string[] | undefined,
     req: http.IncomingMessage,
     res: http.ServerResponse
   ): Promise<void> {
@@ -201,25 +213,52 @@ export class LocalAudioProxy {
       }
     });
 
-    try {
-      const headers: Record<string, string> = {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        ...(customHeaders || {}),
-      };
-      if (req.headers.range) {
-        headers.Range = req.headers.range;
+    const headers: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      ...(customHeaders || {}),
+    };
+    if (req.headers.range) {
+      headers.Range = req.headers.range;
+    }
+
+    const candidates = [targetUrl, ...(backupUrls || [])].filter(Boolean);
+    let upstream: Response | null = null;
+    let usedUrl = targetUrl;
+
+    for (const candidateUrl of candidates) {
+      try {
+        const resp = await fetch(candidateUrl, {
+          method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+          headers,
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        if (resp.status >= 200 && resp.status < 400) {
+          upstream = resp;
+          usedUrl = resp.url || candidateUrl;
+          break;
+        }
+        if (candidateUrl === candidates[candidates.length - 1]) {
+          upstream = resp;
+          usedUrl = resp.url || candidateUrl;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
       }
+    }
 
-      const upstream = await fetch(targetUrl, {
-        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-        headers,
-        redirect: 'follow',
-        signal: controller.signal,
-      });
+    if (!upstream) {
+      if (!res.headersSent) {
+        res.writeHead(502);
+        res.end('Upstream Audio Proxy Error');
+      }
+      return;
+    }
 
+    try {
       const normalizedCt = this.inferAudioMime(
-        upstream.url || targetUrl,
+        usedUrl,
         upstream.headers.get('content-type')
       );
       const outHeaders: Record<string, string> = {
