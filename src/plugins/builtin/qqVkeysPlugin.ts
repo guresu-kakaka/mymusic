@@ -9,6 +9,8 @@ import { withTimeout } from '../runtime';
 
 const VKEYS_TENCENT_BASE = 'https://api.vkeys.cn/v2/music/tencent';
 const VKEYS_LYRIC_BASE = 'https://api.vkeys.cn/v2/music/tencent/lyric';
+const TANG_QQ_API_BASE = 'https://tang.api.s01s.cn/music_open_api.php';
+const QQ_SMARTBOX_BASE = 'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg';
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
@@ -98,6 +100,51 @@ function upgradeHttps(url?: string): string | undefined {
   return clean.startsWith('http://') ? `https://${clean.slice(7)}` : clean;
 }
 
+async function searchQQSmartboxMobile(
+  query: string,
+  limit = 15,
+  pluginId = 'builtin_qq_vkeys'
+): Promise<TrackMeta[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+  try {
+    const res = await withTimeout(
+      fetch(
+        `${QQ_SMARTBOX_BASE}?format=json&inCharset=utf-8&outCharset=utf-8&key=${encodeURIComponent(clean)}`,
+        { headers: { 'User-Agent': USER_AGENT, Referer: 'https://y.qq.com/' } }
+      ),
+      4500,
+      'QQSmartbox.search'
+    );
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: {
+        song?: {
+          itemlist?: Array<{ id?: string | number; mid?: string; name?: string; singer?: string }>;
+        };
+      };
+    };
+    return (json?.data?.song?.itemlist ?? [])
+      .filter((it) => Boolean(it.mid && it.name))
+      .slice(0, limit)
+      .map((it) => ({
+        id: String(it.mid),
+        pluginId,
+        title: String(it.name).trim(),
+        artist: String(it.singer || 'Unknown Artist').trim(),
+        extra: {
+          lxSource: 'tx',
+          songmid: String(it.mid),
+          mediaMid: String(it.mid),
+          numericId: it.id,
+          source: 'qq_vkeys',
+        },
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export async function searchVkeysTencent(
   query: string,
   page = 1,
@@ -111,40 +158,46 @@ export async function searchVkeysTencent(
     `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(clean)}` +
     `&page=${encodeURIComponent(String(page))}&num=${encodeURIComponent(String(limit))}`;
 
-  const res = await withTimeout(
-    fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-    7500,
-    'QQVkeys.search'
-  );
-  if (!res.ok) return [];
-
-  const json = (await res.json()) as {
-    code?: number;
-    data?: VkeysTencentSongItem[];
-  };
-  if (json.code !== 200 || !Array.isArray(json.data)) return [];
-
-  return json.data
-    .filter((item) => Boolean((item.mid || item.id) && item.song))
-    .map((item) => {
-      const mid = String(item.mid || item.id);
-      return {
-        id: mid,
-        pluginId,
-        title: String(item.song).trim(),
-        artist: String(item.singer || 'Unknown Artist').trim(),
-        album: item.album ? String(item.album).trim() : undefined,
-        durationMs: parseVkeysIntervalMs(item.interval),
-        coverUrl: upgradeHttps(item.cover),
-        extra: {
-          lxSource: 'tx',
-          songmid: mid,
-          mediaMid: mid,
-          numericId: item.id,
-          source: 'qq_vkeys',
-        },
+  try {
+    const res = await withTimeout(
+      fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+      4000,
+      'QQVkeys.search'
+    );
+    if (res.ok) {
+      const json = (await res.json()) as {
+        code?: number;
+        data?: VkeysTencentSongItem[];
       };
-    });
+      if (json.code === 200 && Array.isArray(json.data) && json.data.length > 0) {
+        return json.data
+          .filter((item) => Boolean((item.mid || item.id) && item.song))
+          .map((item) => {
+            const mid = String(item.mid || item.id);
+            return {
+              id: mid,
+              pluginId,
+              title: String(item.song).trim(),
+              artist: String(item.singer || 'Unknown Artist').trim(),
+              album: item.album ? String(item.album).trim() : undefined,
+              durationMs: parseVkeysIntervalMs(item.interval),
+              coverUrl: upgradeHttps(item.cover),
+              extra: {
+                lxSource: 'tx',
+                songmid: mid,
+                mediaMid: mid,
+                numericId: item.id,
+                source: 'qq_vkeys',
+              },
+            };
+          });
+      }
+    }
+  } catch {
+    // Fall through to official QQ Smartbox search
+  }
+
+  return page === 1 ? searchQQSmartboxMobile(clean, limit, pluginId) : [];
 }
 
 function qualityCandidatesForSetting(): Array<{
@@ -270,8 +323,63 @@ export const qqVkeysPlugin: MusicPlugin = {
       }
     };
 
-    // Race direct mid/id resolution AND word+choose=1 across quality tiers concurrently (1 RTT instead of 3+ serial RTTs!)
+    // Race Tang QQ Open API (full studio M4A/FLAC) + VKeys mid/choose concurrently!
     const racers: Array<Promise<MediaSourceResult | null>> = [];
+
+    if (targetMid && !/^\d+$/.test(targetMid)) {
+      racers.push(
+        (async (): Promise<MediaSourceResult | null> => {
+          try {
+            const res = await withTimeout(
+              fetch(`${TANG_QQ_API_BASE}?mid=${encodeURIComponent(targetMid)}`, {
+                headers: { 'User-Agent': USER_AGENT },
+              }),
+              7000,
+              'QQTang.getUrl'
+            );
+            if (!res.ok) return null;
+            const json = (await res.json()) as {
+              song_play_url_sq?: string;
+              song_play_url_hq?: string;
+              song_play_url_standard?: string;
+              song_play_url?: string;
+            };
+            const br = loadSettings().mscdQuality ?? 320;
+            const picks: Array<{ url?: string; quality: 'lossless' | 'high' | 'standard' }> =
+              br >= 2000
+                ? [
+                    { url: json.song_play_url_sq, quality: 'lossless' },
+                    { url: json.song_play_url_hq, quality: 'high' },
+                    { url: json.song_play_url_standard, quality: 'standard' },
+                  ]
+                : br >= 320
+                  ? [
+                      { url: json.song_play_url_hq, quality: 'high' },
+                      { url: json.song_play_url, quality: 'high' },
+                      { url: json.song_play_url_standard, quality: 'standard' },
+                    ]
+                  : [
+                      { url: json.song_play_url_standard, quality: 'standard' },
+                      { url: json.song_play_url_hq, quality: 'high' },
+                    ];
+            for (const p of picks) {
+              const clean = upgradeHttps(p.url);
+              if (clean && /^https?:\/\//i.test(clean)) {
+                return {
+                  url: clean,
+                  quality: p.quality,
+                  mimeType: inferMime(clean),
+                };
+              }
+            }
+            return null;
+          } catch {
+            return null;
+          }
+        })()
+      );
+    }
+
     for (const { q, tag } of candidates) {
       if (targetMid) {
         racers.push(

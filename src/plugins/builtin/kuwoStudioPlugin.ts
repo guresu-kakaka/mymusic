@@ -139,6 +139,10 @@ export async function verifyFullAudioStream(
   headers?: Record<string, string>,
   timeoutMs = 7000
 ): Promise<{ ok: boolean; finalUrl: string; bytes: number; mime: string }> {
+  // Probe at 1.35MB for normal songs (>=75s or unknown duration) to catch BOTH 481KB VIP trials
+  // AND dishonest CDNs (e.g. kw-er.kuwo.cn) that report 9.6MB at byte 0 then ECONNRESET at 1.0MB (~25s)!
+  const isShortInterlude = Boolean(expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000);
+  const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
   try {
     const res = await withTimeout(
       fetch(url, {
@@ -147,7 +151,7 @@ export async function verifyFullAudioStream(
         headers: {
           'User-Agent': USER_AGENT,
           ...(headers || {}),
-          Range: 'bytes=0-1023',
+          Range: probeRange,
         },
       }),
       timeoutMs,
@@ -170,16 +174,22 @@ export async function verifyFullAudioStream(
     if (bytes > 0 && bytes < minBytes) {
       return { ok: false, finalUrl, bytes, mime: ct };
     }
+    if (res.status === 206 && typeof res.arrayBuffer === 'function') {
+      const chunk = await res.arrayBuffer();
+      if (chunk.byteLength < 64) {
+        return { ok: false, finalUrl, bytes, mime: ct };
+      }
+    }
 
     return {
       ok: true,
       finalUrl: finalUrl.startsWith('http') ? finalUrl : url,
       bytes,
-      mime: ct.includes('flac')
+      mime: ct.includes('flac') || /\.flac(\?|$)/i.test(finalUrl)
         ? 'audio/flac'
-        : ct.includes('aac')
+        : ct.includes('aac') || /\.aac(\?|$)/i.test(finalUrl)
           ? 'audio/aac'
-          : ct.includes('mp4')
+          : ct.includes('mp4') || /\.m4a(\?|$)/i.test(finalUrl)
             ? 'audio/mp4'
             : 'audio/mpeg',
     };

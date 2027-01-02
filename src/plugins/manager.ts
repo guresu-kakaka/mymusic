@@ -623,19 +623,25 @@ class PluginManagerImpl {
       url: string,
       headers?: Record<string, string>
     ): Promise<boolean> => {
+      // Probe at 1.35MB for normal songs (>=75s or unknown duration) so BOTH 25s-30s VIP trials
+      // AND CDNs that cut off TCP at 1.0MB (25s) are rejected before ExoPlayer plays them!
+      const isShortInterlude = Boolean(
+        track.durationMs && track.durationMs > 0 && track.durationMs < 75_000
+      );
+      const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
       try {
         const res = await withTimeout(
           fetch(url, {
             method: 'GET',
             headers: {
               ...(headers || {}),
-              Range: 'bytes=0-1023',
+              Range: probeRange,
             },
           }),
-          2500,
+          3500,
           'verifyStream'
         );
-        if (res.status === 404 || res.status === 410 || res.status === 403) {
+        if (res.status === 404 || res.status === 410 || res.status === 403 || res.status === 416) {
           return false;
         }
         const ct = (res.headers.get('content-type') || '').toLowerCase();
@@ -651,10 +657,14 @@ class PluginManagerImpl {
         if (totalBytes > 0 && totalBytes < minBytes) {
           return false;
         }
+        if (res.status === 206 && typeof res.arrayBuffer === 'function') {
+          const chunk = await res.arrayBuffer();
+          if (chunk.byteLength < 64) return false;
+        }
         return res.ok || res.status === 206;
       } catch {
-        // Network hiccup during probe: allow ExoPlayer to attempt streaming
-        return true;
+        // Reject streams whose 1.35MB Range probe gets reset/aborted (e.g. 25s fake-length CDN cutoffs)
+        return false;
       }
     };
 
@@ -662,7 +672,7 @@ class PluginManagerImpl {
       const primary = this.getPlugin(track.pluginId);
       if (!primary) return null;
       try {
-        const primaryTimeout = this.isSourceDegraded(primary.id) ? 2400 : 3500;
+        const primaryTimeout = this.isSourceDegraded(primary.id) ? 3500 : 6500;
         const res = await withTimeout(
           primary.getMediaSource(track),
           primaryTimeout,
@@ -689,20 +699,22 @@ class PluginManagerImpl {
       return null;
     };
 
-    // Automatic fallback order: Kuwo Studio Original first (-3), non-fish LX sources (-2), MSCD & QQ VKeys (-1), others (0), fish last (2)
+    // Automatic fallback order: QQ Studio/Tang (-4), Kuwo Studio Original (-3), non-fish LX sources (-2), MSCD (-1), others (0), fish last (2)
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
         const rank = (id: string) =>
-          id === 'builtin_kuwo_studio'
-            ? -3
-            : id.startsWith('lx_') && !id.startsWith('lx_fish')
-              ? -2
-              : id === 'builtin_mscd' || id === 'builtin_qq_vkeys'
-                ? -1
-                : id.startsWith('lx_fish')
-                  ? 2
-                  : 0;
+          id === 'builtin_qq_vkeys'
+            ? -4
+            : id === 'builtin_kuwo_studio'
+              ? -3
+              : id.startsWith('lx_') && !id.startsWith('lx_fish')
+                ? -2
+                : id === 'builtin_mscd'
+                  ? -1
+                  : id.startsWith('lx_fish')
+                    ? 2
+                    : 0;
         const diff = rank(a.plugin.id) - rank(b.plugin.id);
         return diff !== 0 ? diff : a.record.priority - b.record.priority;
       })

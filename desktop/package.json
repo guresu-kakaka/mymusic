@@ -1,6 +1,6 @@
 {
   "name": "onkyo-unit-01-desktop",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "音響再生装置 〇一 · PC 桌面端（多源音乐 + QQ音乐交互 + Mineradio WebGL特效舞台）",
   "main": "dist-electron/main.js",
   "author": "OnkyoUnit01",

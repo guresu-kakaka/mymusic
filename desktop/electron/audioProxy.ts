@@ -172,6 +172,20 @@ export class LocalAudioProxy {
     }
   }
 
+  private inferAudioMime(targetUrl: string, rawContentType: string | null): string {
+    const raw = (rawContentType || '').toLowerCase().split(';')[0].trim();
+    if (raw.startsWith('audio/')) {
+      return raw === 'audio/x-aac' ? 'audio/aac' : raw;
+    }
+    try {
+      const ext = path.extname(new URL(targetUrl).pathname).toLowerCase();
+      if (MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
+    } catch {
+      // ignore URL parse error
+    }
+    return 'audio/mpeg';
+  }
+
   private async serveRemote(
     targetUrl: string,
     customHeaders: Record<string, string> | undefined,
@@ -179,7 +193,13 @@ export class LocalAudioProxy {
     res: http.ServerResponse
   ): Promise<void> {
     const controller = new AbortController();
-    req.on('close', () => controller.abort());
+    // IMPORTANT: listen to `res` close (NOT `req` close!), because in Node 16+ `req` emits 'close'
+    // immediately once GET headers finish parsing, which would prematurely abort upstream streaming!
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        controller.abort();
+      }
+    });
 
     try {
       const headers: Record<string, string> = {
@@ -198,9 +218,10 @@ export class LocalAudioProxy {
         signal: controller.signal,
       });
 
-      const rawCt = (upstream.headers.get('content-type') || 'audio/mpeg').toLowerCase();
-      // Normalize audio/x-aac -> audio/aac so Chromium <audio> decodes ADTS AAC streams reliably
-      const normalizedCt = rawCt.includes('audio/x-aac') ? 'audio/aac' : rawCt;
+      const normalizedCt = this.inferAudioMime(
+        upstream.url || targetUrl,
+        upstream.headers.get('content-type')
+      );
       const outHeaders: Record<string, string> = {
         'Content-Type': normalizedCt,
         'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',

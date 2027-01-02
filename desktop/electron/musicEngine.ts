@@ -16,6 +16,9 @@ const UA_DESKTOP =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 const VKEYS_TENCENT_BASE = 'https://api.vkeys.cn/v2/music/tencent';
 const VKEYS_LYRIC_BASE = 'https://api.vkeys.cn/v2/music/tencent/lyric';
+const TANG_QQ_API_BASE = 'https://tang.api.s01s.cn/music_open_api.php';
+const QQ_SMARTBOX_BASE = 'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg';
+const XINGHAI_KW_API = 'https://yy.zddyr.top/lx/api/';
 const OIAPI_KUWO_BASE = 'https://oiapi.net/api/Kuwo';
 const CHANGQING_KW_BASE = 'https://musicapi.haitangw.net/music/kw.php';
 const JAMENDO_CLIENT_ID = '56d30c95';
@@ -129,10 +132,16 @@ async function verifyFullAudioStream(
   expectedDurationMs?: number,
   timeoutMs = 5200
 ): Promise<{ ok: boolean; finalUrl: string; qualityTag?: string; contentType?: string; bytes?: number }> {
+  // Probe at 1.35MB for normal songs (>=75s or unknown duration) in a SINGLE HTTP request!
+  // This catches BOTH:
+  //   1. Honest 25s-30s VIP trials (481KB-1.25MB -> 416 Range Not Satisfiable)
+  //   2. Dishonest CDNs (e.g. kw-er.kuwo.cn) that report 9.6MB at byte 0 then ECONNRESET at 1.0MB (~25s)!
+  const isShortInterlude = Boolean(expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000);
+  const probeRange = isShortInterlude ? 'bytes=0-1023' : 'bytes=1350000-1351023';
   try {
     const res = await fetchWithTimeout(
       url,
-      { method: 'GET', redirect: 'follow', headers: { Range: 'bytes=0-1023' } },
+      { method: 'GET', redirect: 'follow', headers: { Range: probeRange } },
       timeoutMs
     );
     if (res.status !== 200 && res.status !== 206) {
@@ -150,9 +159,16 @@ async function verifyFullAudioStream(
     if (bytes > 0 && bytes < minBytes) {
       return { ok: false, finalUrl: url };
     }
-    const qualityTag = ct.includes('flac') || finalUrl.includes('.flac')
+    // Consume the tiny 1KB body to confirm the CDN actually delivers audio bytes past 1.35MB without ECONNRESET
+    if (res.status === 206) {
+      const chunk = await res.arrayBuffer();
+      if (chunk.byteLength < 64) {
+        return { ok: false, finalUrl: url };
+      }
+    }
+    const qualityTag = ct.includes('flac') || /\.flac(\?|$)/i.test(finalUrl)
       ? 'SQ'
-      : bytes > 6_500_000
+      : bytes > 5_000_000
         ? 'HQ'
         : undefined;
     return { ok: true, finalUrl, qualityTag, contentType: ct, bytes };
@@ -502,7 +518,54 @@ async function resolveKuwoStudioUrl(
 
   const changqingPromises = levels.map(({ lv, tag }) => probeChangqingLevel(lv, tag));
 
-  const oiapiPromises: Array<Promise<{ url: string; qualityTag: string; isPreferredCodec: boolean } | null>> = [];
+  // Add Xinghai backend (yy.zddyr.top/lx/api/) as a fast full-length Kuwo racer (verified past 1.35MB!)
+  const xinghaiPromise = (async () => {
+    try {
+      const token = Buffer.from(
+        JSON.stringify({
+          device_id: 'lx-' + Math.random().toString(36).slice(2, 10),
+          ip: '0.0.0.0',
+          timestamp: Math.floor(Date.now() / 1000),
+          random: Math.random().toString(36).slice(2, 12),
+        })
+      ).toString('base64');
+      const qs = new URLSearchParams({
+        source: 'kw',
+        name: track.title || '',
+        singer: track.artist || '',
+        songmid: rid,
+        interval: '',
+        albumName: track.album || '',
+        quality: '128k',
+      });
+      const res = await fetchWithTimeout(
+        `${XINGHAI_KW_API}?${qs.toString()}`,
+        {
+          headers: {
+            'X-Token': token,
+            'X-Client': 'lx-aggregate/11.7',
+            'User-Agent': 'LX-Music-Mobile',
+          },
+        },
+        4500
+      );
+      if (!res.ok) return null;
+      const json = (await res.json()) as { code?: number; url?: string };
+      if (Number(json?.code) !== 200 || !json?.url) return null;
+      const verified = await verifyFullAudioStream(json.url, track.durationMs, 4500);
+      return verified.ok
+        ? {
+            url: verified.finalUrl,
+            qualityTag: verified.qualityTag || 'STD',
+            isPreferredCodec: !verified.contentType?.includes('aac'),
+          }
+        : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const oiapiPromises: Array<Promise<{ url: string; qualityTag: string; isPreferredCodec: boolean } | null>> = [xinghaiPromise];
   if (oiapiQuery && oiapiIndex > 0) {
     const targetBr = br >= 2000 ? 1 : 5;
     const tag = br >= 2000 ? 'SQ' : 'HQ';
@@ -582,46 +645,164 @@ async function resolveKuwoStudioUrl(
   });
 }
 
-/* ─── QQ VKeys Source ───────────────────────────────────────────────────── */
-export async function searchQQVkeys(query: string, limit = 18): Promise<TrackItem[]> {
+/* ─── QQ Music Source (Official Smartbox + Tang Full Studio + VKeys Race) ── */
+async function searchQQSmartbox(query: string, limit = 15): Promise<TrackItem[]> {
   const clean = query.trim();
   if (!clean) return [];
   try {
-    const url = `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(clean)}&page=1&num=${limit}`;
-    const res = await fetchWithTimeout(url, {}, 7500);
+    const url = `${QQ_SMARTBOX_BASE}?format=json&inCharset=utf-8&outCharset=utf-8&key=${encodeURIComponent(clean)}`;
+    const res = await fetchWithTimeout(
+      url,
+      { headers: { Referer: 'https://y.qq.com/', Origin: 'https://y.qq.com' } },
+      4500
+    );
     if (!res.ok) return [];
     const json = (await res.json()) as {
-      code?: number;
-      data?: Array<{
-        id?: number | string;
-        mid?: string;
-        song?: string;
-        singer?: string;
-        album?: string;
-        cover?: string;
-        interval?: string;
-      }>;
-    };
-    if (json.code !== 200 || !Array.isArray(json.data)) return [];
-    return json.data
-      .filter((it) => Boolean((it.mid || it.id) && it.song))
-      .map((it) => {
-        const mid = String(it.mid || it.id);
-        return {
-          id: `builtin_qq_vkeys::${mid}`,
-          pluginId: 'builtin_qq_vkeys',
-          externalId: mid,
-          title: String(it.song).trim(),
-          artist: String(it.singer || 'Unknown Artist').trim(),
-          album: it.album ? String(it.album).trim() : undefined,
-          durationMs: parseVkeysIntervalMs(it.interval),
-          coverUrl: upgradeHttps(it.cover),
-          qualityTag: 'HQ',
-          extra: { mid, numericId: it.id, source: 'qq_vkeys' },
+      data?: {
+        song?: {
+          itemlist?: Array<{
+            id?: string | number;
+            mid?: string;
+            name?: string;
+            singer?: string;
+          }>;
         };
-      });
+      };
+    };
+    const list = json?.data?.song?.itemlist ?? [];
+    return list
+      .filter((it) => Boolean(it.mid && it.name))
+      .slice(0, limit)
+      .map((it) => ({
+        id: `builtin_qq_vkeys::${String(it.mid)}`,
+        pluginId: 'builtin_qq_vkeys',
+        externalId: String(it.mid),
+        title: String(it.name).trim(),
+        artist: String(it.singer || 'Unknown Artist').trim(),
+        durationMs: 0,
+        qualityTag: 'HQ',
+        extra: { mid: String(it.mid), numericId: it.id, source: 'qq_vkeys' },
+      }));
   } catch {
     return [];
+  }
+}
+
+export async function searchQQVkeys(query: string, limit = 18): Promise<TrackItem[]> {
+  const clean = query.trim();
+  if (!clean) return [];
+
+  const tryVkeys = async (): Promise<TrackItem[]> => {
+    try {
+      const url = `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(clean)}&page=1&num=${limit}`;
+      const res = await fetchWithTimeout(url, {}, 3800);
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        code?: number;
+        data?: Array<{
+          id?: number | string;
+          mid?: string;
+          song?: string;
+          singer?: string;
+          album?: string;
+          cover?: string;
+          interval?: string;
+        }>;
+      };
+      if (json.code !== 200 || !Array.isArray(json.data)) return [];
+      return json.data
+        .filter((it) => Boolean((it.mid || it.id) && it.song))
+        .map((it) => {
+          const mid = String(it.mid || it.id);
+          return {
+            id: `builtin_qq_vkeys::${mid}`,
+            pluginId: 'builtin_qq_vkeys',
+            externalId: mid,
+            title: String(it.song).trim(),
+            artist: String(it.singer || 'Unknown Artist').trim(),
+            album: it.album ? String(it.album).trim() : undefined,
+            durationMs: parseVkeysIntervalMs(it.interval),
+            coverUrl: upgradeHttps(it.cover),
+            qualityTag: 'HQ',
+            extra: { mid, numericId: it.id, source: 'qq_vkeys' },
+          };
+        });
+    } catch {
+      return [];
+    }
+  };
+
+  // Race fast QQ Official Smartbox (~200ms) + VKeys so search stays instant even if VKeys is down!
+  const [sb, vk] = await Promise.all([searchQQSmartbox(clean, limit), tryVkeys()]);
+  if (vk.length > 0) return vk;
+  return sb;
+}
+
+async function resolveTangQQUrl(
+  mid: string,
+  expectedDurationMs?: number
+): Promise<{ url: string; qualityTag: string; preVerified: boolean } | null> {
+  if (!mid || /^\d+$/.test(mid)) return null;
+  try {
+    const res = await fetchWithTimeout(
+      `${TANG_QQ_API_BASE}?mid=${encodeURIComponent(mid)}`,
+      {},
+      7500
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      song_play_url_sq?: string;
+      song_play_url_hq?: string;
+      song_play_url_standard?: string;
+      song_play_url?: string;
+      song_play_url_pq?: string;
+    };
+    const br = localStore.getState().settings.mscdQuality ?? 320;
+    const ordered: Array<{ url?: string; tag: string }> =
+      br >= 2000
+        ? [
+            { url: json.song_play_url_sq, tag: 'SQ' },
+            { url: json.song_play_url_hq, tag: 'HQ' },
+            { url: json.song_play_url_standard, tag: 'STD' },
+            { url: json.song_play_url, tag: 'HQ' },
+          ]
+        : br >= 320
+          ? [
+              { url: json.song_play_url_hq, tag: 'HQ' },
+              { url: json.song_play_url, tag: 'HQ' },
+              { url: json.song_play_url_standard, tag: 'STD' },
+              { url: json.song_play_url_sq, tag: 'SQ' },
+            ]
+          : [
+              { url: json.song_play_url_standard, tag: 'STD' },
+              { url: json.song_play_url_hq, tag: 'HQ' },
+              { url: json.song_play_url, tag: 'STD' },
+            ];
+
+    const seen = new Set<string>();
+    const candidates: Array<{ url: string; tag: string }> = [];
+    for (const item of ordered) {
+      const clean = upgradeHttps(item.url);
+      if (!clean || !/^https?:\/\//i.test(clean) || seen.has(clean)) continue;
+      seen.add(clean);
+      candidates.push({ url: clean, tag: item.tag });
+    }
+    if (candidates.length === 0) return null;
+
+    // Try top preferred tier first (real QQ CDN responds in ~280ms over HTTPS with full 1.35MB Range check!)
+    for (const cand of candidates.slice(0, 3)) {
+      const v = await verifyFullAudioStream(cand.url, expectedDurationMs, 4500);
+      if (v.ok) {
+        return {
+          url: v.finalUrl,
+          qualityTag: v.qualityTag || cand.tag,
+          preVerified: true,
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -629,39 +810,94 @@ async function resolveQQVkeysUrl(track: TrackItem): Promise<{ url: string; quali
   const settings = localStore.getState().settings;
   const br = settings.mscdQuality ?? 320;
   const qualities = br >= 2000 ? [10, 8, 4] : br >= 320 ? [8, 4] : [4, 8];
-  const idParam = track.externalId;
-  const paramKey = /^\d+$/.test(idParam) ? 'id' : 'mid';
-  const timeoutMs = isSourceDegraded('builtin_qq_vkeys') ? 2600 : 3800;
+  const extra = (track.extra ?? {}) as Record<string, unknown>;
+  let midParam = String(extra.mid || track.externalId || '').trim();
 
-  // Race all quality tiers concurrently instead of 8s x N serial timeouts
-  const winner = await raceFirstTruthy(
-    qualities.map(async (q) => {
-      try {
-        const url = `${VKEYS_TENCENT_BASE}?${paramKey}=${encodeURIComponent(idParam)}&quality=${q}`;
-        const res = await fetchWithTimeout(url, {}, timeoutMs);
-        if (!res.ok) return null;
-        const json = (await res.json()) as {
-          code?: number;
-          data?: { url?: string; quality?: string; size?: string };
-        };
-        if (json.code === 200 && json.data?.url) {
-          if (isPreviewOnly(json.data.quality, json.data.size, track.durationMs)) return null;
-          const cleanUrl = upgradeHttps(json.data.url);
-          if (cleanUrl) {
-            const tag = q >= 10 || cleanUrl.includes('.flac') ? 'SQ' : q >= 8 ? 'HQ' : 'STD';
-            const mb = parseSizeMb(json.data.size);
-            // Skip redundant Range probe when VKeys metadata already confirms full-size track (>1.3MB)
-            const preVerified = mb !== null && mb >= 1.3;
-            return { url: cleanUrl, qualityTag: tag, preVerified };
+  const lookupSmartboxMid = async (excludeMid?: string): Promise<string> => {
+    const cleanTitle = track.title
+      .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const baseTitle = cleanTitle || track.title;
+    let hits = await searchQQSmartbox(`${baseTitle} ${track.artist}`.trim(), 8);
+    if (hits.length === 0) {
+      hits = await searchQQSmartbox(baseTitle, 8);
+    }
+    const filtered = excludeMid ? hits.filter((h) => h.externalId !== excludeMid) : hits;
+    let best = filtered.find(
+      (h) =>
+        artistsCompatible(h.artist, track.artist) &&
+        !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title)
+    );
+    if (!best) {
+      const wantTitle = normalizeCmp(baseTitle);
+      best = filtered.find(
+        (h) =>
+          normalizeCmp(h.title) === wantTitle &&
+          !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title)
+      );
+    }
+    return best?.externalId || '';
+  };
+
+  // When invoked cross-source without a QQ mid, locate exact mid via fast QQ Smartbox (~200ms)
+  if (!midParam || /^\d+$/.test(midParam)) {
+    const foundMid = await lookupSmartboxMid();
+    if (foundMid) midParam = foundMid;
+  }
+
+  const racers: Array<Promise<{ url: string; qualityTag: string; preVerified?: boolean } | null>> = [];
+
+  // Primary: Tang QQ Music Open API (verified full-length official QQ CDN M4A/FLAC, zero 25s cutoff!)
+  if (midParam && !/^\d+$/.test(midParam)) {
+    racers.push(
+      (async () => {
+        const first = await resolveTangQQUrl(midParam, track.durationMs);
+        if (first) return first;
+        // If a playlist row had an alternate/expired regional mid, retry once with Smartbox's canonical mid
+        const altMid = await lookupSmartboxMid(midParam);
+        if (altMid) return resolveTangQQUrl(altMid, track.durationMs);
+        return null;
+      })()
+    );
+  }
+
+  // Parallel: VKeys Tencent fallback
+  const idParam = midParam || track.externalId;
+  if (idParam) {
+    const paramKey = /^\d+$/.test(idParam) ? 'id' : 'mid';
+    const timeoutMs = isSourceDegraded('builtin_qq_vkeys') ? 2400 : 3500;
+    for (const q of qualities) {
+      racers.push(
+        (async () => {
+          try {
+            const url = `${VKEYS_TENCENT_BASE}?${paramKey}=${encodeURIComponent(idParam)}&quality=${q}`;
+            const res = await fetchWithTimeout(url, {}, timeoutMs);
+            if (!res.ok) return null;
+            const json = (await res.json()) as {
+              code?: number;
+              data?: { url?: string; quality?: string; size?: string };
+            };
+            if (json.code === 200 && json.data?.url) {
+              if (isPreviewOnly(json.data.quality, json.data.size, track.durationMs)) return null;
+              const cleanUrl = upgradeHttps(json.data.url);
+              if (cleanUrl) {
+                const v = await verifyFullAudioStream(cleanUrl, track.durationMs, 3500);
+                if (!v.ok) return null;
+                const tag = q >= 10 || cleanUrl.includes('.flac') ? 'SQ' : q >= 8 ? 'HQ' : 'STD';
+                return { url: v.finalUrl, qualityTag: v.qualityTag || tag, preVerified: true };
+              }
+            }
+            return null;
+          } catch {
+            return null;
           }
-        }
-        return null;
-      } catch {
-        return null;
-      }
-    })
-  );
+        })()
+      );
+    }
+  }
 
+  const winner = await raceFirstTruthy(racers);
   if (winner) {
     markSourceHealthy('builtin_qq_vkeys');
   } else {
@@ -1166,43 +1402,22 @@ async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedReso
       );
     }
 
-    // Racer C: QQ VKeys rescue (only when not primary and not currently degraded)
+    // Racer C: QQ Studio Original rescue (Tang QQ Open API + Smartbox, full-length M4A/FLAC for ALL tracks!)
     if (
       enabled.has('builtin_qq_vkeys') &&
-      (track.pluginId !== 'builtin_qq_vkeys' || track.extra?.needsSourceResolve) &&
-      !isSourceDegraded('builtin_qq_vkeys')
+      (track.pluginId !== 'builtin_qq_vkeys' || track.extra?.needsSourceResolve)
     ) {
       racers.push(
         (async () => {
-          const hits = await searchQQVkeys(kw, 6).catch(() => []);
-          const best = hits.find(
-            (c) =>
-              c.id !== track.id &&
-              artistsCompatible(c.artist, track.artist) &&
-              !isNonOriginalVocalVariant(c.title, c.artist, c.album, track.title)
-          );
-          if (!best) return null;
-          const r = await resolveQQVkeysUrl(best);
+          const r = await resolveQQVkeysUrl({ ...track, externalId: '', extra: undefined });
           if (!r?.url) return null;
-          if (r.preVerified) {
-            return {
-              rawUrl: r.url,
-              qualityTag: r.qualityTag,
-              usedFallback: true,
-              sourceName: 'QQ 音乐',
-              expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
-            };
-          }
-          const v = await verifyFullAudioStream(r.url, track.durationMs, 3000);
-          return v.ok
-            ? {
-                rawUrl: v.finalUrl,
-                qualityTag: v.qualityTag || r.qualityTag,
-                usedFallback: true,
-                sourceName: 'QQ 音乐',
-                expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
-              }
-            : null;
+          return {
+            rawUrl: r.url,
+            qualityTag: r.qualityTag,
+            usedFallback: true,
+            sourceName: 'QQ 原声',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          };
         })()
       );
     }

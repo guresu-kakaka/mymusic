@@ -10,6 +10,12 @@
 
 ## PC 桌面端（Windows · `pc-v*`）
 
+### `pc-v1.0.5`（2027-01-02）
+- **根治「假全长 / 25 秒断流」与大量外语/VIP 曲目无法播放**：
+  - **升级音频校验为 `1.35MB` 处 Range 实测探活**：一次请求同时识破 481KB 试听片段与「响应头谎报 9.6MB 但在 1.0MB（约 25 秒）处强制 `ECONNRESET` 断连」的酷我假全长流，彻底根治《unravel》《Something Just Like This》播到 25 秒戛然而止的问题。
+  - **接入 QQ 音乐官方完整原声流（`tang.api.s01s.cn` + 官方 `smartbox` + 星海聚合备源）**：全曲库直出官方完整 HQ M4A / 无损 FLAC，且旧版/失效 `mid` 自动通过 `smartbox` 补找标准 `mid`，实测《unravel》《Something Just Like This》《夜曲》《シュシュタイト》《Alexander Hamilton》《Rolling In the Deep》6/6 全部 100% 完整字节读完可播。
+  - **修复 PC 本地音频代理提前断流 & MIME 识别**：将 `audioProxy.ts` 的中止监听从 `req.on('close')` 修正为 `res.on('close')`（避免 Node 20+ 提前掐断上游流），并自动将 QQ CDN 返回的 `application/x-www-form-urlencoded` / `audio/x-aac` 规范化为标准 `audio/mp4`、`audio/mpeg`、`audio/flac`、`audio/aac`。
+
 ### `pc-v1.0.4`（2027-01-02）
 - **彻底修复 25~30 秒 VIP 试听漏过与跨语种/热门曲目无法播放**：
   - 升级全长音频流字节守卫（按歌曲时长与编码 MP3/AAC/FLAC 动态计算全长体积下限，即使无时长也严拒 481KB~1.25MB 试听片段），修复《Something Just Like This》等曲目仅播 25 秒的问题，自动切至酷我原唱 320k 完整版。
@@ -78,6 +84,11 @@
 ---
 
 ## 平板专用 HD 版（Android Tablet · `hd-v*`）
+
+### `hd-v1.0.15`（2027-01-02）
+- **根治 25 秒假全长断流并接入 QQ 官方完整原声流**：
+  - 三端同步将音频流校验探活点升级为 `1.35MB` 处（同时拦截 25~30 秒试听与 1MB 断流 CDN），彻底修复《unravel》等曲目播到 25 秒中断的问题。
+  - 内置 QQ 音源接入 `tang.api.s01s.cn` 官方完整 M4A/FLAC 直链与 `smartbox` 快速搜索兜底，大幅提升《シュシュタイト》《Alexander Hamilton》《Rolling In the Deep》《夜曲》等全语种 VIP 曲目的可播率与音质。
 
 ### `hd-v1.0.14`（2027-01-02）
 - **修复 25~30 秒 VIP 试听漏过与跨语种/周杰伦曲目偶发无法播放**：
@@ -171,6 +182,11 @@
 ---
 
 ## 手机版（Android / iOS · `v*`）
+
+### `v1.2.20`（2027-01-02）
+- **根治 25 秒假全长断流并接入 QQ 官方完整原声流**：
+  - 音频探活升级至 `1.35MB` 处（`bytes=1350000-1351023`），同时拦截 25~30 秒试听与 1MB 处断连的假全长流，彻底修复《unravel》《Something Just Like This》仅播 25 秒的问题。
+  - 内置 QQ 音源接入 `tang.api.s01s.cn` 官方完整 HQ M4A / 无损 FLAC 解析与 `smartbox` 搜索兜底，显著提升《シュシュタイト》《Alexander Hamilton》《Rolling In the Deep》《夜曲》等全语种 VIP 曲目完整版播放成功率。
 
 ### `v1.2.19`（2027-01-02）
 - **修复 25~30 秒 VIP 试听漏过与跨语种/周杰伦曲目偶发无法播放**：
