@@ -218,7 +218,7 @@ async function resolveFromMetingUrl(
         redirect: 'follow',
         headers: { 'User-Agent': USER_AGENT },
       }),
-      8000,
+      4000,
       'MSCD.metingUrlHead'
     );
     const finalUrl = upgradeToHttps(res.url);
@@ -232,7 +232,7 @@ async function resolveFromMetingUrl(
       }
     }
   } catch {
-    // Fall through to GET/Netease fallback
+    // Fall through to Netease fallback
   }
 
   return null;
@@ -244,46 +244,55 @@ async function resolveFromNeteaseApi(
   br: MscdBitrate
 ): Promise<string | null> {
   const brLevel = br >= 2000 ? 999000 : br >= 320 ? 320000 : br >= 192 ? 192000 : 128000;
-  try {
-    const url = buildNeteaseUrl(neteaseBase, '/song/url', {
-      id: trackId,
-      br: brLevel,
-    });
-    const res = await withTimeout(
-      fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-      8000,
-      'MSCD.neteaseSongUrl'
-    );
-    if (res.ok) {
+  const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
+
+  const probe = async (url: string, label: string): Promise<string | null> => {
+    try {
+      const res = await withTimeout(
+        fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+        4000,
+        label
+      );
+      if (!res.ok) return null;
       const data = (await res.json()) as { data?: Array<{ url?: string }> };
       const resolved = data?.data?.[0]?.url;
-      if (resolved) return upgradeToHttps(resolved);
+      return resolved ? upgradeToHttps(resolved) : null;
+    } catch {
+      return null;
     }
-  } catch {
-    // Try v1 endpoint next
-  }
+  };
 
-  try {
-    const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
-    const url = buildNeteaseUrl(neteaseBase, '/song/url/v1', {
-      id: trackId,
-      level,
-    });
-    const res = await withTimeout(
-      fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-      8000,
-      'MSCD.neteaseSongUrlV1'
-    );
-    if (res.ok) {
-      const data = (await res.json()) as { data?: Array<{ url?: string }> };
-      const resolved = data?.data?.[0]?.url;
-      if (resolved) return upgradeToHttps(resolved);
+  // Race /song/url and /song/url/v1 concurrently instead of two 8s serial waits
+  const tasks = [
+    probe(buildNeteaseUrl(neteaseBase, '/song/url', { id: trackId, br: brLevel }), 'MSCD.neteaseSongUrl'),
+    probe(buildNeteaseUrl(neteaseBase, '/song/url/v1', { id: trackId, level }), 'MSCD.neteaseSongUrlV1'),
+  ];
+  return new Promise<string | null>((resolve) => {
+    let remaining = tasks.length;
+    let settled = false;
+    for (const p of tasks) {
+      p.then((u) => {
+        if (settled) return;
+        if (u) {
+          settled = true;
+          resolve(u);
+        } else {
+          remaining -= 1;
+          if (remaining <= 0) {
+            settled = true;
+            resolve(null);
+          }
+        }
+      }).catch(() => {
+        if (settled) return;
+        remaining -= 1;
+        if (remaining <= 0) {
+          settled = true;
+          resolve(null);
+        }
+      });
     }
-  } catch {
-    // Ignore
-  }
-
-  return null;
+  });
 }
 
 export async function testMscdConnectivity(): Promise<{
@@ -533,24 +542,19 @@ export const mscdPlugin: MusicPlugin = {
           !/\.html?(\?|$)/i.test(u)
       );
 
-    // 1. Try configured Meting first (fast path; preserves single-request behavior when healthy)
-    const metingResolved = await resolveFromMetingUrl(metingBase, track.id, quality);
-    if (isUsableUrl(metingResolved)) {
-      return {
-        url: metingResolved,
-        quality: mapQualityTag(quality),
-        mimeType: quality >= 2000 ? 'audio/flac' : 'audio/mpeg',
-      };
-    }
-
-    // 2. Race configured NetEase backend + backup Meting mirror concurrently
-    const backupBases = ['https://api.injahow.cn/meting/'].filter(
-      (b) => b.replace(/\/+$/, '') !== metingBase.replace(/\/+$/, '')
+    // Race configured Meting, fast backup Meting mirrors, AND NetEase backend concurrently
+    // so a slow/stalled default mirror (e.g. qijieya 2-8s) never delays playback!
+    const metingMirrors = Array.from(
+      new Set([
+        metingBase,
+        'https://api.injahow.cn/meting/',
+        'https://api.qijieya.cn/meting/',
+      ])
     );
 
     const racers: Array<Promise<string | null>> = [
+      ...metingMirrors.map((b) => resolveFromMetingUrl(b, track.id, quality)),
       resolveFromNeteaseApi(neteaseBase, track.id, quality),
-      ...backupBases.map((b) => resolveFromMetingUrl(b, track.id, quality)),
     ];
 
     const winner = await new Promise<string | null>((resolve) => {
@@ -588,8 +592,6 @@ export const mscdPlugin: MusicPlugin = {
       };
     }
 
-    // Return null instead of a dead unverified Meting URL so PluginManager can immediately
-    // fall back to LX SVIP sources & emergency mirrors.
     return null;
   },
 

@@ -180,17 +180,28 @@ export async function searchKuwoStudioTracks(
   const clean = query.trim();
   if (!clean) return [];
 
-  let usedQuery = clean;
-  let rawItems = await fetchOiapiKuwoItems(clean);
-
-  // Key discovery: oiapi sometimes returns code:-2 for "Song Artist" queries like "七里香 周杰伦" or "夜曲 周杰伦",
-  // while returning the exact official studio recording when queried by song title alone ("七里香" / "夜曲").
+  // Fire exact query and title-only query concurrently when query has "Song Artist"
+  // so oiapi code:-2 never wastes a serial 7s roundtrip!
   const tokens = clean.split(/\s+/).filter(Boolean);
+  let usedQuery = clean;
   let artistHint = '';
-  if (rawItems.length === 0 && tokens.length >= 2) {
-    usedQuery = tokens[0];
-    artistHint = tokens.slice(1).join(' ');
-    rawItems = await fetchOiapiKuwoItems(usedQuery);
+  let rawItems: OiapiKuwoItem[] = [];
+
+  if (tokens.length >= 2) {
+    const [fullItems, titleItems] = await Promise.all([
+      fetchOiapiKuwoItems(clean),
+      fetchOiapiKuwoItems(tokens[0]),
+    ]);
+    if (fullItems.length > 0) {
+      rawItems = fullItems;
+      usedQuery = clean;
+    } else if (titleItems.length > 0) {
+      rawItems = titleItems;
+      usedQuery = tokens[0];
+      artistHint = tokens.slice(1).join(' ');
+    }
+  } else {
+    rawItems = await fetchOiapiKuwoItems(clean);
   }
 
   const mapped: Array<{ track: TrackMeta; score: number }> = [];
@@ -275,60 +286,94 @@ export const kuwoStudioPlugin: MusicPlugin = {
               { lv: 'exhigh', tag: 'high' },
             ];
 
-    // 1. Primary: Changqing Kuwo studio direct (fast, no rate limit, real 320k / FLAC)
-    for (const { lv, tag } of changqingLevels) {
-      const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
-      const verified = await verifyFullAudioStream(url, track.durationMs);
-      if (verified.ok) {
-        return {
-          url: verified.finalUrl,
-          quality: verified.mime.includes('flac') ? 'lossless' : tag,
-          mimeType: verified.mime,
-        };
+    // Race all Changqing levels AND oiapi bitrates concurrently so the fastest verified full-length track wins!
+    const racers: Array<Promise<MediaSourceResult | null>> = changqingLevels.map(
+      async ({ lv, tag }) => {
+        const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
+        const verified = await verifyFullAudioStream(url, track.durationMs);
+        if (verified.ok) {
+          return {
+            url: verified.finalUrl,
+            quality: verified.mime.includes('flac') ? 'lossless' : tag,
+            mimeType: verified.mime,
+          };
+        }
+        return null;
       }
-    }
+    );
 
-    // 2. Fallback: Suyin Kuwo (oiapi) FLAC / 320k / 128k
     if (oiapiQuery && oiapiIndex > 0) {
       const brs: Array<{ br: number; tag: 'lossless' | 'high' | 'standard' }> =
         qualitySetting >= 2000
           ? [
               { br: 1, tag: 'lossless' },
               { br: 5, tag: 'high' },
-              { br: 7, tag: 'standard' },
             ]
           : [
               { br: 5, tag: 'high' },
               { br: 7, tag: 'standard' },
-              { br: 1, tag: 'lossless' },
             ];
       for (const { br, tag } of brs) {
-        try {
-          const url = `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${br}`;
-          const res = await withTimeout(
-            fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-            7000,
-            `KuwoStudio.oiapi.br${br}`
-          );
-          if (!res.ok) continue;
-          const json = (await res.json()) as { data?: { url?: string } };
-          const audioUrl = json?.data?.url?.trim();
-          if (!audioUrl) continue;
-          const verified = await verifyFullAudioStream(audioUrl, track.durationMs);
-          if (verified.ok) {
-            return {
-              url: verified.finalUrl,
-              quality: verified.mime.includes('flac') ? 'lossless' : tag,
-              mimeType: verified.mime,
-            };
-          }
-        } catch {
-          // try next bitrate
-        }
+        racers.push(
+          (async () => {
+            try {
+              const url = `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${br}`;
+              const res = await withTimeout(
+                fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
+                3800,
+                `KuwoStudio.oiapi.br${br}`
+              );
+              if (!res.ok) return null;
+              const json = (await res.json()) as { data?: { url?: string } };
+              const audioUrl = json?.data?.url?.trim();
+              if (!audioUrl) return null;
+              const verified = await verifyFullAudioStream(audioUrl, track.durationMs);
+              if (verified.ok) {
+                return {
+                  url: verified.finalUrl,
+                  quality: verified.mime.includes('flac') ? 'lossless' : tag,
+                  mimeType: verified.mime,
+                };
+              }
+              return null;
+            } catch {
+              return null;
+            }
+          })()
+        );
       }
     }
 
-    return null;
+    return new Promise<MediaSourceResult | null>((resolve) => {
+      if (racers.length === 0) {
+        resolve(null);
+        return;
+      }
+      let remaining = racers.length;
+      let settled = false;
+      for (const p of racers) {
+        p.then((hit) => {
+          if (settled) return;
+          if (hit) {
+            settled = true;
+            resolve(hit);
+          } else {
+            remaining -= 1;
+            if (remaining <= 0) {
+              settled = true;
+              resolve(null);
+            }
+          }
+        }).catch(() => {
+          if (settled) return;
+          remaining -= 1;
+          if (remaining <= 0) {
+            settled = true;
+            resolve(null);
+          }
+        });
+      }
+    });
   },
 
   async getLyric(track: TrackMeta): Promise<string | null> {

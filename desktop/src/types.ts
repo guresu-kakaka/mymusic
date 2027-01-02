@@ -250,6 +250,7 @@ export interface OnkyoDesktopAPI {
     usedFallback: boolean;
     sourceName: string;
   }>;
+  prefetchStream: (track: TrackItem) => Promise<void>;
   fetchLyrics: (track: TrackItem) => Promise<string>;
   fetchDiscovery: (category: string) => Promise<TrackItem[]>;
   fetchAllHotCharts: (forceRefresh?: boolean) => Promise<PcMusicHotChartData[]>;

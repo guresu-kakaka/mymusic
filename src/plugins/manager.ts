@@ -509,7 +509,99 @@ class PluginManagerImpl {
     return buildSnapshot();
   }
 
+  private mediaUrlCache = new Map<
+    string,
+    {
+      source: MediaSourceResult;
+      resolvedPluginId: string;
+      usedFallback: boolean;
+      expiresAt: number;
+    }
+  >();
+  private inFlightMediaResolves = new Map<
+    string,
+    Promise<{
+      source: MediaSourceResult;
+      resolvedPluginId: string;
+      usedFallback: boolean;
+    } | null>
+  >();
+  private sourceDegradedUntil = new Map<string, number>();
+
+  private getMediaCacheKey(track: TrackMeta): string {
+    return `${track.pluginId}::${track.id}`;
+  }
+
+  private isSourceDegraded(pluginId: string): boolean {
+    return Date.now() < (this.sourceDegradedUntil.get(pluginId) ?? 0);
+  }
+
+  private markSourceDegraded(pluginId: string): void {
+    this.sourceDegradedUntil.set(pluginId, Date.now() + 90_000);
+  }
+
+  private markSourceHealthy(pluginId: string): void {
+    this.sourceDegradedUntil.delete(pluginId);
+  }
+
+  async prefetchMediaSource(track: TrackMeta): Promise<void> {
+    if (!track || track.pluginId === 'builtin_podcast') return;
+    const key = this.getMediaCacheKey(track);
+    const cached = this.mediaUrlCache.get(key);
+    if (cached && Date.now() < cached.expiresAt) return;
+    try {
+      await this.resolveMediaSourceWithFallback(track, 6);
+    } catch {
+      // Silent background prefetch
+    }
+  }
+
   async resolveMediaSourceWithFallback(
+    track: TrackMeta,
+    maxFallbacks = 8
+  ): Promise<{
+    source: MediaSourceResult;
+    resolvedPluginId: string;
+    usedFallback: boolean;
+  } | null> {
+    const cacheKey = this.getMediaCacheKey(track);
+    const cachedHit = this.mediaUrlCache.get(cacheKey);
+    if (cachedHit && Date.now() < cachedHit.expiresAt) {
+      return {
+        source: cachedHit.source,
+        resolvedPluginId: cachedHit.resolvedPluginId,
+        usedFallback: cachedHit.usedFallback,
+      };
+    }
+
+    const existingPromise = this.inFlightMediaResolves.get(cacheKey);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const task = this.resolveMediaSourceUncached(track, maxFallbacks)
+      .then((res) => {
+        if (res) {
+          this.mediaUrlCache.set(cacheKey, {
+            ...res,
+            expiresAt: Date.now() + 12 * 60 * 1000,
+          });
+          if (this.mediaUrlCache.size > 160) {
+            const oldest = this.mediaUrlCache.keys().next().value;
+            if (oldest) this.mediaUrlCache.delete(oldest);
+          }
+        }
+        return res;
+      })
+      .finally(() => {
+        this.inFlightMediaResolves.delete(cacheKey);
+      });
+
+    this.inFlightMediaResolves.set(cacheKey, task);
+    return task;
+  }
+
+  private async resolveMediaSourceUncached(
     track: TrackMeta,
     maxFallbacks = 8
   ): Promise<{
@@ -538,7 +630,7 @@ class PluginManagerImpl {
               Range: 'bytes=0-1023',
             },
           }),
-          3000,
+          2500,
           'verifyStream'
         );
         if (res.status === 404 || res.status === 410 || res.status === 403) {
@@ -568,29 +660,34 @@ class PluginManagerImpl {
       const primary = this.getPlugin(track.pluginId);
       if (!primary) return null;
       try {
+        const primaryTimeout = this.isSourceDegraded(primary.id) ? 2400 : 3500;
         const res = await withTimeout(
           primary.getMediaSource(track),
-          3800,
+          primaryTimeout,
           `primary:${primary.id}`
         );
         if (
           res &&
           isLikelyPlayableUrl(res.url) &&
-          (await verifyStreamNotDead(res.url, res.headers))
+          // Kuwo Studio already verified bytes inside getMediaSource; skip duplicate Range roundtrip
+          (primary.id === 'builtin_kuwo_studio' || (await verifyStreamNotDead(res.url, res.headers)))
         ) {
+          this.markSourceHealthy(primary.id);
           return {
             source: res,
             resolvedPluginId: primary.id,
             usedFallback: false,
           };
         }
+        this.markSourceDegraded(primary.id);
       } catch (err) {
+        this.markSourceDegraded(primary.id);
         console.warn(`[PluginManager] Primary source failed (${primary.id}):`, err);
       }
       return null;
     };
 
-    // Automatic fallback order: Kuwo Studio Original first (-3), non-fish LX sources (-2), QQ VKeys & MSCD (-1), others (0), fish last (2)
+    // Automatic fallback order: Kuwo Studio Original first (-3), non-fish LX sources (-2), MSCD & QQ VKeys (-1), others (0), fish last (2)
     const others = this.listEnabled()
       .filter((p) => p.plugin.id !== track.pluginId)
       .sort((a, b) => {
@@ -617,13 +714,13 @@ class PluginManagerImpl {
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
       let searchRes = await withTimeout(
         plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 8),
-        4500,
+        3500,
         `search:${plugin.id}`
       );
       if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
         searchRes = await withTimeout(
           plugin.searchTracks(cleanTitle, 1, 8),
-          4000,
+          3000,
           `search2:${plugin.id}`
         );
       }
@@ -636,12 +733,15 @@ class PluginManagerImpl {
       if (!best) throw new Error('no_original_vocal_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
-        5000,
+        4000,
         `source:${plugin.id}`
       );
       if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');
-      const alive = await verifyStreamNotDead(src.url, src.headers);
-      if (!alive) throw new Error('dead_stream');
+      if (plugin.id !== 'builtin_kuwo_studio') {
+        const alive = await verifyStreamNotDead(src.url, src.headers);
+        if (!alive) throw new Error('dead_stream');
+      }
+      this.markSourceHealthy(plugin.id);
       return {
         source: src,
         resolvedPluginId: plugin.id,
@@ -678,8 +778,10 @@ class PluginManagerImpl {
       });
     };
 
-    // Race primary against delayed parallel fallbacks (1.2s head start for primary):
-    // healthy primary wins instantly with zero extra requests; stalled primary never delays playlist playback!
+    // Adaptive head-start racing:
+    // - Degraded primary (recent timeout/error): 0ms head-start — launch fallbacks immediately in parallel!
+    // - Healthy primary: crisp 550ms head-start before launching parallel fallback race.
+    const headStartMs = this.isSourceDegraded(track.pluginId) ? 0 : 550;
     const primaryHitOrNull = await new Promise<{
       source: MediaSourceResult;
       resolvedPluginId: string;
@@ -687,6 +789,7 @@ class PluginManagerImpl {
     } | null>((resolve) => {
       let settled = false;
       let primaryDone = false;
+      let fallbackStarted = false;
       let fallbackDone = others.length === 0;
       let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -704,7 +807,8 @@ class PluginManagerImpl {
       };
 
       const startFallbacks = () => {
-        if (settled || others.length === 0) return;
+        if (settled || fallbackStarted || others.length === 0) return;
+        fallbackStarted = true;
         void runFallbacks().then((hit) => {
           fallbackDone = true;
           if (hit) finish(hit);
@@ -712,7 +816,11 @@ class PluginManagerImpl {
         });
       };
 
-      fallbackTimer = setTimeout(startFallbacks, 1200);
+      if (headStartMs === 0) {
+        startFallbacks();
+      } else {
+        fallbackTimer = setTimeout(startFallbacks, headStartMs);
+      }
 
       void tryPrimary().then((hit) => {
         primaryDone = true;
@@ -733,14 +841,14 @@ class PluginManagerImpl {
       return primaryHitOrNull;
     }
 
-    // Last-resort emergency mirror (vkeys Tencent) so playback still succeeds when upstream MSCD/LX servers are down
+    // Last-resort emergency mirror (vkeys Tencent)
     try {
       const q = encodeURIComponent(`${cleanTitle || track.title} ${track.artist}`.trim());
       const vRes = await withTimeout(
         fetch(`https://api.vkeys.cn/v2/music/tencent?word=${q}&choose=1`, {
           headers: { 'User-Agent': 'Mozilla/5.0' },
         }),
-        6500,
+        4000,
         'emergency:vkeys'
       );
       if (vRes.ok) {

@@ -223,10 +223,15 @@ export const TrackRepo = {
 
   async toggleFavorite(id: string, isFavorite: boolean): Promise<void> {
     const db = await getDatabase();
-    await db.runAsync('UPDATE tracks SET is_favorite = ? WHERE id = ?', [
-      isFavorite ? 1 : 0,
-      id,
-    ]);
+    if (isFavorite) {
+      // Bump created_at so newly favorited tracks (including previously played ones) appear at the very top
+      await db.runAsync(
+        'UPDATE tracks SET is_favorite = 1, created_at = ? WHERE id = ?',
+        [Date.now(), id]
+      );
+    } else {
+      await db.runAsync('UPDATE tracks SET is_favorite = 0 WHERE id = ?', [id]);
+    }
   },
 
   async updateCacheInfo(
@@ -439,6 +444,46 @@ export const PlaylistRepo = {
           }
         : null,
     }));
+  },
+
+  async shiftPositions(playlistId: string, delta: number): Promise<void> {
+    if (delta <= 0) return;
+    const db = await getDatabase();
+    await db.runAsync(
+      'UPDATE playlist_tracks SET position = position + ? WHERE playlist_id = ?',
+      [delta, playlistId]
+    );
+  },
+
+  async prependTrackItem(item: {
+    playlistId: string;
+    trackId: string | null;
+    matchStatus: MatchStatus;
+    rawTitle: string;
+    rawArtist: string;
+    rawDurationMs?: number;
+  }): Promise<void> {
+    const db = await getDatabase();
+    await db.runAsync(
+      'UPDATE playlist_tracks SET position = position + 1 WHERE playlist_id = ?',
+      [item.playlistId]
+    );
+    await db.runAsync(
+      `INSERT INTO playlist_tracks (playlist_id, track_id, position, match_status, raw_title, raw_artist, raw_duration_ms)
+       VALUES (?, ?, 0, ?, ?, ?, ?)`,
+      [
+        item.playlistId,
+        item.trackId,
+        item.matchStatus,
+        item.rawTitle,
+        item.rawArtist,
+        item.rawDurationMs ?? 0,
+      ]
+    );
+    await db.runAsync('UPDATE playlists SET updated_at = ? WHERE id = ?', [
+      Date.now(),
+      item.playlistId,
+    ]);
   },
 
   async addTrackItem(item: {

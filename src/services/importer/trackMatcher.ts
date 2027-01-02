@@ -303,6 +303,16 @@ function buildSearchQueries(raw: RawImportTrack): string[] {
 export async function matchSingleTrack(
   raw: RawImportTrack
 ): Promise<TrackMatchOutcome> {
+  // Fast-path: QQ Music / NetEase direct metadata already carries songmid/id & artwork
+  if (raw.preMatched) {
+    return {
+      raw,
+      matchedTrack: raw.preMatched,
+      score: 100,
+      status: 'matched',
+    };
+  }
+
   const queries = buildSearchQueries(raw);
   const seenKeys = new Set<string>();
   const allCandidates: TrackMeta[] = [];
@@ -360,14 +370,20 @@ export async function matchPlaylistTracks(
   onProgress?: (completed: number, total: number, current: RawImportTrack) => void
 ): Promise<TrackMatchOutcome[]> {
   const outcomes: TrackMatchOutcome[] = [];
+  const total = rawTracks.length;
 
-  for (let i = 0; i < rawTracks.length; i++) {
+  for (let i = 0; i < total; i++) {
     const raw = rawTracks[i];
-    onProgress?.(i, rawTracks.length, raw);
+    // Throttle progress UI callbacks for instant preMatched playlists (1000+ songs)
+    if (!raw.preMatched || i === 0 || i % 50 === 0 || i === total - 1) {
+      onProgress?.(i, total, raw);
+    }
     const outcome = await matchSingleTrack(raw);
     outcomes.push(outcome);
   }
 
-  onProgress?.(rawTracks.length, rawTracks.length, rawTracks[rawTracks.length - 1]);
+  if (total > 0) {
+    onProgress?.(total, total, rawTracks[total - 1]);
+  }
   return outcomes;
 }

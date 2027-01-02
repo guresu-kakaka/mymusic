@@ -42,6 +42,7 @@ export interface OnkyoDesktopAPI {
     usedFallback: boolean;
     sourceName: string;
   }>;
+  prefetchStream: (track: TrackItem) => Promise<void>;
   fetchLyrics: (track: TrackItem) => Promise<string>;
   fetchDiscovery: (category: string) => Promise<TrackItem[]>;
   fetchAllHotCharts: (forceRefresh?: boolean) => Promise<PcMusicHotChartData[]>;
@@ -127,6 +128,7 @@ const api: OnkyoDesktopAPI = {
   searchTracks: (query, pluginId, limit) =>
     ipcRenderer.invoke('music:search', { query, pluginId, limit }),
   resolveStream: (track) => ipcRenderer.invoke('music:resolveStream', track),
+  prefetchStream: (track) => ipcRenderer.invoke('music:prefetchStream', track),
   fetchLyrics: (track) => ipcRenderer.invoke('music:fetchLyrics', track),
   fetchDiscovery: (category) => ipcRenderer.invoke('music:discovery', category),
   fetchAllHotCharts: (forceRefresh) => ipcRenderer.invoke('music:hotCharts', Boolean(forceRefresh)),

@@ -1,5 +1,6 @@
 import { Playlist, PlaylistOriginPlatform } from '@/types';
 import { PlaylistRepo, TrackRepo } from '@/db/repositories';
+import { getDatabase } from '@/db/schema';
 import {
   matchPlaylistTracks,
   matchSingleTrack,
@@ -55,24 +56,33 @@ export async function importAndMatchPlaylist(params: {
 
   let matchedCount = 0;
 
-  for (let i = 0; i < outcomes.length; i++) {
-    const outcome = outcomes[i];
-    let trackId: string | null = null;
-    if (outcome.matchedTrack) {
-      const persisted = await TrackRepo.upsertFromMeta(outcome.matchedTrack);
-      trackId = persisted.id;
-      matchedCount += 1;
-    }
+  const persistAll = async () => {
+    for (let i = 0; i < outcomes.length; i++) {
+      const outcome = outcomes[i];
+      let trackId: string | null = null;
+      if (outcome.matchedTrack) {
+        const persisted = await TrackRepo.upsertFromMeta(outcome.matchedTrack);
+        trackId = persisted.id;
+        matchedCount += 1;
+      }
 
-    await PlaylistRepo.addTrackItem({
-      playlistId: playlist.id,
-      trackId,
-      position: i,
-      matchStatus: outcome.status,
-      rawTitle: outcome.raw.title,
-      rawArtist: outcome.raw.artist,
-      rawDurationMs: outcome.raw.durationMs ?? 0,
-    });
+      await PlaylistRepo.addTrackItem({
+        playlistId: playlist.id,
+        trackId,
+        position: i,
+        matchStatus: outcome.status,
+        rawTitle: outcome.raw.title,
+        rawArtist: outcome.raw.artist,
+        rawDurationMs: outcome.raw.durationMs ?? 0,
+      });
+    }
+  };
+
+  const db = await getDatabase();
+  if (typeof (db as { withTransactionAsync?: (fn: () => Promise<void>) => Promise<void> }).withTransactionAsync === 'function') {
+    await (db as { withTransactionAsync: (fn: () => Promise<void>) => Promise<void> }).withTransactionAsync(persistAll);
+  } else {
+    await persistAll();
   }
 
   return {
@@ -125,29 +135,32 @@ export async function syncExternalPlaylist(
     return !existingKeySet.has(k);
   });
 
-  let nextPos =
-    existingItems.reduce((m, it) => Math.max(m, it.position), -1) + 1;
   let matchedAddedCount = 0;
 
-  for (let i = 0; i < newTracks.length; i++) {
-    const raw = newTracks[i];
-    onProgress?.(`正在匹配新增曲目 (${i + 1}/${newTracks.length})：${raw.title}`);
-    const outcome = await matchSingleTrack(raw);
-    let trackId: string | null = null;
-    if (outcome.matchedTrack) {
-      const persisted = await TrackRepo.upsertFromMeta(outcome.matchedTrack);
-      trackId = persisted.id;
-      matchedAddedCount += 1;
+  if (newTracks.length > 0) {
+    // Shift existing items down so newly synced tracks appear at the very top (0..newTracks.length-1)
+    await PlaylistRepo.shiftPositions(playlistId, newTracks.length);
+
+    for (let i = 0; i < newTracks.length; i++) {
+      const raw = newTracks[i];
+      onProgress?.(`正在匹配新增曲目 (${i + 1}/${newTracks.length})：${raw.title}`);
+      const outcome = await matchSingleTrack(raw);
+      let trackId: string | null = null;
+      if (outcome.matchedTrack) {
+        const persisted = await TrackRepo.upsertFromMeta(outcome.matchedTrack);
+        trackId = persisted.id;
+        matchedAddedCount += 1;
+      }
+      await PlaylistRepo.addTrackItem({
+        playlistId,
+        trackId,
+        position: i,
+        matchStatus: outcome.status,
+        rawTitle: raw.title,
+        rawArtist: raw.artist,
+        rawDurationMs: raw.durationMs ?? 0,
+      });
     }
-    await PlaylistRepo.addTrackItem({
-      playlistId,
-      trackId,
-      position: nextPos++,
-      matchStatus: outcome.status,
-      rawTitle: raw.title,
-      rawArtist: raw.artist,
-      rawDurationMs: raw.durationMs ?? 0,
-    });
   }
 
   // Also retry matching any previously unmatched items

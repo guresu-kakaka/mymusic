@@ -15,6 +15,7 @@ import {
   TrackMeta,
 } from '@/types';
 import {
+  localTrackToMeta,
   PlaylistRepo,
   RecommendationRepo,
   TrackRepo,
@@ -84,6 +85,7 @@ export function pickTrueRandomIndex(length: number, currentIndex: number): numbe
 
 let lastPushedDesktopKey = '';
 let playRequestSeq = 0;
+let mobilePrefetchTimer: ReturnType<typeof setTimeout> | null = null;
 
 function metaToOptimisticLocalTrack(meta: TrackMeta): LocalTrack {
   return {
@@ -533,6 +535,24 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         statusBanner: usedFallback ? get().statusBanner : null,
         durationMs: target.durationMs,
       });
+
+      // Silently pre-resolve the upcoming track's URL in background so next-track skip is instant
+      if (mobilePrefetchTimer) clearTimeout(mobilePrefetchTimer);
+      mobilePrefetchTimer = setTimeout(() => {
+        if (playRequestSeq !== seq) return;
+        const st = get();
+        if (st.queue.length <= 1 || st.settings.repeatMode === 'track') return;
+        const upcomingIdx = (st.queueIndex + 1) % st.queue.length;
+        const upcoming = st.queue[upcomingIdx];
+        if (
+          upcoming &&
+          upcoming.id !== target.id &&
+          !upcoming.cachedPath &&
+          upcoming.pluginId !== 'builtin_podcast'
+        ) {
+          void PluginManager.prefetchMediaSource(localTrackToMeta(upcoming));
+        }
+      }, 1200);
 
       lastPushedDesktopKey = '';
       syncDesktopLyricsDisplay(

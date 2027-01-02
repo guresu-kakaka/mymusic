@@ -154,10 +154,9 @@ export const TrackActionSheetModal: React.FC<TrackActionSheetModalProps> = ({
         onClose();
         return;
       }
-      await PlaylistRepo.addTrackItem({
+      await PlaylistRepo.prependTrackItem({
         playlistId,
         trackId: local.id,
-        position: existingItems.length,
         matchStatus: 'matched',
         rawTitle: local.title,
         rawArtist: local.artist,

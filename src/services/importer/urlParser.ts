@@ -1,4 +1,4 @@
-import { PlaylistOriginPlatform } from '@/types';
+import { PlaylistOriginPlatform, TrackMeta } from '@/types';
 import { withTimeout } from '@/plugins/runtime';
 
 export type ExternalImportPlatform = Exclude<PlaylistOriginPlatform, 'local'>;
@@ -16,6 +16,7 @@ export interface RawImportTrack {
   artist: string;
   album?: string;
   durationMs?: number;
+  preMatched?: TrackMeta;
 }
 
 export interface ImportedPlaylistMetadata {
@@ -1003,73 +1004,311 @@ async function fetchAppleMusicMetadata(
 }
 
 /* ============================================================================
- * 3. QQ Music & Kugou Music Parsers
+ * 3. QQ Music (Full Paginated >300-Song Instant Import) & Kugou Music Parsers
  * ========================================================================== */
+
+interface QQRawSongMobile {
+  songmid?: string;
+  songid?: number | string;
+  songname?: string;
+  albumname?: string;
+  albummid?: string;
+  id?: number | string;
+  mid?: string;
+  name?: string;
+  title?: string;
+  album?: { name?: string; mid?: string; pmid?: string };
+  singer?: Array<{ name?: string; title?: string }>;
+  interval?: number;
+}
+
+function decodeQQEntities(input: string): string {
+  return input
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&#(\d+);/g, (_, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : _;
+    })
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
+function mapQQSongMobile(s: QQRawSongMobile): { key: string; track: RawImportTrack } | null {
+  const rawTitle = (s.name || s.songname || s.title || '').trim();
+  if (!rawTitle) return null;
+  const title = decodeQQEntities(rawTitle);
+  const artistRaw = (s.singer ?? [])
+    .map((sg) => sg.name || sg.title)
+    .filter(Boolean)
+    .join(' / ');
+  const artist = decodeQQEntities(artistRaw || 'Unknown Artist');
+  const albumRaw = (s.album?.name || s.albumname || '').trim();
+  const album = albumRaw ? decodeQQEntities(albumRaw) : undefined;
+  const mid = String(s.mid || s.songmid || s.id || s.songid || '').trim();
+  const albumMid = String(s.album?.pmid || s.album?.mid || s.albummid || '').trim();
+  const coverUrl = albumMid
+    ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`
+    : undefined;
+  const durationMs = s.interval && s.interval > 0 ? Math.round(s.interval * 1000) : undefined;
+
+  const preMatched: TrackMeta | undefined = mid
+    ? {
+        id: mid,
+        pluginId: 'builtin_qq_vkeys',
+        title,
+        artist,
+        album,
+        durationMs,
+        coverUrl,
+        extra: {
+          lxSource: 'tx',
+          songmid: mid,
+          mediaMid: mid,
+          numericId: s.id ?? s.songid,
+          source: 'qq_vkeys',
+        },
+      }
+    : undefined;
+
+  const key = mid || `${title.toLowerCase()}::${artist.toLowerCase()}`;
+  return {
+    key,
+    track: { title, artist, album, durationMs, preMatched },
+  };
+}
+
+async function fetchQQPlaylistViaMusicuMobile(
+  playlistId: string,
+  originUrl: string
+): Promise<ImportedPlaylistMetadata | null> {
+  const disstid = Number(playlistId);
+  if (!Number.isSafeInteger(disstid) || disstid <= 0) return null;
+
+  const PAGE_SIZE = 300;
+  const MAX_SONGS = 5000;
+  const headers = {
+    Referer: 'https://y.qq.com/',
+    Origin: 'https://y.qq.com',
+    'Content-Type': 'application/json',
+    'User-Agent':
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+  };
+
+  const fetchPage = async (begin: number, withMeta: boolean) => {
+    const payload = {
+      req_0: {
+        module: 'music.srfDissInfo.aiDissInfo',
+        method: 'uniform_get_Dissinfo',
+        param: {
+          disstid,
+          enc_host_uin: '',
+          tag: 1,
+          userinfo: withMeta ? 1 : 0,
+          song_begin: begin,
+          song_num: PAGE_SIZE,
+          onlysonglist: withMeta ? 0 : 1,
+        },
+      },
+      comm: { g_tk: 5381, uin: 0, format: 'json', ct: 24, cv: 0 },
+    };
+    const res = await withTimeout(
+      fetch('https://u.y.qq.com/cgi-bin/musicu.fcg', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      }),
+      10_000,
+      'Fetch QQ musicu playlist page'
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      req_0?: {
+        data?: {
+          total_song_num?: number;
+          dirinfo?: { title?: string; desc?: string; picurl?: string };
+          songlist?: QQRawSongMobile[];
+        };
+      };
+    };
+    return json.req_0?.data ?? null;
+  };
+
+  try {
+    const first = await fetchPage(0, true);
+    const firstSongs = first?.songlist ?? [];
+    if (!first || firstSongs.length === 0) return null;
+
+    const totalNum = Math.min(
+      Math.max(Number(first.total_song_num || 0), firstSongs.length),
+      MAX_SONGS
+    );
+
+    const pages: QQRawSongMobile[][] = [firstSongs];
+    if (totalNum > firstSongs.length && firstSongs.length > 0) {
+      const step = firstSongs.length >= PAGE_SIZE ? PAGE_SIZE : firstSongs.length;
+      const begins: number[] = [];
+      for (let b = firstSongs.length; b < totalNum; b += step) {
+        begins.push(b);
+      }
+
+      const extraPages: Array<QQRawSongMobile[]> = new Array(begins.length);
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < begins.length) {
+          const idx = cursor++;
+          try {
+            const pageData = await fetchPage(begins[idx], false);
+            extraPages[idx] = pageData?.songlist ?? [];
+          } catch {
+            extraPages[idx] = [];
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(2, begins.length) }, () => worker()));
+      for (const p of extraPages) {
+        if (p && p.length > 0) pages.push(p);
+      }
+    }
+
+    const seen = new Set<string>();
+    const tracks: RawImportTrack[] = [];
+    for (const chunk of pages) {
+      for (const rawSong of chunk) {
+        const mapped = mapQQSongMobile(rawSong);
+        if (!mapped || seen.has(mapped.key)) continue;
+        seen.add(mapped.key);
+        tracks.push(mapped.track);
+      }
+    }
+
+    if (tracks.length === 0) return null;
+    const rawName = first.dirinfo?.title?.trim();
+    const rawDesc = first.dirinfo?.desc?.trim();
+    return {
+      platform: 'qq',
+      originId: playlistId,
+      originUrl,
+      name: rawName ? decodeQQEntities(rawName) : `QQ 歌单 ${playlistId}`,
+      description: rawDesc ? decodeQQEntities(rawDesc) : undefined,
+      coverUrl: upgradeHttps(first.dirinfo?.picurl),
+      tracks,
+    };
+  } catch {
+    return null;
+  }
+}
 
 async function fetchQQPlaylistMetadata(
   playlistId: string,
   originUrl: string
 ): Promise<ImportedPlaylistMetadata> {
-  const qqUrls = [
-    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
-    `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
+  // 1. Primary: Official musicu.fcg with full pagination (supports 1000+ songs cleanly)
+  const musicu = await fetchQQPlaylistViaMusicuMobile(playlistId, originUrl);
+  if (musicu && musicu.tracks.length > 0) {
+    return musicu;
+  }
+
+  // 2. Fallback: Legacy fcg_ucc_getcdinfo_byids_cp with new_format=1 & automatic pagination
+  const qqBaseUrls = [
+    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${encodeURIComponent(playlistId)}&format=json`,
+    `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${encodeURIComponent(playlistId)}&format=json`,
   ];
 
-  for (const apiUrl of qqUrls) {
+  const parseCd = (text: string) => {
+    const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
+    const data = JSON.parse(jsonText) as {
+      cdlist?: Array<{
+        dissname?: string;
+        desc?: string;
+        logo?: string;
+        total_song_num?: number;
+        songnum?: number;
+        songlist?: QQRawSongMobile[];
+      }>;
+    };
+    return data.cdlist?.[0] ?? null;
+  };
+
+  for (const baseUrl of qqBaseUrls) {
     try {
       const res = await withTimeout(
-        fetch(apiUrl, {
+        fetch(baseUrl, {
           headers: {
             Referer: 'https://y.qq.com/',
+            Origin: 'https://y.qq.com',
             'User-Agent':
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
           },
         }),
-        9000,
+        10_000,
         'Fetch QQ playlist'
       );
 
       const text = await res.text();
       if (looksLikeAntiBotGate(text, res.status)) continue;
 
-      const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
-      const data = JSON.parse(jsonText) as {
-        cdlist?: Array<{
-          dissname?: string;
-          desc?: string;
-          logo?: string;
-          songlist?: Array<{
-            songname?: string;
-            singer?: Array<{ name?: string }>;
-            albumname?: string;
-            interval?: number;
-          }>;
-        }>;
-      };
-
-      const cd = data.cdlist?.[0];
+      const cd = parseCd(text);
       if (!cd || !cd.songlist || cd.songlist.length === 0) continue;
 
-      const tracks: RawImportTrack[] = cd.songlist
-        .filter((s) => Boolean(s.songname))
-        .map((s) => ({
-          title: s.songname!.trim(),
-          artist:
-            (s.singer ?? [])
-              .map((sg) => sg.name)
-              .filter(Boolean)
-              .join(' / ') || 'Unknown Artist',
-          album: s.albumname || undefined,
-          durationMs: s.interval ? s.interval * 1000 : undefined,
-        }));
+      const allRaw: QQRawSongMobile[] = [...cd.songlist];
+      const expectedTotal = Math.min(Number(cd.total_song_num || cd.songnum || allRaw.length), 5000);
+
+      if (allRaw.length < expectedTotal) {
+        let begin = allRaw.length;
+        const pageSize = 300;
+        let guard = 0;
+        while (begin < expectedTotal && guard < 18) {
+          guard++;
+          try {
+            const pRes = await withTimeout(
+              fetch(`${baseUrl}&song_begin=${begin}&song_num=${pageSize}`, {
+                headers: {
+                  Referer: 'https://y.qq.com/',
+                  Origin: 'https://y.qq.com',
+                  'User-Agent':
+                    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+                },
+              }),
+              9500,
+              'Fetch QQ playlist page'
+            );
+            const pText = await pRes.text();
+            if (looksLikeAntiBotGate(pText, pRes.status)) break;
+            const pCd = parseCd(pText);
+            const batch = pCd?.songlist ?? [];
+            if (batch.length === 0) break;
+            allRaw.push(...batch);
+            begin += batch.length;
+            if (batch.length < pageSize) break;
+          } catch {
+            break;
+          }
+        }
+      }
+
+      const seen = new Set<string>();
+      const tracks: RawImportTrack[] = [];
+      for (const rawSong of allRaw) {
+        const mapped = mapQQSongMobile(rawSong);
+        if (!mapped || seen.has(mapped.key)) continue;
+        seen.add(mapped.key);
+        tracks.push(mapped.track);
+      }
 
       if (tracks.length > 0) {
         return {
           platform: 'qq',
           originId: playlistId,
           originUrl,
-          name: cd.dissname || `QQ 歌单 ${playlistId}`,
-          description: cd.desc,
+          name: cd.dissname ? decodeQQEntities(cd.dissname) : `QQ 歌单 ${playlistId}`,
+          description: cd.desc ? decodeQQEntities(cd.desc) : undefined,
           coverUrl: upgradeHttps(cd.logo),
           tracks,
         };

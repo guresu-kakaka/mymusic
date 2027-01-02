@@ -28,6 +28,7 @@ import {
   fetchTrackLyrics,
   importCustomPluginFromUrl,
   importExternalPlaylist,
+  prefetchTrackStream,
   resolveTrackStream,
   searchAllSources,
   syncMscdConfig,
@@ -324,6 +325,9 @@ function registerIpcHandlers(): void {
   );
   ipcMain.handle('music:resolveStream', (_e, track: TrackItem) =>
     resolveTrackStream(track)
+  );
+  ipcMain.handle('music:prefetchStream', (_e, track: TrackItem) =>
+    prefetchTrackStream(track)
   );
   ipcMain.handle('music:fetchLyrics', (_e, track: TrackItem) =>
     fetchTrackLyrics(track)

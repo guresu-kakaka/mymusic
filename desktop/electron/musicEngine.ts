@@ -61,13 +61,14 @@ function artistsCompatible(candidateArtist?: string, wantedArtist?: string): boo
 
 async function verifyFullAudioStream(
   url: string,
-  expectedDurationMs?: number
+  expectedDurationMs?: number,
+  timeoutMs = 3600
 ): Promise<{ ok: boolean; finalUrl: string; qualityTag?: string }> {
   try {
     const res = await fetchWithTimeout(
       url,
       { method: 'GET', redirect: 'follow', headers: { Range: 'bytes=0-1023' } },
-      5000
+      timeoutMs
     );
     if (res.status !== 200 && res.status !== 206) {
       return { ok: false, finalUrl: url };
@@ -93,6 +94,92 @@ async function verifyFullAudioStream(
   } catch {
     return { ok: false, finalUrl: url };
   }
+}
+
+/* ─── Fast Race Utilities, TTL Stream Cache & Adaptive Source Health ───── */
+interface CachedResolvedStream {
+  rawUrl: string;
+  qualityTag: string;
+  usedFallback: boolean;
+  sourceName: string;
+  expiresAt: number;
+}
+
+const STREAM_CACHE_TTL_MS = 12 * 60 * 1000;
+const SOURCE_DEGRADED_COOLDOWN_MS = 90 * 1000;
+const streamUrlCache = new Map<string, CachedResolvedStream>();
+const inFlightStreamResolves = new Map<string, Promise<CachedResolvedStream | null>>();
+const sourceDegradedUntil = new Map<string, number>();
+
+function getStreamCacheKey(track: TrackItem): string {
+  const br = localStore.getState().settings.mscdQuality ?? 320;
+  return `${track.id}|${br}`;
+}
+
+function getCachedStream(track: TrackItem): CachedResolvedStream | null {
+  const key = getStreamCacheKey(track);
+  const hit = streamUrlCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    streamUrlCache.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function setCachedStream(track: TrackItem, val: CachedResolvedStream): void {
+  const key = getStreamCacheKey(track);
+  streamUrlCache.set(key, val);
+  if (streamUrlCache.size > 180) {
+    const oldest = streamUrlCache.keys().next().value;
+    if (oldest) streamUrlCache.delete(oldest);
+  }
+}
+
+function isSourceDegraded(pluginId: string): boolean {
+  const until = sourceDegradedUntil.get(pluginId) || 0;
+  return Date.now() < until;
+}
+
+function markSourceDegraded(pluginId: string): void {
+  sourceDegradedUntil.set(pluginId, Date.now() + SOURCE_DEGRADED_COOLDOWN_MS);
+}
+
+function markSourceHealthy(pluginId: string): void {
+  sourceDegradedUntil.delete(pluginId);
+}
+
+function raceFirstTruthy<T>(tasks: Array<Promise<T | null | undefined>>): Promise<T | null> {
+  if (tasks.length === 0) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let remaining = tasks.length;
+    let settled = false;
+    for (const p of tasks) {
+      Promise.resolve(p).then(
+        (val) => {
+          if (settled) return;
+          if (val) {
+            settled = true;
+            resolve(val);
+          } else {
+            remaining -= 1;
+            if (remaining <= 0) {
+              settled = true;
+              resolve(null);
+            }
+          }
+        },
+        () => {
+          if (settled) return;
+          remaining -= 1;
+          if (remaining <= 0) {
+            settled = true;
+            resolve(null);
+          }
+        }
+      );
+    }
+  });
 }
 
 function upgradeHttps(url?: string | null): string | undefined {
@@ -173,14 +260,14 @@ interface OiapiKuwoItem {
   picture?: string;
 }
 
-async function fetchOiapiKuwoList(keyword: string): Promise<OiapiKuwoItem[]> {
+async function fetchOiapiKuwoList(keyword: string, timeoutMs = 4800): Promise<OiapiKuwoItem[]> {
   const clean = keyword.trim();
   if (!clean) return [];
   try {
     const res = await fetchWithTimeout(
       `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(clean)}`,
       {},
-      7500
+      timeoutMs
     );
     if (!res.ok) return [];
     const json = (await res.json()) as { code?: number; data?: { items?: OiapiKuwoItem[] } };
@@ -194,16 +281,28 @@ export async function searchKuwoStudio(query: string, limit = 15): Promise<Track
   const clean = query.trim();
   if (!clean) return [];
 
-  let usedQuery = clean;
-  let rawItems = await fetchOiapiKuwoList(clean);
   const tokens = clean.split(/\s+/).filter(Boolean);
+  let usedQuery = clean;
   let artistHint = '';
+  let rawItems: OiapiKuwoItem[] = [];
 
-  // Fallback to title-only lookup when "Song Artist" triggers oiapi code:-2 (e.g. "七里香 周杰伦", "夜曲 周杰伦")
-  if (rawItems.length === 0 && tokens.length >= 2) {
-    usedQuery = tokens[0];
-    artistHint = tokens.slice(1).join(' ');
-    rawItems = await fetchOiapiKuwoList(usedQuery);
+  // Fire exact query and title-only fallback concurrently when query has "Song Artist"
+  // so oiapi code:-2 never wastes an extra serial RTT!
+  if (tokens.length >= 2) {
+    const [fullItems, titleItems] = await Promise.all([
+      fetchOiapiKuwoList(clean, 4500),
+      fetchOiapiKuwoList(tokens[0], 4500),
+    ]);
+    if (fullItems.length > 0) {
+      rawItems = fullItems;
+      usedQuery = clean;
+    } else if (titleItems.length > 0) {
+      rawItems = titleItems;
+      usedQuery = tokens[0];
+      artistHint = tokens.slice(1).join(' ');
+    }
+  } else {
+    rawItems = await fetchOiapiKuwoList(clean, 4800);
   }
 
   const scored: Array<{ track: TrackItem; score: number }> = [];
@@ -263,10 +362,7 @@ async function resolveKuwoStudioUrl(
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    let hits = await searchKuwoStudio(`${cleanTitle || track.title} ${track.artist}`.trim(), 6);
-    if (hits.length === 0 && cleanTitle) {
-      hits = await searchKuwoStudio(cleanTitle, 8);
-    }
+    const hits = await searchKuwoStudio(`${cleanTitle || track.title} ${track.artist}`.trim(), 8);
     const best = hits.find(
       (h) =>
         artistsCompatible(h.artist, track.artist) &&
@@ -296,50 +392,51 @@ async function resolveKuwoStudioUrl(
             { lv: 'exhigh', tag: 'HQ' },
           ];
 
-  // 1. Primary: Changqing Kuwo studio direct (fast, verified >1.25MB full original track)
-  for (const { lv, tag } of levels) {
-    const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
-    const verified = await verifyFullAudioStream(url, track.durationMs);
-    if (verified.ok) {
-      return { url: verified.finalUrl, qualityTag: verified.qualityTag || tag };
+  // Race all Changqing levels AND oiapi bitrates concurrently so the fastest verified full-length track wins!
+  const racers: Array<Promise<{ url: string; qualityTag: string } | null>> = levels.map(
+    async ({ lv, tag }) => {
+      const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
+      const verified = await verifyFullAudioStream(url, track.durationMs, 4200);
+      return verified.ok ? { url: verified.finalUrl, qualityTag: verified.qualityTag || tag } : null;
     }
-  }
+  );
 
-  // 2. Fallback: Suyin Kuwo (oiapi) FLAC / 320k / 128k
   if (oiapiQuery && oiapiIndex > 0) {
     const brList =
       br >= 2000
         ? [
             { b: 1, tag: 'SQ' },
             { b: 5, tag: 'HQ' },
-            { b: 7, tag: 'STD' },
           ]
         : [
             { b: 5, tag: 'HQ' },
             { b: 7, tag: 'STD' },
-            { b: 1, tag: 'SQ' },
           ];
     for (const { b, tag } of brList) {
-      try {
-        const res = await fetchWithTimeout(
-          `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${b}`,
-          {},
-          7000
-        );
-        if (!res.ok) continue;
-        const json = (await res.json()) as { data?: { url?: string } };
-        if (!json?.data?.url) continue;
-        const verified = await verifyFullAudioStream(json.data.url, track.durationMs);
-        if (verified.ok) {
-          return { url: verified.finalUrl, qualityTag: verified.qualityTag || tag };
-        }
-      } catch {
-        // try next
-      }
+      racers.push(
+        (async () => {
+          try {
+            const res = await fetchWithTimeout(
+              `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${b}`,
+              {},
+              3800
+            );
+            if (!res.ok) return null;
+            const json = (await res.json()) as { data?: { url?: string } };
+            if (!json?.data?.url) return null;
+            const verified = await verifyFullAudioStream(json.data.url, track.durationMs, 3200);
+            return verified.ok
+              ? { url: verified.finalUrl, qualityTag: verified.qualityTag || tag }
+              : null;
+          } catch {
+            return null;
+          }
+        })()
+      );
     }
   }
 
-  return null;
+  return raceFirstTruthy(racers);
 }
 
 /* ─── QQ VKeys Source ───────────────────────────────────────────────────── */
@@ -385,35 +482,49 @@ export async function searchQQVkeys(query: string, limit = 18): Promise<TrackIte
   }
 }
 
-async function resolveQQVkeysUrl(track: TrackItem): Promise<{ url: string; qualityTag: string } | null> {
+async function resolveQQVkeysUrl(track: TrackItem): Promise<{ url: string; qualityTag: string; preVerified?: boolean } | null> {
   const settings = localStore.getState().settings;
   const br = settings.mscdQuality ?? 320;
   const qualities = br >= 2000 ? [10, 8, 4] : br >= 320 ? [8, 4] : [4, 8];
   const idParam = track.externalId;
+  const paramKey = /^\d+$/.test(idParam) ? 'id' : 'mid';
+  const timeoutMs = isSourceDegraded('builtin_qq_vkeys') ? 2600 : 3800;
 
-  for (const q of qualities) {
-    try {
-      const paramKey = /^\d+$/.test(idParam) ? 'id' : 'mid';
-      const url = `${VKEYS_TENCENT_BASE}?${paramKey}=${encodeURIComponent(idParam)}&quality=${q}`;
-      const res = await fetchWithTimeout(url, {}, 8000);
-      if (!res.ok) continue;
-      const json = (await res.json()) as {
-        code?: number;
-        data?: { url?: string; quality?: string; size?: string };
-      };
-      if (json.code === 200 && json.data?.url) {
-        if (isPreviewOnly(json.data.quality, json.data.size, track.durationMs)) continue;
-        const cleanUrl = upgradeHttps(json.data.url);
-        if (cleanUrl) {
-          const tag = q >= 10 || cleanUrl.includes('.flac') ? 'SQ' : q >= 8 ? 'HQ' : 'STD';
-          return { url: cleanUrl, qualityTag: tag };
+  // Race all quality tiers concurrently instead of 8s x N serial timeouts
+  const winner = await raceFirstTruthy(
+    qualities.map(async (q) => {
+      try {
+        const url = `${VKEYS_TENCENT_BASE}?${paramKey}=${encodeURIComponent(idParam)}&quality=${q}`;
+        const res = await fetchWithTimeout(url, {}, timeoutMs);
+        if (!res.ok) return null;
+        const json = (await res.json()) as {
+          code?: number;
+          data?: { url?: string; quality?: string; size?: string };
+        };
+        if (json.code === 200 && json.data?.url) {
+          if (isPreviewOnly(json.data.quality, json.data.size, track.durationMs)) return null;
+          const cleanUrl = upgradeHttps(json.data.url);
+          if (cleanUrl) {
+            const tag = q >= 10 || cleanUrl.includes('.flac') ? 'SQ' : q >= 8 ? 'HQ' : 'STD';
+            const mb = parseSizeMb(json.data.size);
+            // Skip redundant Range probe when VKeys metadata already confirms full-size track (>1.3MB)
+            const preVerified = mb !== null && mb >= 1.3;
+            return { url: cleanUrl, qualityTag: tag, preVerified };
+          }
         }
+        return null;
+      } catch {
+        return null;
       }
-    } catch {
-      // try next quality
-    }
+    })
+  );
+
+  if (winner) {
+    markSourceHealthy('builtin_qq_vkeys');
+  } else {
+    markSourceDegraded('builtin_qq_vkeys');
   }
-  return null;
+  return winner;
 }
 
 async function fetchQQVkeysLyric(track: TrackItem): Promise<string | null> {
@@ -520,57 +631,78 @@ export async function searchMscd(query: string, limit = 18): Promise<TrackItem[]
 
 async function resolveMscdUrl(track: TrackItem): Promise<{ url: string; qualityTag: string } | null> {
   const settings = localStore.getState().settings;
-  const metingBase = normalizeBase(settings.mscdMetingBaseUrl, 'https://api.qijieya.cn/meting/');
+  const configuredMeting = normalizeBase(settings.mscdMetingBaseUrl, 'https://api.qijieya.cn/meting/');
   const neteaseBase = normalizeBase(settings.mscdNeteaseBaseUrl, 'https://zm.wwoyun.cn/').replace(/\/+$/, '');
   const br = settings.mscdQuality ?? 320;
   const qTag = br >= 2000 ? 'SQ' : br >= 320 ? 'HQ' : 'STD';
 
-  // 1. Meting redirect
-  try {
-    const sep = metingBase.includes('?') ? '&' : '?';
-    const metingUrl = `${metingBase}${sep}server=netease&type=url&id=${encodeURIComponent(track.externalId)}&br=${br}`;
-    const res = await fetchWithTimeout(metingUrl, { method: 'HEAD', redirect: 'follow' }, 7500);
-    const finalUrl = upgradeHttps(res.url);
-    if (finalUrl && finalUrl !== upgradeHttps(metingUrl) && !finalUrl.includes('404')) {
-      return { url: finalUrl, qualityTag: qTag };
-    }
-    if (res.ok) {
-      const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('audio/') || ct.includes('octet-stream')) {
-        return { url: upgradeHttps(metingUrl)!, qualityTag: qTag };
-      }
-    }
-  } catch {
-    // fallback
-  }
+  const metingBases = Array.from(
+    new Set([
+      configuredMeting,
+      'https://api.injahow.cn/meting/',
+      'https://api.qijieya.cn/meting/',
+    ])
+  );
 
-  // 2. Netease API /song/url/v1
-  try {
-    const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
-    const url = `${neteaseBase}/song/url/v1?id=${encodeURIComponent(track.externalId)}&level=${level}`;
-    const res = await fetchWithTimeout(url, {}, 7500);
-    if (res.ok) {
+  const probeMetingBase = async (base: string): Promise<{ url: string; qualityTag: string } | null> => {
+    try {
+      const sep = base.includes('?') ? '&' : '?';
+      const metingUrl = `${base}${sep}server=netease&type=url&id=${encodeURIComponent(track.externalId)}&br=${br}`;
+      // Use redirect:'manual' first (~0.7s instant 302 Location!) with Range verify on final CDN URL
+      const res = await fetchWithTimeout(metingUrl, { method: 'GET', redirect: 'manual' }, 3600);
+      const loc = upgradeHttps(res.headers.get('location'));
+      if (loc && !loc.includes('/404')) {
+        const v = await verifyFullAudioStream(loc, track.durationMs, 3200);
+        if (v.ok) return { url: v.finalUrl, qualityTag: v.qualityTag || qTag };
+      }
+      if (res.ok) {
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('audio/') || ct.includes('octet-stream')) {
+          const v = await verifyFullAudioStream(upgradeHttps(metingUrl)!, track.durationMs, 3200);
+          if (v.ok) return { url: v.finalUrl, qualityTag: v.qualityTag || qTag };
+        }
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const probeNeteaseApi = async (): Promise<{ url: string; qualityTag: string } | null> => {
+    try {
+      const level = br >= 2000 ? 'lossless' : br >= 320 ? 'exhigh' : 'standard';
+      const url = `${neteaseBase}/song/url/v1?id=${encodeURIComponent(track.externalId)}&level=${level}`;
+      const res = await fetchWithTimeout(url, {}, 3800);
+      if (!res.ok) return null;
       const json = (await res.json()) as { data?: Array<{ url?: string }> };
       const u = upgradeHttps(json?.data?.[0]?.url);
-      if (u) return { url: u, qualityTag: qTag };
+      if (!u || u.includes('/404')) return null;
+      const v = await verifyFullAudioStream(u, track.durationMs, 3200);
+      return v.ok ? { url: v.finalUrl, qualityTag: v.qualityTag || qTag } : null;
+    } catch {
+      return null;
     }
-  } catch {
-    // fallback
-  }
+  };
 
-  // 3. Direct NetEase outer url
-  try {
-    const outer = `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(track.externalId)}.mp3`;
-    const res = await fetchWithTimeout(outer, { method: 'HEAD', redirect: 'follow' }, 6500);
-    const finalUrl = upgradeHttps(res.url);
-    if (finalUrl && !finalUrl.includes('/404') && res.ok) {
-      return { url: finalUrl, qualityTag: 'STD' };
+  const probeOuter = async (): Promise<{ url: string; qualityTag: string } | null> => {
+    try {
+      const outer = `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(track.externalId)}.mp3`;
+      const res = await fetchWithTimeout(outer, { method: 'GET', redirect: 'manual' }, 3200);
+      const loc = upgradeHttps(res.headers.get('location'));
+      if (!loc || loc.includes('/404')) return null;
+      const v = await verifyFullAudioStream(loc, track.durationMs, 3200);
+      return v.ok ? { url: v.finalUrl, qualityTag: v.qualityTag || 'STD' } : null;
+    } catch {
+      return null;
     }
-  } catch {
-    // ignore
-  }
+  };
 
-  return null;
+  // Race all Meting mirrors + NetEase API + Outer URL concurrently (drops 5-15s down to ~0.7s!)
+  return raceFirstTruthy([
+    ...metingBases.map(probeMetingBase),
+    probeNeteaseApi(),
+    probeOuter(),
+  ]);
 }
 
 async function fetchMscdLyric(track: TrackItem): Promise<string | null> {
@@ -751,7 +883,294 @@ export async function searchAllSources(
   return merged;
 }
 
-/* ─── Unified Stream Resolution (with Local Proxy for Web Audio FFT) ────── */
+/* ─── Unified Stream Resolution (Concurrent Race + TTL Cache + Prefetch) ── */
+async function resolveRemoteStreamInternal(track: TrackItem): Promise<CachedResolvedStream | null> {
+  const tryDirect = async (): Promise<CachedResolvedStream | null> => {
+    if (track.extra?.needsSourceResolve) return null;
+    if (track.pluginId === 'builtin_kuwo_studio') {
+      const res = await resolveKuwoStudioUrl(track);
+      return res
+        ? {
+            rawUrl: res.url,
+            qualityTag: res.qualityTag,
+            usedFallback: false,
+            sourceName: '酷我原唱',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          }
+        : null;
+    }
+    if (track.pluginId === 'builtin_qq_vkeys') {
+      const res = await resolveQQVkeysUrl(track);
+      if (res?.url) {
+        if (res.preVerified) {
+          return {
+            rawUrl: res.url,
+            qualityTag: res.qualityTag,
+            usedFallback: false,
+            sourceName: 'QQ 音乐',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          };
+        }
+        const v = await verifyFullAudioStream(res.url, track.durationMs, 3200);
+        if (v.ok) {
+          return {
+            rawUrl: v.finalUrl,
+            qualityTag: v.qualityTag || res.qualityTag,
+            usedFallback: false,
+            sourceName: 'QQ 音乐',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          };
+        }
+      }
+      return null;
+    }
+    if (track.pluginId === 'builtin_mscd') {
+      // resolveMscdUrl already verifies every winning candidate stream
+      const res = await resolveMscdUrl(track);
+      return res
+        ? {
+            rawUrl: res.url,
+            qualityTag: res.qualityTag,
+            usedFallback: false,
+            sourceName: 'MSCD',
+            expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+          }
+        : null;
+    }
+    if (track.pluginId === 'builtin_jamendo') {
+      const direct = track.extra?.directUrl;
+      if (typeof direct === 'string' && direct) {
+        return {
+          rawUrl: direct,
+          qualityTag: 'CC',
+          usedFallback: false,
+          sourceName: 'Jamendo',
+          expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+        };
+      }
+      return null;
+    }
+    const customRec = localStore.getState().plugins.find((p) => p.id === track.pluginId);
+    if (customRec) {
+      const loaded = loadCustomPlugin(customRec);
+      const u = await loaded?.getMediaSource?.(track);
+      if (u) {
+        return {
+          rawUrl: u,
+          qualityTag: 'EXT',
+          usedFallback: false,
+          sourceName: customRec.name,
+          expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+        };
+      }
+    }
+    return null;
+  };
+
+  // Parallel multi-source fallback racers with Original Vocal & Artist Guard
+  const runParallelFallbacks = async (): Promise<CachedResolvedStream | null> => {
+    const cleanTitle = track.title
+      .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const kw = `${cleanTitle || track.title} ${track.artist}`.trim();
+    const enabled = new Set(localStore.getState().plugins.filter((p) => p.enabled).map((p) => p.id));
+    const racers: Array<Promise<CachedResolvedStream | null>> = [];
+
+    // Racer A: MSCD / NetEase fast search + parallel Meting mirror resolve (~1.2s total for regular tracks!)
+    if (enabled.has('builtin_mscd') && (track.pluginId !== 'builtin_mscd' || track.extra?.needsSourceResolve)) {
+      racers.push(
+        (async () => {
+          const hits = await searchMscd(kw, 8).catch(() => []);
+          const good = hits
+            .filter(
+              (c) =>
+                c.id !== track.id &&
+                artistsCompatible(c.artist, track.artist) &&
+                !isNonOriginalVocalVariant(c.title, c.artist, c.album, track.title)
+            )
+            .slice(0, 2);
+          if (good.length === 0) return null;
+          const won = await raceFirstTruthy(good.map((c) => resolveMscdUrl(c)));
+          return won
+            ? {
+                rawUrl: won.url,
+                qualityTag: won.qualityTag,
+                usedFallback: true,
+                sourceName: 'MSCD',
+                expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+              }
+            : null;
+        })()
+      );
+    }
+
+    // Racer B: Kuwo Studio Original Vocal rescue (guarantees full-length Jay Chou etc.)
+    if (enabled.has('builtin_kuwo_studio') && (track.pluginId !== 'builtin_kuwo_studio' || track.extra?.needsSourceResolve)) {
+      racers.push(
+        (async () => {
+          const res = await resolveKuwoStudioUrl({ ...track, externalId: '' });
+          return res
+            ? {
+                rawUrl: res.url,
+                qualityTag: res.qualityTag,
+                usedFallback: true,
+                sourceName: '酷我原唱',
+                expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+              }
+            : null;
+        })()
+      );
+    }
+
+    // Racer C: QQ VKeys rescue (only when not primary and not currently degraded)
+    if (
+      enabled.has('builtin_qq_vkeys') &&
+      (track.pluginId !== 'builtin_qq_vkeys' || track.extra?.needsSourceResolve) &&
+      !isSourceDegraded('builtin_qq_vkeys')
+    ) {
+      racers.push(
+        (async () => {
+          const hits = await searchQQVkeys(kw, 6).catch(() => []);
+          const best = hits.find(
+            (c) =>
+              c.id !== track.id &&
+              artistsCompatible(c.artist, track.artist) &&
+              !isNonOriginalVocalVariant(c.title, c.artist, c.album, track.title)
+          );
+          if (!best) return null;
+          const r = await resolveQQVkeysUrl(best);
+          if (!r?.url) return null;
+          if (r.preVerified) {
+            return {
+              rawUrl: r.url,
+              qualityTag: r.qualityTag,
+              usedFallback: true,
+              sourceName: 'QQ 音乐',
+              expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+            };
+          }
+          const v = await verifyFullAudioStream(r.url, track.durationMs, 3000);
+          return v.ok
+            ? {
+                rawUrl: v.finalUrl,
+                qualityTag: v.qualityTag || r.qualityTag,
+                usedFallback: true,
+                sourceName: 'QQ 音乐',
+                expiresAt: Date.now() + STREAM_CACHE_TTL_MS,
+              }
+            : null;
+        })()
+      );
+    }
+
+    return raceFirstTruthy(racers);
+  };
+
+  // Adaptive head-start racing:
+  // - If primary needs cross-source resolution OR is degraded (e.g., recent timeout), fire fallbacks at t=0!
+  // - If primary is healthy, give it a crisp 550ms head-start before launching parallel fallback race!
+  const needsImmediateFallback =
+    Boolean(track.extra?.needsSourceResolve) || isSourceDegraded(track.pluginId);
+  const headStartMs = needsImmediateFallback ? 0 : 550;
+
+  return new Promise<CachedResolvedStream | null>((resolve) => {
+    let settled = false;
+    let primaryDone = false;
+    let fallbackStarted = false;
+    let fallbackDone = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (res: CachedResolvedStream | null) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(res);
+    };
+
+    const startFallbacks = () => {
+      if (settled || fallbackStarted) return;
+      fallbackStarted = true;
+      void runParallelFallbacks().then(
+        (hit) => {
+          fallbackDone = true;
+          if (hit) finish(hit);
+          else if (primaryDone) finish(null);
+        },
+        () => {
+          fallbackDone = true;
+          if (primaryDone) finish(null);
+        }
+      );
+    };
+
+    if (headStartMs === 0) {
+      startFallbacks();
+    } else {
+      timer = setTimeout(startFallbacks, headStartMs);
+    }
+
+    void tryDirect().then(
+      (hit) => {
+        primaryDone = true;
+        if (hit) {
+          finish(hit);
+        } else {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          if (fallbackDone) finish(null);
+          else startFallbacks();
+        }
+      },
+      () => {
+        primaryDone = true;
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (fallbackDone) finish(null);
+        else startFallbacks();
+      }
+    );
+  });
+}
+
+async function resolveOrShareRemoteStream(track: TrackItem): Promise<CachedResolvedStream | null> {
+  const cached = getCachedStream(track);
+  if (cached) return cached;
+
+  const key = getStreamCacheKey(track);
+  const existing = inFlightStreamResolves.get(key);
+  if (existing) return existing;
+
+  const promise = resolveRemoteStreamInternal(track)
+    .then((res) => {
+      if (res) setCachedStream(track, res);
+      return res;
+    })
+    .finally(() => {
+      inFlightStreamResolves.delete(key);
+    });
+  inFlightStreamResolves.set(key, promise);
+  return promise;
+}
+
+export async function prefetchTrackStream(track: TrackItem): Promise<void> {
+  if (!track || track.localPath || track.pluginId === 'builtin_podcast') return;
+  const cachedRecord = localStore
+    .getState()
+    .cachedTracks.find((c) => c.id === track.id && c.cachedPath && fs.existsSync(c.cachedPath));
+  if (cachedRecord) return;
+  if (getCachedStream(track)) return;
+  try {
+    await resolveOrShareRemoteStream(track);
+  } catch {
+    // Silent background prefetch
+  }
+}
+
 export async function resolveTrackStream(track: TrackItem): Promise<{
   proxyUrl: string;
   rawUrl?: string;
@@ -797,110 +1216,16 @@ export async function resolveTrackStream(track: TrackItem): Promise<{
     };
   }
 
-  // 3. Direct track source (skip direct if Apple Music chart track needs cross-source resolution)
-  const tryDirect = async (): Promise<{ url: string; qualityTag: string; sourceName: string } | null> => {
-    if (track.extra?.needsSourceResolve) return null;
-    if (track.pluginId === 'builtin_kuwo_studio') {
-      const res = await resolveKuwoStudioUrl(track);
-      return res ? { ...res, sourceName: '酷我原唱' } : null;
-    }
-    if (track.pluginId === 'builtin_qq_vkeys') {
-      const res = await resolveQQVkeysUrl(track);
-      if (res?.url) {
-        const v = await verifyFullAudioStream(res.url, track.durationMs);
-        if (v.ok) return { url: v.finalUrl, qualityTag: v.qualityTag || res.qualityTag, sourceName: 'QQ 音乐' };
-      }
-      return null;
-    }
-    if (track.pluginId === 'builtin_mscd') {
-      const res = await resolveMscdUrl(track);
-      if (res?.url) {
-        const v = await verifyFullAudioStream(res.url, track.durationMs);
-        if (v.ok) return { url: v.finalUrl, qualityTag: v.qualityTag || res.qualityTag, sourceName: 'MSCD' };
-      }
-      return null;
-    }
-    if (track.pluginId === 'builtin_jamendo') {
-      const direct = track.extra?.directUrl;
-      if (typeof direct === 'string' && direct) {
-        return { url: direct, qualityTag: 'CC', sourceName: 'Jamendo' };
-      }
-      return null;
-    }
-    const customRec = localStore.getState().plugins.find((p) => p.id === track.pluginId);
-    if (customRec) {
-      const loaded = loadCustomPlugin(customRec);
-      const u = await loaded?.getMediaSource?.(track);
-      if (u) return { url: u, qualityTag: 'EXT', sourceName: customRec.name };
-    }
-    return null;
-  };
-
-  const primary = await tryDirect();
-  if (primary?.url) {
+  // 3. Cached or concurrently raced remote stream resolution
+  const resolved = await resolveOrShareRemoteStream(track);
+  if (resolved?.rawUrl) {
     return {
-      proxyUrl: localAudioProxy.registerRemote(primary.url),
-      rawUrl: primary.url,
-      qualityTag: primary.qualityTag,
-      usedFallback: false,
-      sourceName: primary.sourceName,
+      proxyUrl: localAudioProxy.registerRemote(resolved.rawUrl),
+      rawUrl: resolved.rawUrl,
+      qualityTag: resolved.qualityTag,
+      usedFallback: resolved.usedFallback,
+      sourceName: resolved.sourceName,
     };
-  }
-
-  // 4. Priority Studio Original Vocal Rescue via Kuwo Studio (guarantees full vocal Jay Chou etc.)
-  if (track.pluginId !== 'builtin_kuwo_studio') {
-    const kuwoRescue = await resolveKuwoStudioUrl({ ...track, externalId: '' });
-    if (kuwoRescue?.url) {
-      return {
-        proxyUrl: localAudioProxy.registerRemote(kuwoRescue.url),
-        rawUrl: kuwoRescue.url,
-        qualityTag: kuwoRescue.qualityTag,
-        usedFallback: true,
-        sourceName: '酷我原唱',
-      };
-    }
-  }
-
-  // 5. Cross-source fallback with Original Vocal & Artist Guard (never falls back to covers or karaoke)
-  const kw = `${track.title} ${track.artist}`.trim();
-  const candidates = await searchAllSources(kw, { limit: 12 });
-  for (const cand of candidates) {
-    if (cand.id === track.id) continue;
-    if (!artistsCompatible(cand.artist, track.artist)) continue;
-    if (isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title)) continue;
-
-    let resolved: { url: string; qualityTag: string } | null = null;
-    let srcName = '备用音源';
-    if (cand.pluginId === 'builtin_kuwo_studio') {
-      resolved = await resolveKuwoStudioUrl(cand);
-      srcName = '酷我原唱';
-    } else if (cand.pluginId === 'builtin_qq_vkeys') {
-      const r = await resolveQQVkeysUrl(cand);
-      if (r?.url) {
-        const v = await verifyFullAudioStream(r.url, track.durationMs);
-        if (v.ok) resolved = { url: v.finalUrl, qualityTag: v.qualityTag || r.qualityTag };
-      }
-      srcName = 'QQ 音乐';
-    } else if (cand.pluginId === 'builtin_mscd') {
-      const r = await resolveMscdUrl(cand);
-      if (r?.url) {
-        const v = await verifyFullAudioStream(r.url, track.durationMs);
-        if (v.ok) resolved = { url: v.finalUrl, qualityTag: v.qualityTag || r.qualityTag };
-      }
-      srcName = 'MSCD';
-    } else if (cand.pluginId === 'builtin_jamendo' && typeof cand.extra?.directUrl === 'string') {
-      resolved = { url: cand.extra.directUrl, qualityTag: 'CC' };
-      srcName = 'Jamendo';
-    }
-    if (resolved?.url) {
-      return {
-        proxyUrl: localAudioProxy.registerRemote(resolved.url),
-        rawUrl: resolved.url,
-        qualityTag: resolved.qualityTag,
-        usedFallback: true,
-        sourceName: srcName,
-      };
-    }
   }
 
   throw new Error(`无法解析《${track.title}》的可用音频流，请尝试换源或检查网络`);

@@ -369,7 +369,7 @@ async function fetchMetingPlaylistFallback(
         if (!title) continue;
         const artist = (item.artist || item.author || '').trim() || 'Unknown Artist';
         let preMatched: TrackItem | undefined;
-        // Extract NetEase song id from Meting url if present
+        // Extract NetEase or QQ song id from Meting url if present
         if (server === 'netease' && item.url) {
           const idM = item.url.match(/[?&]id=(\d+)/);
           if (idM?.[1]) {
@@ -382,6 +382,21 @@ async function fetchMetingPlaylistFallback(
               durationMs: 0,
               coverUrl: upgradeHttps(item.pic),
               qualityTag: 'HQ',
+            };
+          }
+        } else if (server === 'tencent' && item.url) {
+          const idM = item.url.match(/[?&]id=([A-Za-z0-9]+)/);
+          if (idM?.[1]) {
+            preMatched = {
+              id: `builtin_qq_vkeys::${idM[1]}`,
+              pluginId: 'builtin_qq_vkeys',
+              externalId: idM[1],
+              title,
+              artist,
+              durationMs: 0,
+              coverUrl: upgradeHttps(item.pic),
+              qualityTag: 'HQ',
+              extra: { mid: idM[1], source: 'qq_vkeys' },
             };
           }
         }
@@ -671,80 +686,272 @@ async function fetchNeteasePlaylist(
   };
 }
 
-/* ─── 2. QQ Music ───────────────────────────────────────────────────────── */
+/* ─── 2. QQ Music (Full Paginated >300-Song Import) ────────────────────── */
+interface QQRawSongItem {
+  // Legacy format (new_format=0)
+  songmid?: string;
+  songid?: number | string;
+  songname?: string;
+  albumname?: string;
+  albummid?: string;
+  // Modern format (musicu.fcg & new_format=1)
+  id?: number | string;
+  mid?: string;
+  name?: string;
+  title?: string;
+  album?: { name?: string; mid?: string; pmid?: string };
+  singer?: Array<{ name?: string; title?: string }>;
+  interval?: number;
+}
+
+function mapQQSongToEntry(s: QQRawSongItem): { key: string; entry: RawImportEntry } | null {
+  const rawTitle = (s.name || s.songname || s.title || '').trim();
+  if (!rawTitle) return null;
+  const title = decodeHtmlEntities(rawTitle);
+  const artistRaw = (s.singer ?? [])
+    .map((sg) => sg.name || sg.title)
+    .filter(Boolean)
+    .join(' / ');
+  const artist = decodeHtmlEntities(artistRaw || 'Unknown Artist');
+  const albumRaw = (s.album?.name || s.albumname || '').trim();
+  const album = albumRaw ? decodeHtmlEntities(albumRaw) : undefined;
+  const mid = String(s.mid || s.songmid || s.id || s.songid || '').trim();
+  const albumMid = String(s.album?.pmid || s.album?.mid || s.albummid || '').trim();
+  const cover = albumMid
+    ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${albumMid}.jpg`
+    : undefined;
+  const durationMs = s.interval && s.interval > 0 ? Math.round(s.interval * 1000) : 0;
+
+  const preMatched: TrackItem | undefined = mid
+    ? {
+        id: `builtin_qq_vkeys::${mid}`,
+        pluginId: 'builtin_qq_vkeys',
+        externalId: mid,
+        title,
+        artist,
+        album,
+        durationMs,
+        coverUrl: cover,
+        qualityTag: 'HQ',
+        extra: { mid, numericId: s.id ?? s.songid, source: 'qq_vkeys' },
+      }
+    : undefined;
+
+  const key = mid || `${title.toLowerCase()}::${artist.toLowerCase()}`;
+  return {
+    key,
+    entry: { title, artist, album, durationMs, preMatched },
+  };
+}
+
+async function fetchQQPlaylistViaMusicu(
+  playlistId: string,
+  originUrl: string
+): Promise<ParsedPlaylistResult | null> {
+  const disstid = Number(playlistId);
+  if (!Number.isSafeInteger(disstid) || disstid <= 0) return null;
+
+  const PAGE_SIZE = 300;
+  const MAX_SONGS = 5000;
+  const headers = {
+    Referer: 'https://y.qq.com/',
+    Origin: 'https://y.qq.com',
+    'User-Agent': UA_WIN,
+    'Content-Type': 'application/json',
+  };
+
+  const fetchPage = async (begin: number, withMeta: boolean) => {
+    const payload = {
+      req_0: {
+        module: 'music.srfDissInfo.aiDissInfo',
+        method: 'uniform_get_Dissinfo',
+        param: {
+          disstid,
+          enc_host_uin: '',
+          tag: 1,
+          userinfo: withMeta ? 1 : 0,
+          song_begin: begin,
+          song_num: PAGE_SIZE,
+          onlysonglist: withMeta ? 0 : 1,
+        },
+      },
+      comm: { g_tk: 5381, uin: 0, format: 'json', ct: 24, cv: 0 },
+    };
+    const res = await fetchWithTimeout(
+      'https://u.y.qq.com/cgi-bin/musicu.fcg',
+      { method: 'POST', headers, body: JSON.stringify(payload) },
+      10_000
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      req_0?: {
+        code?: number;
+        data?: {
+          total_song_num?: number;
+          dirinfo?: { title?: string; desc?: string; picurl?: string };
+          songlist?: QQRawSongItem[];
+        };
+      };
+    };
+    return json.req_0?.data ?? null;
+  };
+
+  try {
+    const first = await fetchPage(0, true);
+    const firstSongs = first?.songlist ?? [];
+    if (!first || firstSongs.length === 0) return null;
+
+    const totalNum = Math.min(
+      Math.max(Number(first.total_song_num || 0), firstSongs.length),
+      MAX_SONGS
+    );
+
+    const pageResults: QQRawSongItem[][] = [firstSongs];
+    if (totalNum > firstSongs.length && firstSongs.length > 0) {
+      const step = firstSongs.length >= PAGE_SIZE ? PAGE_SIZE : firstSongs.length;
+      const begins: number[] = [];
+      for (let b = firstSongs.length; b < totalNum; b += step) {
+        begins.push(b);
+      }
+
+      // Controlled concurrency = 2 to stay fast (~1.5s for 1500+ songs) without hitting QQ rate limits
+      const extraPages: Array<QQRawSongItem[]> = new Array(begins.length);
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < begins.length) {
+          const idx = cursor++;
+          try {
+            const pageData = await fetchPage(begins[idx], false);
+            extraPages[idx] = pageData?.songlist ?? [];
+          } catch {
+            extraPages[idx] = [];
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(2, begins.length) }, () => worker()));
+      for (const p of extraPages) {
+        if (p && p.length > 0) pageResults.push(p);
+      }
+    }
+
+    const seen = new Set<string>();
+    const tracks: RawImportEntry[] = [];
+    for (const chunk of pageResults) {
+      for (const rawSong of chunk) {
+        const mapped = mapQQSongToEntry(rawSong);
+        if (!mapped || seen.has(mapped.key)) continue;
+        seen.add(mapped.key);
+        tracks.push(mapped.entry);
+      }
+    }
+
+    if (tracks.length === 0) return null;
+    const rawName = first.dirinfo?.title?.trim();
+    const rawDesc = first.dirinfo?.desc?.trim();
+    return {
+      platform: 'qq',
+      originId: playlistId,
+      originUrl,
+      name: rawName ? decodeHtmlEntities(rawName) : `QQ 歌单 ${playlistId}`,
+      description: rawDesc ? decodeHtmlEntities(rawDesc) : undefined,
+      coverUrl: upgradeHttps(first.dirinfo?.picurl),
+      tracks,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchQQPlaylist(
   playlistId: string,
   originUrl: string
 ): Promise<ParsedPlaylistResult> {
-  const qqUrls = [
-    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
-    `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&disstid=${encodeURIComponent(playlistId)}&format=json`,
+  // 1. Primary: Official musicu.fcg uniform_get_Dissinfo with full 300/page pagination (breaks 300-song cap!)
+  const musicuResult = await fetchQQPlaylistViaMusicu(playlistId, originUrl);
+  if (musicuResult && musicuResult.tracks.length > 0) {
+    return musicuResult;
+  }
+
+  // 2. Fallback: Legacy fcg_ucc_getcdinfo_byids_cp with new_format=1 + automatic song_begin/song_num pagination
+  const qqBaseUrls = [
+    `https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${encodeURIComponent(playlistId)}&format=json`,
+    `https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1&onlysong=0&new_format=1&disstid=${encodeURIComponent(playlistId)}&format=json`,
   ];
 
-  for (const apiUrl of qqUrls) {
+  const parseCdResponse = (text: string) => {
+    const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
+    const data = JSON.parse(jsonText) as {
+      cdlist?: Array<{
+        dissname?: string;
+        desc?: string;
+        logo?: string;
+        total_song_num?: number;
+        songnum?: number;
+        songlist?: QQRawSongItem[];
+      }>;
+    };
+    return data.cdlist?.[0] ?? null;
+  };
+
+  for (const baseUrl of qqBaseUrls) {
     try {
       const res = await fetchWithTimeout(
-        apiUrl,
+        baseUrl,
         { headers: { Referer: 'https://y.qq.com/', Origin: 'https://y.qq.com', 'User-Agent': UA_WIN } },
-        9500
+        11_000
       );
       const text = await res.text();
       if (looksLikeAntiBotGate(text, res.status)) continue;
 
-      // Strip JSONP callback wrapper if present
-      const jsonText = text.replace(/^[a-zA-Z0-9_]+\(/, '').replace(/\);?\s*$/, '');
-      const data = JSON.parse(jsonText) as {
-        cdlist?: Array<{
-          dissname?: string;
-          desc?: string;
-          logo?: string;
-          songlist?: Array<{
-            songmid?: string;
-            songid?: number;
-            songname?: string;
-            singer?: Array<{ name?: string }>;
-            albumname?: string;
-            albummid?: string;
-            interval?: number;
-          }>;
-        }>;
-      };
-      const cd = data.cdlist?.[0];
+      const cd = parseCdResponse(text);
       if (!cd?.songlist?.length) continue;
 
-      const tracks: RawImportEntry[] = cd.songlist
-        .filter((s) => Boolean(s.songname))
-        .map((s) => {
-          const title = s.songname!.trim();
-          const artist = (s.singer ?? []).map((sg) => sg.name).filter(Boolean).join(' / ') || 'Unknown Artist';
-          const mid = String(s.songmid || s.songid || '');
-          const cover = s.albummid
-            ? `https://y.gtimg.cn/music/photo_new/T002R300x300M000${s.albummid}.jpg`
-            : undefined;
-          const durationMs = s.interval ? s.interval * 1000 : 0;
-          const preMatched: TrackItem | undefined = mid
-            ? {
-                id: `builtin_qq_vkeys::${mid}`,
-                pluginId: 'builtin_qq_vkeys',
-                externalId: mid,
-                title,
-                artist,
-                album: s.albumname || undefined,
-                durationMs,
-                coverUrl: cover,
-                qualityTag: 'HQ',
-              }
-            : undefined;
-          return { title, artist, album: s.albumname || undefined, durationMs, preMatched };
-        });
+      const allRaw: QQRawSongItem[] = [...cd.songlist];
+      const expectedTotal = Math.min(Number(cd.total_song_num || cd.songnum || allRaw.length), 5000);
+
+      // If server truncated first response (e.g. at 300), paginate remaining slices cleanly
+      if (allRaw.length < expectedTotal) {
+        let begin = allRaw.length;
+        const pageSize = 300;
+        let guard = 0;
+        while (begin < expectedTotal && guard < 18) {
+          guard++;
+          try {
+            const pageRes = await fetchWithTimeout(
+              `${baseUrl}&song_begin=${begin}&song_num=${pageSize}`,
+              { headers: { Referer: 'https://y.qq.com/', Origin: 'https://y.qq.com', 'User-Agent': UA_WIN } },
+              10_000
+            );
+            const pageText = await pageRes.text();
+            if (looksLikeAntiBotGate(pageText, pageRes.status)) break;
+            const pageCd = parseCdResponse(pageText);
+            const batch = pageCd?.songlist ?? [];
+            if (batch.length === 0) break;
+            allRaw.push(...batch);
+            begin += batch.length;
+            if (batch.length < pageSize) break;
+          } catch {
+            break;
+          }
+        }
+      }
+
+      const seen = new Set<string>();
+      const tracks: RawImportEntry[] = [];
+      for (const rawSong of allRaw) {
+        const mapped = mapQQSongToEntry(rawSong);
+        if (!mapped || seen.has(mapped.key)) continue;
+        seen.add(mapped.key);
+        tracks.push(mapped.entry);
+      }
 
       if (tracks.length > 0) {
         return {
           platform: 'qq',
           originId: playlistId,
           originUrl,
-          name: cd.dissname || `QQ 歌单 ${playlistId}`,
-          description: cd.desc,
+          name: cd.dissname ? decodeHtmlEntities(cd.dissname) : `QQ 歌单 ${playlistId}`,
+          description: cd.desc ? decodeHtmlEntities(cd.desc) : undefined,
           coverUrl: upgradeHttps(cd.logo),
           tracks,
         };
@@ -754,7 +961,7 @@ async function fetchQQPlaylist(
     }
   }
 
-  // Fallback: Meting QQ playlist
+  // 3. Fallback: Meting QQ playlist
   const metingTracks = await fetchMetingPlaylistFallback('tencent', playlistId);
   if (metingTracks.length > 0) {
     return {

@@ -207,94 +207,120 @@ export const qqVkeysPlugin: MusicPlugin = {
     const extra = (track.extra ?? {}) as Record<string, unknown>;
     const targetMid = String(extra.songmid || track.id || '').trim();
     const searchPhrase = `${track.title} ${track.artist}`.trim();
-    if (!searchPhrase) return null;
-
-    // Locate exact 1-based choose index in vkeys search results so we always resolve the intended track
-    let chooseIdx = 1;
-    try {
-      const list = await searchVkeysTencent(searchPhrase, 1, 8, 'builtin_qq_vkeys');
-      const exactMidIdx = targetMid
-        ? list.findIndex((it) => it.id === targetMid)
-        : -1;
-      if (exactMidIdx >= 0) {
-        chooseIdx = exactMidIdx + 1;
-      } else {
-        const wantTitle = normalizeCmp(track.title);
-        const wantArtist = normalizeCmp(track.artist);
-        const fuzzyIdx = list.findIndex((it) => {
-          const t = normalizeCmp(it.title);
-          const a = normalizeCmp(it.artist);
-          return (
-            Boolean(wantTitle) &&
-            (t === wantTitle || t.includes(wantTitle) || wantTitle.includes(t)) &&
-            (!wantArtist || a.includes(wantArtist) || wantArtist.includes(a))
-          );
-        });
-        if (fuzzyIdx >= 0) {
-          chooseIdx = fuzzyIdx + 1;
-        }
-      }
-    } catch {
-      // Proceed with choose=1
-    }
+    if (!targetMid && !searchPhrase) return null;
 
     const candidates = qualityCandidatesForSetting();
     const wantTitle = normalizeCmp(track.title);
+    const paramKey = /^\d+$/.test(targetMid) ? 'id' : 'mid';
 
-    for (const { q, tag } of candidates) {
+    const validateItem = (
+      item: VkeysTencentSongItem | undefined,
+      tag: 'lossless' | 'high' | 'standard'
+    ): MediaSourceResult | null => {
+      if (!item || Array.isArray(item) || !item.url || !/^https?:\/\//i.test(item.url)) {
+        return null;
+      }
+      if (
+        isVkeysPreviewOnly(
+          item.quality,
+          item.size,
+          track.durationMs ?? parseVkeysIntervalMs(item.interval)
+        )
+      ) {
+        return null;
+      }
+      const gotTitle = normalizeCmp(item.song);
+      if (
+        wantTitle &&
+        gotTitle &&
+        !gotTitle.includes(wantTitle) &&
+        !wantTitle.includes(gotTitle)
+      ) {
+        return null;
+      }
+      return {
+        url: item.url.trim(),
+        quality: item.quality?.includes('无损') ? 'lossless' : tag,
+        mimeType: inferMime(item.url, item.quality),
+      };
+    };
+
+    const probeUrl = async (
+      url: string,
+      tag: 'lossless' | 'high' | 'standard',
+      label: string
+    ): Promise<MediaSourceResult | null> => {
       try {
-        const url =
-          `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(searchPhrase)}` +
-          `&choose=${chooseIdx}&quality=${q}`;
         const res = await withTimeout(
           fetch(url, { headers: { 'User-Agent': USER_AGENT } }),
-          7500,
-          `QQVkeys.getUrl.q${q}`
+          3800,
+          label
         );
-        if (!res.ok) continue;
-
+        if (!res.ok) return null;
         const json = (await res.json()) as {
           code?: number;
           data?: VkeysTencentSongItem;
         };
-        const item = json.data;
-        if (json.code !== 200 || !item?.url || !/^https?:\/\//i.test(item.url)) {
-          continue;
-        }
-
-        // Guard against 30s VIP preview snippets so LX/MSCD fallback can deliver full songs instead
-        if (
-          isVkeysPreviewOnly(
-            item.quality,
-            item.size,
-            track.durationMs ?? parseVkeysIntervalMs(item.interval)
-          )
-        ) {
-          continue;
-        }
-
-        // Sanity-check returned title matches requested track
-        const gotTitle = normalizeCmp(item.song);
-        if (
-          wantTitle &&
-          gotTitle &&
-          !gotTitle.includes(wantTitle) &&
-          !wantTitle.includes(gotTitle)
-        ) {
-          continue;
-        }
-
-        return {
-          url: item.url.trim(),
-          quality: item.quality?.includes('无损') ? 'lossless' : tag,
-          mimeType: inferMime(item.url, item.quality),
-        };
+        if (json.code !== 200) return null;
+        return validateItem(json.data, tag);
       } catch {
-        // Try next quality tier
+        return null;
+      }
+    };
+
+    // Race direct mid/id resolution AND word+choose=1 across quality tiers concurrently (1 RTT instead of 3+ serial RTTs!)
+    const racers: Array<Promise<MediaSourceResult | null>> = [];
+    for (const { q, tag } of candidates) {
+      if (targetMid) {
+        racers.push(
+          probeUrl(
+            `${VKEYS_TENCENT_BASE}?${paramKey}=${encodeURIComponent(targetMid)}&quality=${q}`,
+            tag,
+            `QQVkeys.mid.q${q}`
+          )
+        );
+      }
+      if (searchPhrase) {
+        racers.push(
+          probeUrl(
+            `${VKEYS_TENCENT_BASE}?word=${encodeURIComponent(searchPhrase)}&choose=1&quality=${q}`,
+            tag,
+            `QQVkeys.choose.q${q}`
+          )
+        );
       }
     }
 
-    return null;
+    return new Promise<MediaSourceResult | null>((resolve) => {
+      if (racers.length === 0) {
+        resolve(null);
+        return;
+      }
+      let remaining = racers.length;
+      let settled = false;
+      for (const p of racers) {
+        p.then((hit) => {
+          if (settled) return;
+          if (hit) {
+            settled = true;
+            resolve(hit);
+          } else {
+            remaining -= 1;
+            if (remaining <= 0) {
+              settled = true;
+              resolve(null);
+            }
+          }
+        }).catch(() => {
+          if (settled) return;
+          remaining -= 1;
+          if (remaining <= 0) {
+            settled = true;
+            resolve(null);
+          }
+        });
+      }
+    });
   },
 
   async getLyric(track: TrackMeta): Promise<string | null> {

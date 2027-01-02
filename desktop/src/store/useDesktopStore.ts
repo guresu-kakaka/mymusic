@@ -79,6 +79,7 @@ let lastLyricKey = '';
 let lastNonZeroVolume = 0.85;
 let volumeSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let nextPrefetchTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface DesktopStoreState {
   ready: boolean;
@@ -536,6 +537,19 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
       }
       lastLyricKey = '';
       pushDesktopLyricIfEnabled(get(), 0);
+
+      // Silently pre-resolve the upcoming track's URL in background so next-track skip is instant
+      if (nextPrefetchTimer) clearTimeout(nextPrefetchTimer);
+      nextPrefetchTimer = setTimeout(() => {
+        if (seq !== playSeq || !window.onkyo?.prefetchStream) return;
+        const st = get();
+        if (st.queue.length <= 1 || st.settings.repeatMode === 'track') return;
+        const upcomingIdx = (st.queueIndex + 1) % st.queue.length;
+        const upcoming = st.queue[upcomingIdx];
+        if (upcoming && upcoming.id !== track.id) {
+          void window.onkyo.prefetchStream(upcoming).catch(() => {});
+        }
+      }, 1200);
     } catch (err) {
       if (seq !== playSeq) return;
       set({ isLoadingTrack: false, isPlaying: false });
@@ -825,7 +839,7 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
         ...pl,
         coverUrl: pl.coverUrl || newRows.find((r) => r.track?.coverUrl)?.track?.coverUrl,
         updatedAt: Date.now(),
-        items: [...pl.items, ...newRows],
+        items: [...newRows, ...pl.items],
       };
     });
     if (added > 0) {

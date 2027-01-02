@@ -1,4 +1,5 @@
 import {
+  fetchExternalPlaylist,
   formatOriginPlatformLabel,
   parseAppleMusicHtml,
   parsePlaylistReference,
@@ -6,6 +7,7 @@ import {
 import { parseBatchPlaylistText } from '@/services/importer/textParser';
 import {
   bigramSimilarity,
+  matchPlaylistTracks,
   normalizeText,
   scoreTrackCandidate,
   selectBestMatch,
@@ -292,5 +294,70 @@ describe('Track normalizer & matcher', () => {
     // If only fish is present, it must NOT be selected
     const fishOnly = selectBestMatch(raw, [fishCand]);
     expect(fishOnly.track).toBeNull();
+  });
+
+  it('paginates QQ Music musicu.fcg playlists beyond 300 songs and instant-matches via songmid', async () => {
+    const prevFetch = global.fetch;
+    const totalSongs = 650;
+    const mockFetch = jest.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}')) as {
+        req_0?: { param?: { song_begin?: number; song_num?: number } };
+      };
+      const begin = body.req_0?.param?.song_begin ?? 0;
+      const num = body.req_0?.param?.song_num ?? 300;
+      const count = Math.max(0, Math.min(num, totalSongs - begin));
+      const songlist = Array.from({ length: count }, (_, idx) => {
+        const n = begin + idx + 1;
+        return {
+          id: 100000 + n,
+          mid: `00MID${String(n).padStart(4, '0')}`,
+          name: `Song &amp; #${n}`,
+          singer: [{ name: `Artist ${n}` }],
+          album: { name: `Album ${n}`, mid: `00ALB${n}` },
+          interval: 210,
+        };
+      });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          req_0: {
+            code: 0,
+            data: {
+              total_song_num: totalSongs,
+              dirinfo: {
+                title: 'Big QQ &amp; List',
+                desc: 'Over 300 tracks',
+                picurl: 'http://qpic.y.qq.com/cover.jpg',
+              },
+              songlist,
+            },
+          },
+        }),
+      };
+    });
+    (global as unknown as { fetch: unknown }).fetch = mockFetch;
+
+    try {
+      const fetched = await fetchExternalPlaylist(
+        'https://y.qq.com/n/ryqq/playlist/7729596131',
+        'qq'
+      );
+      expect(fetched.platform).toBe('qq');
+      expect(fetched.name).toBe('Big QQ & List');
+      expect(fetched.coverUrl).toBe('https://qpic.y.qq.com/cover.jpg');
+      expect(fetched.tracks).toHaveLength(650);
+      expect(fetched.tracks[0].title).toBe('Song & #1');
+      expect(fetched.tracks[649].title).toBe('Song & #650');
+      expect(fetched.tracks[649].preMatched?.id).toBe('00MID0650');
+      expect(fetched.tracks[649].preMatched?.pluginId).toBe('builtin_qq_vkeys');
+
+      const outcomes = await matchPlaylistTracks(fetched.tracks);
+      expect(outcomes).toHaveLength(650);
+      expect(outcomes[649].status).toBe('matched');
+      expect(outcomes[649].matchedTrack?.id).toBe('00MID0650');
+    } finally {
+      (global as unknown as { fetch: unknown }).fetch = prevFetch;
+    }
   });
 });
