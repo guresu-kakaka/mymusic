@@ -10,8 +10,10 @@ import { internetArchivePlugin } from './builtin/internetArchivePlugin';
 import { jamendoPlugin } from './builtin/jamendoPlugin';
 import {
   artistsCompatible,
+  computeMinFullAudioBytes,
   isNonOriginalVocalVariant,
   kuwoStudioPlugin,
+  normalizeCompareText,
 } from './builtin/kuwoStudioPlugin';
 import { mscdPlugin } from './builtin/mscdPlugin';
 import { qqVkeysPlugin } from './builtin/qqVkeysPlugin';
@@ -645,7 +647,7 @@ class PluginManagerImpl {
         const totalBytes = cr.includes('/')
           ? Number(cr.split('/')[1]) || 0
           : Number(cl) || 0;
-        const minBytes = track.durationMs && track.durationMs > 90_000 ? 1_200_000 : 250_000;
+        const minBytes = computeMinFullAudioBytes(track.durationMs, ct, res.url || url);
         if (totalBytes > 0 && totalBytes < minBytes) {
           return false;
         }
@@ -714,26 +716,36 @@ class PluginManagerImpl {
     const tryFallbackPlugin = async (plugin: (typeof others)[number]['plugin']) => {
       let searchRes = await withTimeout(
         plugin.searchTracks(`${track.title} ${track.artist}`.trim(), 1, 8),
-        3500,
+        5500,
         `search:${plugin.id}`
       );
       if (searchRes.items.length === 0 && cleanTitle && cleanTitle !== track.title) {
         searchRes = await withTimeout(
           plugin.searchTracks(cleanTitle, 1, 8),
-          3000,
+          5000,
           `search2:${plugin.id}`
         );
       }
-      // Original Vocal Guard: never fall back to karaoke/instrumental/cover/different singer
-      const best = searchRes.items.find(
+      // Original Vocal Guard: prefer compatible artist (including cross-script aliases),
+      // with exact-title + duration-matched non-cover secondary match for translated foreign artist names
+      let best = searchRes.items.find(
         (cand) =>
           artistsCompatible(cand.artist, track.artist) &&
           !isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title)
       );
+      if (!best) {
+        const wantTitle = normalizeCompareText(cleanTitle || track.title);
+        best = searchRes.items.find(
+          (cand) =>
+            normalizeCompareText(cand.title) === wantTitle &&
+            !isNonOriginalVocalVariant(cand.title, cand.artist, cand.album, track.title) &&
+            (!track.durationMs || !cand.durationMs || Math.abs(cand.durationMs - track.durationMs) <= 15_000)
+        );
+      }
       if (!best) throw new Error('no_original_vocal_match');
       const src = await withTimeout(
         plugin.getMediaSource(best),
-        4000,
+        9500,
         `source:${plugin.id}`
       );
       if (!src || !isLikelyPlayableUrl(src.url)) throw new Error('empty_url');

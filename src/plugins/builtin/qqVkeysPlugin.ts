@@ -77,14 +77,16 @@ export function isVkeysPreviewOnly(
   if (q.includes('试听')) return true;
   const mb = parseSizeMb(sizeLabel);
   if (mb !== null && mb <= 0) return true;
-  // A full song over 90s is typically > 1.3 MB even at 128kbps; 30s QQ previews are ~0.48–0.95 MB
-  if (
-    mb !== null &&
-    mb < 1.15 &&
-    expectedDurationMs !== undefined &&
-    expectedDurationMs > 90_000
-  ) {
-    return true;
+  // Reject 25s-30s VIP previews across standard/HQ/FLAC (even when expectedDurationMs is unknown)
+  if (mb !== null) {
+    if (expectedDurationMs !== undefined && expectedDurationMs > 0 && expectedDurationMs < 75_000) {
+      return false;
+    }
+    const durSec = expectedDurationMs && expectedDurationMs >= 75_000 ? expectedDurationMs / 1000 : 180;
+    const minMb = q.includes('无损') || q.toLowerCase().includes('flac')
+      ? Math.max(4.0, (durSec * 28) / 1024)
+      : Math.max(1.5, (durSec * 8.5) / 1024);
+    if (mb < minMb) return true;
   }
   return false;
 }

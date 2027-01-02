@@ -17,12 +17,49 @@ export const NON_ORIGINAL_VOCAL_RE =
 
 const LIVE_VARIANT_RE = /(live|现场|演唱会|音乐节|晚会|春晚)/i;
 
+const CJK_VARIANT_MAP: Record<string, string> = {
+  師: '师', 澤: '泽', 傑: '杰', 倫: '伦', 陳: '陈', 讓: '让', 譲: '让',
+  龍: '龙', 風: '风', 時: '时', 樂: '乐', 華: '华', 東: '东', 國: '国',
+  夢: '梦', 愛: '爱', 聲: '声', 電: '电', 聽: '听', 聴: '听', 廣: '广',
+  車: '车', 馬: '马', 鳥: '鸟', 魚: '鱼', 黒: '黑', 櫻: '樱', 桜: '樱',
+  繪: '绘', 絵: '绘', 亞: '亚', 麗: '丽', 蘭: '兰', 鈴: '铃', 輝: '辉',
+  遙: '遥', 嵐: '岚', 濱: '滨', 島: '岛', 實: '实', 純: '纯', 線: '线',
+  紅: '红', 藍: '蓝', 綠: '绿', 黃: '黄', 銀: '银', 鐵: '铁', 劍: '剑',
+  雲: '云', 霧: '雾', 徹: '彻', 凜: '凛', 詩: '诗', 響: '响', 語: '语',
+  說: '说', 讀: '读', 寫: '写', 飛: '飞', 機: '机', 場: '场', 開: '开',
+  關: '关', 門: '门', 問: '问', 間: '间', 長: '长', 張: '张', 楊: '杨',
+  劉: '刘', 趙: '赵', 吳: '吴', 許: '许', 鄧: '邓', 鄭: '郑', 謝: '谢',
+  韓: '韩', 馮: '冯', 蕭: '萧', 葉: '叶', 蘇: '苏', 盧: '卢', 蔣: '蒋',
+  鍾: '钟', 陸: '陆', 孫: '孙', 紀: '纪', 齊: '齐', 韋: '韦', 莊: '庄',
+};
+
+const ARTIST_STOP_WORDS = new Set([
+  'from', 'the', 'and', 'with', 'feat', 'ft', 'by', 'of', 'in', 'on', 'to', 'a', 'an', 'vs', 'ver', 'version',
+]);
+
+function foldCjkVariants(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    out += CJK_VARIANT_MAP[ch] ?? ch;
+  }
+  return out;
+}
+
 export function normalizeCompareText(text?: string): string {
-  return String(text || '')
-    .toLowerCase()
+  return foldCjkVariants(String(text || '').toLowerCase())
     .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, '')
     .replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]+/g, '')
     .trim();
+}
+
+function extractDistinctiveArtistTokens(raw?: string): string[] {
+  const folded = foldCjkVariants(String(raw || '').toLowerCase())
+    .replace(/[\(\[（【\)\]）】]/g, ' ');
+  const parts = folded
+    .split(/[\s\/、&,，;；×+·•\-_]+/)
+    .map((p) => p.replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]/g, '').trim())
+    .filter((p) => p.length >= 2 && !ARTIST_STOP_WORDS.has(p));
+  return Array.from(new Set(parts));
 }
 
 /**
@@ -63,18 +100,44 @@ export function artistsCompatible(
   if (!cand) return false;
   if (cand === want || cand.includes(want) || want.includes(cand)) return true;
 
-  // Multi-artist check (e.g. "周杰伦 / 费玉清")
-  const wantTokens = String(wantedArtist || '')
-    .split(/\s*(?:\/|、|&|,|，)\s*/)
-    .map(normalizeCompareText)
-    .filter((t) => t.length >= 2);
-  return wantTokens.some((tok) => cand.includes(tok));
+  // Cross-script & multi-artist token overlap (handles "TK from 凛冽时雨" <-> "TK from 凛として時雨",
+  // "The Chainsmokers / Coldplay" <-> "The Chainsmokers&Coldplay", "米津玄师" <-> "米津玄師", etc.)
+  const wantTokens = extractDistinctiveArtistTokens(wantedArtist);
+  const candTokens = extractDistinctiveArtistTokens(candidateArtist);
+  for (const wt of wantTokens) {
+    if (cand.includes(wt)) return true;
+    for (const ct of candTokens) {
+      if (ct === wt || (wt.length >= 3 && ct.includes(wt)) || (ct.length >= 3 && wt.includes(ct))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function computeMinFullAudioBytes(
+  expectedDurationMs?: number,
+  contentType?: string,
+  finalUrl?: string
+): number {
+  const isFlac =
+    Boolean(contentType && contentType.includes('flac')) ||
+    Boolean(finalUrl && /\.flac(\?|$)/i.test(finalUrl));
+  if (expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000) {
+    return isFlac ? 1_200_000 : 280_000;
+  }
+  const durSec = expectedDurationMs && expectedDurationMs >= 75_000 ? expectedDurationMs / 1000 : 180;
+  if (isFlac) {
+    return Math.max(4_200_000, Math.round(durSec * 28_000));
+  }
+  return Math.max(1_550_000, Math.round(durSec * 8_500));
 }
 
 export async function verifyFullAudioStream(
   url: string,
   expectedDurationMs?: number,
-  headers?: Record<string, string>
+  headers?: Record<string, string>,
+  timeoutMs = 7000
 ): Promise<{ ok: boolean; finalUrl: string; bytes: number; mime: string }> {
   try {
     const res = await withTimeout(
@@ -87,7 +150,7 @@ export async function verifyFullAudioStream(
           Range: 'bytes=0-1023',
         },
       }),
-      4500,
+      timeoutMs,
       'KuwoStudio.verify'
     );
     if (res.status !== 200 && res.status !== 206) {
@@ -100,20 +163,25 @@ export async function verifyFullAudioStream(
     const cr = res.headers.get('content-range') || '';
     const cl = res.headers.get('content-length') || '';
     const bytes = cr.includes('/') ? Number(cr.split('/')[1]) || 0 : Number(cl) || 0;
+    const finalUrl = (res.url || url).replace(/^http:\/\//i, 'https://');
 
-    // Reject broken 0.1MB stubs AND 30s VIP preview snippets (~0.5–0.95MB)
-    const minBytes =
-      expectedDurationMs && expectedDurationMs > 90_000 ? 1_250_000 : 350_000;
+    // Reject broken stubs AND 25s-30s VIP preview snippets (even at 320k/FLAC or when durationMs=0)
+    const minBytes = computeMinFullAudioBytes(expectedDurationMs, ct, finalUrl);
     if (bytes > 0 && bytes < minBytes) {
-      return { ok: false, finalUrl: res.url || url, bytes, mime: ct };
+      return { ok: false, finalUrl, bytes, mime: ct };
     }
 
-    const finalUrl = (res.url || url).replace(/^http:\/\//i, 'https://');
     return {
       ok: true,
       finalUrl: finalUrl.startsWith('http') ? finalUrl : url,
       bytes,
-      mime: ct.includes('flac') ? 'audio/flac' : ct.includes('mp4') ? 'audio/mp4' : 'audio/mpeg',
+      mime: ct.includes('flac')
+        ? 'audio/flac'
+        : ct.includes('aac')
+          ? 'audio/aac'
+          : ct.includes('mp4')
+            ? 'audio/mp4'
+            : 'audio/mpeg',
     };
   } catch {
     return { ok: false, finalUrl: url, bytes: 0, mime: '' };
@@ -175,33 +243,28 @@ function mapOiapiItem(item: OiapiKuwoItem, listIndex: number, queryUsed: string)
 
 export async function searchKuwoStudioTracks(
   query: string,
-  limit = 15
+  limit = 15,
+  explicitTitleFallback?: string,
+  explicitArtistHint?: string
 ): Promise<TrackMeta[]> {
   const clean = query.trim();
   if (!clean) return [];
 
-  // Fire exact query and title-only query concurrently when query has "Song Artist"
-  // so oiapi code:-2 never wastes a serial 7s roundtrip!
+  // Query oiapi once first (avoids per-IP concurrency throttling) and fall back to title-only if empty/code:-2
   const tokens = clean.split(/\s+/).filter(Boolean);
   let usedQuery = clean;
-  let artistHint = '';
-  let rawItems: OiapiKuwoItem[] = [];
+  let artistHint = explicitArtistHint?.trim() || '';
+  let rawItems = await fetchOiapiKuwoItems(clean);
 
-  if (tokens.length >= 2) {
-    const [fullItems, titleItems] = await Promise.all([
-      fetchOiapiKuwoItems(clean),
-      fetchOiapiKuwoItems(tokens[0]),
-    ]);
-    if (fullItems.length > 0) {
-      rawItems = fullItems;
-      usedQuery = clean;
-    } else if (titleItems.length > 0) {
-      rawItems = titleItems;
-      usedQuery = tokens[0];
-      artistHint = tokens.slice(1).join(' ');
+  if (rawItems.length === 0) {
+    const fallbackTitle = (explicitTitleFallback?.trim() || (tokens.length >= 2 ? tokens[0] : '')).trim();
+    if (fallbackTitle && fallbackTitle !== clean) {
+      usedQuery = fallbackTitle;
+      if (!artistHint && tokens.length >= 2) {
+        artistHint = tokens.slice(1).join(' ');
+      }
+      rawItems = await fetchOiapiKuwoItems(fallbackTitle);
     }
-  } else {
-    rawItems = await fetchOiapiKuwoItems(clean);
   }
 
   const mapped: Array<{ track: TrackMeta; score: number }> = [];
@@ -215,13 +278,12 @@ export async function searchKuwoStudioTracks(
     // Filter out ringtone fragments (< 75s) and non-original vocals (伴奏/KTV/翻唱/Live)
     if (t.durationMs && t.durationMs > 0 && t.durationMs < 75_000) continue;
     if (isNonOriginalVocalVariant(t.title, t.artist, t.album, clean)) continue;
-    if (artistHint && !artistsCompatible(t.artist, artistHint)) continue;
 
     let score = 0;
     if (t.album) score += 20;
     if (t.durationMs && t.durationMs >= 150_000) score += 15;
-    if (artistHint && artistsCompatible(t.artist, artistHint)) score += 40;
-    if (normalizeCompareText(t.title) === normalizeCompareText(usedQuery)) score += 30;
+    if (artistHint && artistsCompatible(t.artist, artistHint)) score += 45;
+    if (normalizeCompareText(t.title) === normalizeCompareText(explicitTitleFallback || usedQuery)) score += 35;
     mapped.push({ track: t, score });
   }
 
@@ -256,12 +318,31 @@ export const kuwoStudioPlugin: MusicPlugin = {
 
     // If invoked with a non-numeric ID (e.g. from another source), search studio original first
     if (!/^\d+$/.test(rid)) {
-      const hits = await searchKuwoStudioTracks(`${track.title} ${track.artist}`.trim(), 5);
-      const best = hits.find(
+      const cleanTitle = track.title
+        .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const baseTitle = cleanTitle || track.title;
+      const hits = await searchKuwoStudioTracks(
+        `${baseTitle} ${track.artist}`.trim(),
+        10,
+        baseTitle,
+        track.artist
+      );
+      let best = hits.find(
         (h) =>
           artistsCompatible(h.artist, track.artist) &&
           !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title)
       );
+      if (!best) {
+        const wantTitle = normalizeCompareText(baseTitle);
+        best = hits.find(
+          (h) =>
+            normalizeCompareText(h.title) === wantTitle &&
+            !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title) &&
+            (!track.durationMs || !h.durationMs || Math.abs(h.durationMs - track.durationMs) <= 15_000)
+        );
+      }
       if (!best) return null;
       rid = best.id;
       oiapiQuery = String(best.extra?.oiapiQuery || '');
@@ -286,17 +367,21 @@ export const kuwoStudioPlugin: MusicPlugin = {
               { lv: 'exhigh', tag: 'high' },
             ];
 
-    // Race all Changqing levels AND oiapi bitrates concurrently so the fastest verified full-length track wins!
+    // Race all Changqing levels AND oiapi bitrates concurrently with 1 fast retry on transient upstream error
     const racers: Array<Promise<MediaSourceResult | null>> = changqingLevels.map(
       async ({ lv, tag }) => {
         const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
-        const verified = await verifyFullAudioStream(url, track.durationMs);
-        if (verified.ok) {
-          return {
-            url: verified.finalUrl,
-            quality: verified.mime.includes('flac') ? 'lossless' : tag,
-            mimeType: verified.mime,
-          };
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const t0 = Date.now();
+          const verified = await verifyFullAudioStream(url, track.durationMs, undefined, attempt === 0 ? 8500 : 6500);
+          if (verified.ok) {
+            return {
+              url: verified.finalUrl,
+              quality: verified.mime.includes('flac') ? 'lossless' : tag,
+              mimeType: verified.mime,
+            };
+          }
+          if (Date.now() - t0 > 4500) break;
         }
         return null;
       }

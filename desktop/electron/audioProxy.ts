@@ -198,8 +198,11 @@ export class LocalAudioProxy {
         signal: controller.signal,
       });
 
+      const rawCt = (upstream.headers.get('content-type') || 'audio/mpeg').toLowerCase();
+      // Normalize audio/x-aac -> audio/aac so Chromium <audio> decodes ADTS AAC streams reliably
+      const normalizedCt = rawCt.includes('audio/x-aac') ? 'audio/aac' : rawCt;
       const outHeaders: Record<string, string> = {
-        'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',
+        'Content-Type': normalizedCt,
         'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
       };
       const contentLen = upstream.headers.get('content-length');

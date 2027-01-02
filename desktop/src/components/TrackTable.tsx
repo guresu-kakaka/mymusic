@@ -129,7 +129,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
         return (
           <div
             key={entry.key}
-            className={`qq-table-row ${isCurrent ? 'playing' : ''}`}
+            className={`qq-table-row ${isCurrent ? 'playing' : ''} ${quickAddRowKey === entry.key ? 'menu-open' : ''}`}
             onClick={() => {
               if (batchMode && onToggleSelect) {
                 onToggleSelect(entry.key);
@@ -185,12 +185,12 @@ export const TrackTable: React.FC<TrackTableProps> = ({
               )}
             </div>
 
-            {/* Col 2: Cover + Title + Badges + Hover Quick Actions (QQ Music style) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, paddingRight: 10 }}>
+            {/* Col 2: Cover + Full-Width Title + Badges + Overlay Hover Quick Actions */}
+            <div className="qq-title-cell">
               <div
                 style={{
-                  width: 38,
-                  height: 38,
+                  width: 32,
+                  height: 32,
                   borderRadius: 6,
                   overflow: 'hidden',
                   background: 'var(--surface-soft)',
@@ -208,7 +208,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                     loading="lazy"
                   />
                 ) : (
-                  <Music2 size={15} style={{ color: 'var(--text-muted)' }} />
+                  <Music2 size={14} style={{ color: 'var(--text-muted)' }} />
                 )}
               </div>
 
@@ -217,6 +217,7 @@ export const TrackTable: React.FC<TrackTableProps> = ({
                 style={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 5 }}
               >
                 <span
+                  title={displayTitle}
                   style={{
                     fontWeight: isCurrent ? 800 : 600,
                     color: !track
@@ -448,13 +449,14 @@ export const TrackTable: React.FC<TrackTableProps> = ({
 
             {/* Col 4: Album */}
             <div
+              title={displayAlbum}
               style={{
                 color: 'var(--text-muted)',
-                fontSize: 12.5,
+                fontSize: 12,
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                paddingRight: 10,
+                paddingRight: 8,
               }}
             >
               {displayAlbum}

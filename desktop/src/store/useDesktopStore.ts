@@ -553,7 +553,9 @@ export const useDesktopStore = create<DesktopStoreState>((set, get) => ({
     } catch (err) {
       if (seq !== playSeq) return;
       set({ isLoadingTrack: false, isPlaying: false });
-      get().showToast(err instanceof Error ? err.message : '音频播放失败');
+      const rawMsg = err instanceof Error ? err.message : '音频播放失败';
+      const cleanMsg = rawMsg.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/i, '');
+      get().showToast(cleanMsg || '音频播放失败');
     }
   },
 

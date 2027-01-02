@@ -568,15 +568,15 @@ html, body, #root {
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--surface);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .qq-table-head {
   display: grid;
-  grid-template-columns: 44px minmax(220px, 2.2fr) minmax(130px, 1.2fr) minmax(120px, 1.1fr) 74px 72px;
+  grid-template-columns: 40px minmax(280px, 3.4fr) minmax(130px, 1.15fr) minmax(110px, 0.95fr) 54px 54px;
   align-items: center;
-  padding: 10px 16px;
-  font-size: 12px;
+  padding: 8px 14px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border);
@@ -584,10 +584,11 @@ html, body, #root {
 
 .qq-table-row {
   display: grid;
-  grid-template-columns: 44px minmax(220px, 2.2fr) minmax(130px, 1.2fr) minmax(120px, 1.1fr) 74px 72px;
+  grid-template-columns: 40px minmax(280px, 3.4fr) minmax(130px, 1.15fr) minmax(110px, 0.95fr) 54px 54px;
   align-items: center;
-  padding: 9px 16px;
-  font-size: 13.5px;
+  padding: 5px 14px;
+  min-height: 44px;
+  font-size: 13px;
   border-bottom: 1px solid var(--border);
   transition: background 0.12s;
   cursor: default;
@@ -595,6 +596,8 @@ html, body, #root {
 
 .qq-table-row:last-child {
   border-bottom: none;
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
 }
 
 .qq-table-row:hover {
@@ -605,18 +608,57 @@ html, body, #root {
   background: var(--primary-soft);
 }
 
-.qq-table-row .row-hover-actions {
+.qq-title-cell {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  gap: 9px;
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.qq-table-row .row-hover-actions {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 20px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, transparent 0%, var(--surface-elevated) 22%, var(--surface-elevated) 100%);
   opacity: 0;
-  transition: opacity 0.12s;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  z-index: 3;
 }
 
 .qq-table-row:hover .row-hover-actions,
-.qq-table-row.playing .row-hover-actions {
+.qq-table-row.menu-open .row-hover-actions {
   opacity: 1;
+  pointer-events: auto;
+}
+
+.qq-table-row .mini-copy-btn.dark-surface {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.qq-table-row .copyable-meta-row:hover .mini-copy-btn.dark-surface,
+.qq-table-row .mini-copy-btn.dark-surface:focus {
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  border-width: 1px;
+  opacity: 0.92;
+  pointer-events: auto;
 }
 
 .quality-badge {

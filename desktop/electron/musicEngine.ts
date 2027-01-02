@@ -24,12 +24,50 @@ const NON_ORIGINAL_VOCAL_RE =
   /(伴奏|ktv|消音|纯音乐|钢琴版|吉他版|古筝|翻唱|cover|串烧|dj版|remix|变速|加速|降调|0\.8x|片段|铃声|前奏|教学|和声伴奏|原版伴奏|\(原唱|（原唱)/i;
 const LIVE_VARIANT_RE = /(live|现场|演唱会|音乐节|晚会|春晚)/i;
 
+const CJK_VARIANT_MAP: Record<string, string> = {
+  師: '师', 澤: '泽', 傑: '杰', 倫: '伦', 陳: '陈', 讓: '让', 譲: '让',
+  龍: '龙', 風: '风', 時: '时', 樂: '乐', 華: '华', 東: '东', 國: '国',
+  夢: '梦', 愛: '爱', 聲: '声', 電: '电', 聽: '听', 聴: '听', 廣: '广',
+  車: '车', 馬: '马', 鳥: '鸟', 魚: '鱼', 黒: '黑', 櫻: '樱', 桜: '樱',
+  繪: '绘', 絵: '绘', 亞: '亚', 麗: '丽', 蘭: '兰', 鈴: '铃', 輝: '辉',
+  遙: '遥', 嵐: '岚', 濱: '滨', 島: '岛', 實: '实', 純: '纯', 線: '线',
+  紅: '红', 藍: '蓝', 綠: '绿', 黃: '黄', 銀: '银', 鐵: '铁', 劍: '剑',
+  雲: '云', 霧: '雾', 徹: '彻', 凜: '凛', 詩: '诗', 歌: '歌', 響: '响',
+  語: '语', 說: '说', 讀: '读', 寫: '写', 飛: '飞', 機: '机', 場: '场',
+  開: '开', 關: '关', 門: '门', 問: '问', 間: '间', 長: '长', 張: '张',
+  楊: '杨', 劉: '刘', 趙: '赵', 吳: '吴', 許: '许', 鄧: '邓',
+  鄭: '郑', 謝: '谢', 韓: '韩', 馮: '冯', 蕭: '萧', 葉: '叶', 蘇: '苏',
+  盧: '卢', 蔣: '蒋', 蔡: '蔡', 賈: '贾', 魏: '魏', 薛: '薛', 閻: '阎',
+  鍾: '钟', 陸: '陆', 孫: '孙', 紀: '纪', 齊: '齐', 韋: '韦', 莊: '庄',
+};
+
+const ARTIST_STOP_WORDS = new Set([
+  'from', 'the', 'and', 'with', 'feat', 'ft', 'by', 'of', 'in', 'on', 'to', 'a', 'an', 'vs', 'ver', 'version',
+]);
+
+function foldCjkVariants(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    out += CJK_VARIANT_MAP[ch] ?? ch;
+  }
+  return out;
+}
+
 function normalizeCmp(text?: string): string {
-  return String(text || '')
-    .toLowerCase()
+  return foldCjkVariants(String(text || '').toLowerCase())
     .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, '')
     .replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]+/g, '')
     .trim();
+}
+
+function extractDistinctiveArtistTokens(raw?: string): string[] {
+  const folded = foldCjkVariants(String(raw || '').toLowerCase())
+    .replace(/[\(\[（【\)\]）】]/g, ' ');
+  const parts = folded
+    .split(/[\s\/、&,，;；×+·•\-_]+/)
+    .map((p) => p.replace(/[^a-z0-9\u4e00-\u9fff\u3040-\u30ff]/g, '').trim())
+    .filter((p) => p.length >= 2 && !ARTIST_STOP_WORDS.has(p));
+  return Array.from(new Set(parts));
 }
 
 function isNonOriginalVocalVariant(
@@ -52,18 +90,45 @@ function artistsCompatible(candidateArtist?: string, wantedArtist?: string): boo
   const cand = normalizeCmp(candidateArtist);
   if (!cand) return false;
   if (cand === want || cand.includes(want) || want.includes(cand)) return true;
-  const tokens = String(wantedArtist || '')
-    .split(/\s*(?:\/|、|&|,|，)\s*/)
-    .map(normalizeCmp)
-    .filter((t) => t.length >= 2);
-  return tokens.some((tok) => cand.includes(tok));
+
+  // Cross-script & multi-artist token overlap (handles "TK from 凛冽时雨" <-> "TK from 凛として時雨",
+  // "The Chainsmokers / Coldplay" <-> "The Chainsmokers&Coldplay", "米津玄师" <-> "米津玄師", etc.)
+  const wantTokens = extractDistinctiveArtistTokens(wantedArtist);
+  const candTokens = extractDistinctiveArtistTokens(candidateArtist);
+  for (const wt of wantTokens) {
+    if (cand.includes(wt)) return true;
+    for (const ct of candTokens) {
+      if (ct === wt || (wt.length >= 3 && ct.includes(wt)) || (ct.length >= 3 && wt.includes(ct))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function computeMinFullAudioBytes(expectedDurationMs?: number, contentType?: string, finalUrl?: string): number {
+  const isFlac =
+    Boolean(contentType && contentType.includes('flac')) ||
+    Boolean(finalUrl && /\.flac(\?|$)/i.test(finalUrl));
+  // Short interlude/skit (<75s) when duration is explicitly known
+  if (expectedDurationMs && expectedDurationMs > 0 && expectedDurationMs < 75_000) {
+    return isFlac ? 1_200_000 : 280_000;
+  }
+  // When duration is unknown (0), assume a normal ~3 min song so 25s-30s VIP trials (480KB-1.25MB) are strictly rejected!
+  const durSec = expectedDurationMs && expectedDurationMs >= 75_000 ? expectedDurationMs / 1000 : 180;
+  if (isFlac) {
+    return Math.max(4_200_000, Math.round(durSec * 28_000));
+  }
+  // 8.5 KB/s (~68 kbps floor) passes every full 96k/128k/320k AAC & MP3 song (e.g. 247s AAC = 3.02MB > 2.10MB)
+  // while rejecting 100% of 25s-30s VIP preview snippets (481KB at 128k or 1.2MB at 320k)!
+  return Math.max(1_550_000, Math.round(durSec * 8_500));
 }
 
 async function verifyFullAudioStream(
   url: string,
   expectedDurationMs?: number,
-  timeoutMs = 3600
-): Promise<{ ok: boolean; finalUrl: string; qualityTag?: string }> {
+  timeoutMs = 5200
+): Promise<{ ok: boolean; finalUrl: string; qualityTag?: string; contentType?: string; bytes?: number }> {
   try {
     const res = await fetchWithTimeout(
       url,
@@ -80,17 +145,17 @@ async function verifyFullAudioStream(
     const cr = res.headers.get('content-range') || '';
     const cl = res.headers.get('content-length') || '';
     const bytes = cr.includes('/') ? Number(cr.split('/')[1]) || 0 : Number(cl) || 0;
-    const minBytes = expectedDurationMs && expectedDurationMs > 90_000 ? 1_250_000 : 350_000;
+    const finalUrl = upgradeHttps(res.url || url) || url;
+    const minBytes = computeMinFullAudioBytes(expectedDurationMs, ct, finalUrl);
     if (bytes > 0 && bytes < minBytes) {
       return { ok: false, finalUrl: url };
     }
-    const finalUrl = upgradeHttps(res.url || url) || url;
     const qualityTag = ct.includes('flac') || finalUrl.includes('.flac')
       ? 'SQ'
       : bytes > 6_500_000
         ? 'HQ'
         : undefined;
-    return { ok: true, finalUrl, qualityTag };
+    return { ok: true, finalUrl, qualityTag, contentType: ct, bytes };
   } catch {
     return { ok: false, finalUrl: url };
   }
@@ -246,7 +311,14 @@ function isPreviewOnly(qualityLabel?: string, sizeLabel?: string, expectedDurMs?
   if (q.includes('试听')) return true;
   const mb = parseSizeMb(sizeLabel);
   if (mb !== null && mb <= 0) return true;
-  if (mb !== null && mb < 1.15 && expectedDurMs && expectedDurMs > 90_000) return true;
+  if (mb !== null) {
+    if (expectedDurMs && expectedDurMs > 0 && expectedDurMs < 75_000) return false;
+    const durSec = expectedDurMs && expectedDurMs >= 75_000 ? expectedDurMs / 1000 : 180;
+    const minMb = q.includes('无损') || q.toLowerCase().includes('flac')
+      ? Math.max(4.0, (durSec * 28) / 1024)
+      : Math.max(1.5, (durSec * 8.5) / 1024);
+    if (mb < minMb) return true;
+  }
   return false;
 }
 
@@ -277,32 +349,30 @@ async function fetchOiapiKuwoList(keyword: string, timeoutMs = 4800): Promise<Oi
   }
 }
 
-export async function searchKuwoStudio(query: string, limit = 15): Promise<TrackItem[]> {
+export async function searchKuwoStudio(
+  query: string,
+  limit = 15,
+  explicitTitleFallback?: string,
+  explicitArtistHint?: string
+): Promise<TrackItem[]> {
   const clean = query.trim();
   if (!clean) return [];
 
   const tokens = clean.split(/\s+/).filter(Boolean);
   let usedQuery = clean;
-  let artistHint = '';
-  let rawItems: OiapiKuwoItem[] = [];
+  let artistHint = explicitArtistHint?.trim() || '';
+  // Query oiapi ONCE first (avoids per-IP concurrency rate limit!) and fall back to title-only if empty/code:-2
+  let rawItems = await fetchOiapiKuwoList(clean, 6000);
 
-  // Fire exact query and title-only fallback concurrently when query has "Song Artist"
-  // so oiapi code:-2 never wastes an extra serial RTT!
-  if (tokens.length >= 2) {
-    const [fullItems, titleItems] = await Promise.all([
-      fetchOiapiKuwoList(clean, 4500),
-      fetchOiapiKuwoList(tokens[0], 4500),
-    ]);
-    if (fullItems.length > 0) {
-      rawItems = fullItems;
-      usedQuery = clean;
-    } else if (titleItems.length > 0) {
-      rawItems = titleItems;
-      usedQuery = tokens[0];
-      artistHint = tokens.slice(1).join(' ');
+  if (rawItems.length === 0) {
+    const fallbackTitle = (explicitTitleFallback?.trim() || (tokens.length >= 2 ? tokens[0] : '')).trim();
+    if (fallbackTitle && fallbackTitle !== clean) {
+      usedQuery = fallbackTitle;
+      if (!artistHint && tokens.length >= 2) {
+        artistHint = tokens.slice(1).join(' ');
+      }
+      rawItems = await fetchOiapiKuwoList(fallbackTitle, 6000);
     }
-  } else {
-    rawItems = await fetchOiapiKuwoList(clean, 4800);
   }
 
   const scored: Array<{ track: TrackItem; score: number }> = [];
@@ -320,13 +390,12 @@ export async function searchKuwoStudio(query: string, limit = 15): Promise<Track
 
     if (durMs > 0 && durMs < 75_000) continue;
     if (isNonOriginalVocalVariant(title, artist, album, clean)) continue;
-    if (artistHint && !artistsCompatible(artist, artistHint)) continue;
 
     let score = 0;
     if (album) score += 20;
     if (durMs >= 150_000) score += 15;
-    if (artistHint && artistsCompatible(artist, artistHint)) score += 40;
-    if (normalizeCmp(title) === normalizeCmp(usedQuery)) score += 30;
+    if (artistHint && artistsCompatible(artist, artistHint)) score += 45;
+    if (normalizeCmp(title) === normalizeCmp(explicitTitleFallback || usedQuery)) score += 35;
 
     scored.push({
       score,
@@ -362,12 +431,30 @@ async function resolveKuwoStudioUrl(
       .replace(/[\(\[（【][^)\]）】]*[\)\]）】]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    const hits = await searchKuwoStudio(`${cleanTitle || track.title} ${track.artist}`.trim(), 8);
-    const best = hits.find(
+    const baseTitle = cleanTitle || track.title;
+    const hits = await searchKuwoStudio(
+      `${baseTitle} ${track.artist}`.trim(),
+      10,
+      baseTitle,
+      track.artist
+    );
+    // 1. Strict compatible artist + original studio vocal match (handles cross-script aliases like TK from 凛冽时雨 <-> TK from 凛として時雨)
+    let best = hits.find(
       (h) =>
         artistsCompatible(h.artist, track.artist) &&
         !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title)
     );
+    // 2. Secondary match for fully-translated foreign artist names (e.g. 宇多田光 <-> 宇多田ヒカル):
+    //    require EXACT normalized title + close duration (±15s) + strict non-cover vocal guard!
+    if (!best) {
+      const wantTitle = normalizeCmp(baseTitle);
+      best = hits.find(
+        (h) =>
+          normalizeCmp(h.title) === wantTitle &&
+          !isNonOriginalVocalVariant(h.title, h.artist, h.album, track.title) &&
+          (!track.durationMs || !h.durationMs || Math.abs(h.durationMs - track.durationMs) <= 15_000)
+      );
+    }
     if (!best) return null;
     rid = best.externalId;
     oiapiQuery = String(best.extra?.oiapiQuery || '');
@@ -392,51 +479,107 @@ async function resolveKuwoStudioUrl(
             { lv: 'exhigh', tag: 'HQ' },
           ];
 
-  // Race all Changqing levels AND oiapi bitrates concurrently so the fastest verified full-length track wins!
-  const racers: Array<Promise<{ url: string; qualityTag: string } | null>> = levels.map(
-    async ({ lv, tag }) => {
-      const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
-      const verified = await verifyFullAudioStream(url, track.durationMs, 4200);
-      return verified.ok ? { url: verified.finalUrl, qualityTag: verified.qualityTag || tag } : null;
+  // Race all Changqing levels concurrently with 9.5s ceiling + 1 fast retry on transient upstream error.
+  // Fast responses still win in 0.6s-2.5s; cold TLS + CDN redirect handshakes never get prematurely aborted!
+  const probeChangqingLevel = async (lv: string, tag: string) => {
+    const url = `${CHANGQING_KW_BASE}?type=mp3&id=${encodeURIComponent(rid)}&level=${lv}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const t0 = Date.now();
+      const verified = await verifyFullAudioStream(url, track.durationMs, attempt === 0 ? 8500 : 6500);
+      if (verified.ok) {
+        const isRawAac = Boolean(verified.contentType?.includes('aac'));
+        return {
+          url: verified.finalUrl,
+          qualityTag: verified.qualityTag || tag,
+          isPreferredCodec: !isRawAac,
+        };
+      }
+      // Only retry immediately if it failed fast (<4.5s, e.g. transient 502/reset)
+      if (Date.now() - t0 > 4500) break;
     }
-  );
+    return null;
+  };
 
+  const changqingPromises = levels.map(({ lv, tag }) => probeChangqingLevel(lv, tag));
+
+  const oiapiPromises: Array<Promise<{ url: string; qualityTag: string; isPreferredCodec: boolean } | null>> = [];
   if (oiapiQuery && oiapiIndex > 0) {
-    const brList =
-      br >= 2000
-        ? [
-            { b: 1, tag: 'SQ' },
-            { b: 5, tag: 'HQ' },
-          ]
-        : [
-            { b: 5, tag: 'HQ' },
-            { b: 7, tag: 'STD' },
-          ];
-    for (const { b, tag } of brList) {
-      racers.push(
-        (async () => {
-          try {
-            const res = await fetchWithTimeout(
-              `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${b}`,
-              {},
-              3800
-            );
-            if (!res.ok) return null;
-            const json = (await res.json()) as { data?: { url?: string } };
-            if (!json?.data?.url) return null;
-            const verified = await verifyFullAudioStream(json.data.url, track.durationMs, 3200);
-            return verified.ok
-              ? { url: verified.finalUrl, qualityTag: verified.qualityTag || tag }
-              : null;
-          } catch {
-            return null;
-          }
-        })()
-      );
-    }
+    const targetBr = br >= 2000 ? 1 : 5;
+    const tag = br >= 2000 ? 'SQ' : 'HQ';
+    oiapiPromises.push(
+      (async () => {
+        try {
+          const res = await fetchWithTimeout(
+            `${OIAPI_KUWO_BASE}?msg=${encodeURIComponent(oiapiQuery)}&n=${oiapiIndex}&br=${targetBr}`,
+            {},
+            4500
+          );
+          if (!res.ok) return null;
+          const json = (await res.json()) as { data?: { url?: string } };
+          if (!json?.data?.url) return null;
+          const verified = await verifyFullAudioStream(json.data.url, track.durationMs, 4500);
+          return verified.ok
+            ? {
+                url: verified.finalUrl,
+                qualityTag: verified.qualityTag || tag,
+                isPreferredCodec: !verified.contentType?.includes('aac'),
+              }
+            : null;
+        } catch {
+          return null;
+        }
+      })()
+    );
   }
 
-  return raceFirstTruthy(racers);
+  const allRacers = [...changqingPromises, ...oiapiPromises];
+  return new Promise<{ url: string; qualityTag: string } | null>((resolve) => {
+    if (allRacers.length === 0) {
+      resolve(null);
+      return;
+    }
+    let remaining = allRacers.length;
+    let settled = false;
+    let fallbackAac: { url: string; qualityTag: string } | null = null;
+    let aacGraceTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finish = (val: { url: string; qualityTag: string } | null) => {
+      if (settled) return;
+      settled = true;
+      if (aacGraceTimer) clearTimeout(aacGraceTimer);
+      resolve(val);
+    };
+
+    for (const p of allRacers) {
+      p.then((hit) => {
+        if (settled) return;
+        if (hit) {
+          if (hit.isPreferredCodec) {
+            finish({ url: hit.url, qualityTag: hit.qualityTag });
+            return;
+          }
+          // Got a valid full-length AAC stream (e.g. SJLT / unravel standard in ~0.6s-3s):
+          // hold briefly for up to 1.8s in case 320k MP3 finishes right behind it, otherwise play AAC immediately!
+          if (!fallbackAac) {
+            fallbackAac = { url: hit.url, qualityTag: hit.qualityTag };
+            aacGraceTimer = setTimeout(() => {
+              if (!settled && fallbackAac) finish(fallbackAac);
+            }, 1800);
+          }
+        }
+        remaining -= 1;
+        if (remaining <= 0) {
+          finish(fallbackAac);
+        }
+      }).catch(() => {
+        if (settled) return;
+        remaining -= 1;
+        if (remaining <= 0) {
+          finish(fallbackAac);
+        }
+      });
+    }
+  });
 }
 
 /* ─── QQ VKeys Source ───────────────────────────────────────────────────── */
